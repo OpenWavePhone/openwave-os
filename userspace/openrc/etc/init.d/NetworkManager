@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+description="NetworkManager"
+command="/usr/sbin/NetworkManager"
+command_args_foreground="--no-daemon --debug"
+supervisor=supervise-daemon
+output_log="/run/openwave/networkmanager.stdout.log"
+error_log="/run/openwave/networkmanager.stderr.log"
+
+depend() {
+	after openwave-ocean
+	need dbus udevd iwd openwave-runtime
+}

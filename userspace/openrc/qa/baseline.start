@@ -1,0 +1,175 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=baseline '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+OCEAN_LOG=/run/user/1000/openwave-logs/ocean.stderr.log
+APPD_LOG=/run/openwave/appd.stderr.log
+FRAME_TEXT="presenting the application's first frame"
+WARM_ROUNDS=10
+for word in $(cat /proc/cmdline); do
+    case "$word" in openwave.qa.baseline-warm=*) WARM_ROUNDS=${word#*=} ;; esac
+done
+case "$WARM_ROUNDS" in ''|*[!0-9]*) WARM_ROUNDS=10 ;; esac
+
+now() { read -r value rest < /proc/uptime; printf '%s' "$value"; }
+
+started() {
+    [ -r "$1" ] || { printf 'none'; return; }
+    started_pid "$(cat "$1" 2>/dev/null)"
+}
+
+started_pid() {
+    pid=$1
+    case "$pid" in ''|*[!0-9]*) printf 'none'; return ;; esac
+    ticks=$($B awk '{ print $22 }' "/proc/$pid/stat" 2>/dev/null)
+    case "$ticks" in ''|*[!0-9]*) printf 'none'; return ;; esac
+    $B awk -v t="$ticks" 'BEGIN { printf "%.2f", t / 100 }'
+}
+
+wait_for() {
+    limit=$1; shift
+    end=$($B awk -v n="$(now)" -v l="$limit" 'BEGIN { printf "%.2f", n + l }')
+    while :; do
+        "$@" && return 0
+        $B awk -v n="$(now)" -v e="$end" 'BEGIN { exit !(n >= e) }' && return 1
+        $B sleep 0.05
+    done
+}
+
+socket_times() {
+    /usr/bin/python3 -I -c 'import os, sys, time
+uptime = float(open("/proc/uptime").read().split()[0])
+wall = time.time()
+try:
+    state = os.stat(sys.argv[1])
+    print("%.3f %.3f" % (uptime - (wall - state.st_mtime), uptime - (wall - state.st_ctime)))
+except OSError:
+    print("none none")' "$1" 2>/dev/null || printf 'none none\n'
+}
+
+service_times() {
+    /usr/bin/python3 -I -c 'import os, time
+uptime = float(open("/proc/uptime").read().split()[0])
+wall = time.time()
+base = "/run/openrc/started"
+rows = []
+for name in os.listdir(base):
+    try:
+        rows.append((uptime - (wall - os.lstat(os.path.join(base, name)).st_ctime), name, os.lstat(os.path.join(base, name)).st_ctime))
+    except OSError:
+        pass
+for mark in ("deptree", "depconfig", "softlevel"):
+    try:
+        rows.append((uptime - (wall - os.lstat("/run/openrc/" + mark).st_ctime), "@" + mark, os.lstat("/run/openrc/" + mark).st_ctime))
+    except OSError:
+        pass
+for value, name, raw in sorted(rows):
+    print("BASELINE SERVICE name=%s started=%.3f wall=%.6f" % (name, value, raw))' 2>/dev/null
+}
+
+session_ready() { $B grep -q 'session-ready=true' "$APPD_LOG" 2>/dev/null; }
+
+catalogue_ready() {
+    /usr/bin/gdbus call --system --timeout 2 --dest org.openwave.Applications \
+        --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1.ListApplications 2>/dev/null | $B grep -q com.openwave.photos
+}
+
+frames() {
+    count=$($B grep -c "$FRAME_TEXT" "$OCEAN_LOG" 2>/dev/null)
+    printf '%s' "${count:-0}"
+}
+
+frame_after() { [ "$(frames)" -gt "$FRAME_BEFORE" ]; }
+
+application_info() {
+    /usr/bin/gdbus call --system --timeout 3 --dest org.openwave.Applications \
+        --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1.GetApplicationInfo "$1" 2>&1
+}
+
+live_pid() {
+    PID=$(application_info "$LAUNCH_ID" | $B sed -n "s/.*'pid': <uint32 \([0-9][0-9]*\)>.*/\1/p")
+    case "$PID" in ''|0) return 1 ;; esac
+    return 0
+}
+
+pid_gone() { [ ! -r "/proc/$PID/stat" ]; }
+
+memory() {
+    printf 'BASELINE MEMORY_BEGIN label=%s uptime=%s\n' "$1" "$(now)"
+    $B grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|Shmem|AnonPages|Slab|SwapTotal|SwapFree):' /proc/meminfo
+    unreadable=0
+    for dir in /proc/[0-9]*; do
+        name=$(cat "$dir/comm" 2>/dev/null) || continue
+        values=$($B awk '/^Rss:/ { r = $2 } /^Pss:/ { p = $2 } END { if (r != "") print r, p }' "$dir/smaps_rollup" 2>/dev/null)
+        if [ -z "$values" ]; then unreadable=$((unreadable + 1)); continue; fi
+        context=$(tr -d '\000' < "$dir/attr/current" 2>/dev/null)
+        printf 'BASELINE PROC pid=%s comm=%s rss_kb=%s pss_kb=%s context=%s\n' "${dir#/proc/}" "$name" "${values% *}" "${values#* }" "$context"
+    done
+    printf 'BASELINE MEMORY_END label=%s unreadable=%s\n' "$1" "$unreadable"
+}
+
+cpu_idle() {
+    window=$1
+    set -- $($B head -n 1 /proc/stat)
+    first_total=$(($2 + $3 + $4 + $5 + $6 + $7 + $8 + $9)); first_idle=$(($5 + $6))
+    $B sleep "$window"
+    set -- $($B head -n 1 /proc/stat)
+    total=$(($2 + $3 + $4 + $5 + $6 + $7 + $8 + $9)); idle=$(($5 + $6))
+    printf 'BASELINE CPU window_seconds=%s busy_permille=%s loadavg=%s\n' "$window" \
+        "$(( (1000 * ((total - first_total) - (idle - first_idle))) / (total - first_total) ))" "$(cat /proc/loadavg)"
+}
+
+launch() {
+    LAUNCH_ID=$1
+    kind=$2
+    FRAME_BEFORE=$(frames)
+    request=$(now)
+    if ! /System/Services/openwave-launch "$LAUNCH_ID"; then
+        printf 'BASELINE LAUNCH id=%s kind=%s result=rejected request=%s\n' "$LAUNCH_ID" "$kind" "$request"
+        return 1
+    fi
+    accepted=$(now)
+    if wait_for 15 live_pid; then pid_time=$(now); else pid_time=timeout; PID=; fi
+    if wait_for 20 frame_after; then frame_time=$(now); result=ok; else frame_time=timeout; result=timeout; fi
+    printf 'BASELINE LAUNCH id=%s kind=%s result=%s request=%s accepted=%s pid=%s frame=%s pid_value=%s\n' \
+        "$LAUNCH_ID" "$kind" "$result" "$request" "$accepted" "$pid_time" "$frame_time" "$PID"
+    $B sleep 2
+    /usr/bin/gdbus call --system --timeout 3 --dest org.openwave.Applications \
+        --object-path /org/openwave/Applications --method org.openwave.Applications1.Terminate "$LAUNCH_ID" >/dev/null 2>&1
+    if [ -n "$PID" ] && ! wait_for 10 pid_gone; then
+        printf 'BASELINE STOP id=%s result=timeout pid=%s\n' "$LAUNCH_ID" "$PID"
+    fi
+    $B sleep 2
+}
+
+observed=$(now)
+printf 'BASELINE BEGIN observed=%s enforcing=%s warm_rounds=%s\n' "$observed" "$(cat /sys/fs/selinux/enforce)" "$WARM_ROUNDS"
+before=0
+session_ready && before=1
+if wait_for 180 session_ready; then ready=$(now); else ready=timeout; fi
+if wait_for 60 catalogue_ready; then catalogue=$(now); else catalogue=timeout; fi
+set -- $(socket_times /run/openwave/wayland-0)
+wayland_created=${1:-none}
+session_published=${2:-none}
+printf 'BASELINE BOOT wayland_created=%s session_published=%s init=%s appd=%s ocean=%s session_ready=%s ready_before_observation=%s catalogue=%s observed=%s\n' \
+    "$wayland_created" "$session_published" "$(started_pid 1)" "$(started /run/openwave/appd.pid)" "$(started /run/openwave/ocean.pid)" \
+    "$ready" "$before" "$catalogue" "$observed"
+service_times
+$B sleep 45
+cpu_idle 10
+memory idle-after-boot
+launch com.openwave.files cold
+launch com.openwave.photos cold
+round=1
+while [ "$round" -le "$WARM_ROUNDS" ]; do
+    launch com.openwave.files warm
+    launch com.openwave.photos warm
+    round=$((round + 1))
+done
+$B sleep 20
+cpu_idle 10
+memory idle-after-launches
+printf 'BASELINE END enforcing=%s\n' "$(cat /sys/fs/selinux/enforce)"

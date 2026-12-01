@@ -1,0 +1,175 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=unarchiver '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+APP=com.openwave.unarchiver
+BUNDLE=/System/Applications/$APP
+HOME_DIR=/Data/Users/ocean
+QA=$HOME_DIR/Downloads/UnarchiverQA
+log=/run/user/1000/openwave-logs/ocean.stderr.log
+APPD_LOG=/run/openwave/appd.stderr.log
+FAILED=0
+say() { printf 'UNARCHIVER_QA %s\n' "$*"; }
+fail() { printf 'UNARCHIVER_QA_FAIL %s\n' "$*"; FAILED=1; }
+now() { $B cut -d' ' -f1 /proc/uptime; }
+apps() {
+    /usr/bin/gdbus call --system --timeout 10 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1."$@" 2>&1
+}
+label() { /usr/bin/python3.14 -I -c 'import os,sys; print(os.getxattr(sys.argv[1], "security.selinux").rstrip(b"\0").decode())' "$1" 2>&1 | $B tail -n 1; }
+running() { $B pidof ocean-unarchiver >/dev/null 2>&1; }
+log_lines() { $B wc -l < "$log" 2>/dev/null || echo 0; }
+shot_seq=0
+shot() {
+    shot_seq=$((shot_seq + 1))
+    pid=$($B pidof ocean-launcher | $B cut -d' ' -f1)
+    [ -n "$pid" ] || return 0
+    say "SHOT name=$1 uptime=$(now)"
+    kill -USR1 "$pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        $B grep -q "OCEAN_QA_SHOT_END seq=$shot_seq\$" "$log" && break
+        $B sleep 0.5
+    done
+    $B awk -v name="$1" -v seq="$shot_seq" '
+        $0 ~ "^OCEAN_QA_SHOT_BEGIN seq=" seq " " { on = 1; print "WAYDROID_QA_SHOT_BEGIN name=" name " " $0; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_DATA " { line = "WAYDROID_QA_SHOT_DATA " substr($0, 20); print line; print line; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_END seq=" seq "$" { print "WAYDROID_QA_SHOT_END name=" name; exit }
+        $0 ~ "^OCEAN_QA_SHOT_FAILED seq=" seq "$" { print "WAYDROID_QA_SHOT_FAILED name=" name; exit }' "$log"
+}
+
+launch() {
+    if [ -n "$1" ]; then argument="['$1']"; else argument="@as []"; fi
+    tries=0
+    while :; do
+        result=$(apps Launch "$APP" "$argument")
+        case "$result" in *rror*) ;; *) printf '%s' "$result"; return 0 ;; esac
+        tries=$((tries + 1))
+        [ "$tries" -lt 60 ] || { printf '%s' "$result"; return 1; }
+        $B sleep 2
+    done
+}
+
+run_case() {
+    name=$1 path=$2 shots=$3
+    mark=$(log_lines)
+    say "case $name begins at $(now)"
+    result=$(launch "$path") || { fail "$name: appd refused the launch: $result"; return; }
+    say "case $name launch reply: $result"
+    tries=0
+    until running || [ "$tries" -ge 60 ]; do $B sleep 0.25; tries=$((tries + 1)); done
+    if ! running; then fail "$name: the unarchiver never started"; return; fi
+    pid=$($B pidof ocean-unarchiver | $B cut -d' ' -f1)
+    say "case $name process pid=$pid context=$($B cat /proc/$pid/attr/current 2>/dev/null | $B tr -d '\0') $($B grep -E '^(Uid|Gid|Groups):' /proc/$pid/status 2>/dev/null | $B tr '\t\n' '  ')"
+    printf '%s\n' "$($B cat /proc/$pid/attr/current 2>/dev/null | $B tr -d '\0')" >> /run/unarchiver-contexts
+    taken=0
+    tries=0
+    while running && [ "$tries" -lt 480 ]; do
+        if [ -n "$shots" ] && [ "$taken" = 0 ] && $B tail -n +"$((mark + 1))" "$log" | $B grep -q "$shots"; then
+            shot "$name"; taken=1
+        fi
+        $B sleep 0.25; tries=$((tries + 1))
+    done
+    running && fail "$name: the unarchiver is still running after two minutes"
+    $B tail -n +"$((mark + 1))" "$log" 2>/dev/null | $B grep -a -E 'UNARCHIVER_QA|windowless|com\.openwave\.unarchiver' | $B cut -c1-300 \
+        | $B sed "s/^/UNARCHIVER_QA SEEN $name /"
+}
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+start_lines=$($B wc -l < "$APPD_LOG" 2>/dev/null || echo 0)
+for path in "$BUNDLE" "$BUNDLE/bin/ocean-unarchiver" "$BUNDLE/manifest.json"; do
+    say "label $path $(label "$path") owner=$($B stat -c '%u:%g %a' "$path" 2>&1)"
+done
+tries=0
+until apps ListApplications | $B grep -q "$APP"; do
+    tries=$((tries + 1)); [ "$tries" -lt 120 ] || { fail "appd never listed $APP"; break; }
+    $B sleep 1
+done
+info=$(apps GetApplicationInfo "$APP")
+say "info $(printf '%s' "$info" | $B head -c 1200)"
+case "$info" in *"'windowless': <true>"*) say "PASS appd reports the unarchiver as windowless" ;; *) fail "appd does not report windowless" ;; esac
+case "$info" in *"'trusted': <true>"*) say "PASS appd trusts the unarchiver" ;; *) fail "appd does not trust the unarchiver" ;; esac
+tries=0
+until $B grep -q 'Ocean shell ready\|registerShell\|session ready' "$log" 2>/dev/null || [ "$tries" -ge 60 ]; do $B sleep 1; tries=$((tries + 1)); done
+$B sleep 5
+
+reported() { $B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B grep -a -q -F "$1"; }
+seen() { $B grep -a -q -F "$1" "$log"; }
+
+run_case plain "$QA/plain.zip" "UNARCHIVER_QA prompt type= message"
+reported "extracted 4 files and 1 folders from plain.zip into $QA/plain, skipped 0" && say "PASS plain archive extracted beside it into plain/" || fail "plain archive was not extracted"
+seen "UNARCHIVER_QA prompt type= message title= Extracted 4 files message= Saved in the folder “plain” next to “plain.zip”." && say "PASS done message counted 4 files" || fail "no 'Extracted 4 files' message"
+seen "UNARCHIVER_QA progress Extracting|plain.zip|1.00|" && say "PASS progress prompt reached 100%" || fail "progress prompt never reached 100%"
+
+run_case again "$QA/plain.zip" ""
+reported "from plain.zip into $QA/plain (2), skipped 0" && say "PASS a second extraction uses plain (2)" || fail "second extraction did not create plain (2)"
+
+run_case project "$QA/project.zip" ""
+reported "extracted 2 files and 1 folders from project.zip into $QA/project, skipped 0" && say "PASS single top folder is not doubled" || fail "single top folder handling"
+
+run_case locked "$QA/locked.zip" "UNARCHIVER_QA prompt type= text_input"
+reported "extracted 2 files and 0 folders from locked.zip into $QA/locked, skipped 0" && say "PASS password archive extracted after a wrong attempt" || fail "password archive not extracted"
+seen "UNARCHIVER_QA prompt type= text_input title= Wrong password" && say "PASS a wrong password asks again" || fail "a wrong password did not ask again"
+$B grep -a 'UNARCHIVER_QA prompt type= text_input .* secret= true' "$log" >/dev/null && say "PASS the password prompt is masked" || fail "the password prompt is not masked"
+
+run_case evil "$QA/evil.zip" ""
+reported "extracted 2 files and 0 folders from evil.zip into $QA/evil, skipped 5" && say "PASS unsafe entries were skipped" || fail "unsafe archive handling"
+$B grep -a 'UNARCHIVER_QA prompt type= message title= Extracted 2 files message= .*5 items were skipped' "$log" >/dev/null \
+    && say "PASS the message reports 5 skipped items" || fail "the skipped items were not reported"
+
+run_case broken "$QA/broken.zip" ""
+reported "unarchiver: broken.zip: This file is not a zip archive" && say "PASS a non-archive is refused" || fail "a non-archive was not refused"
+seen "UNARCHIVER_QA prompt type= message title= Couldn’t extract “broken.zip” message= This file is not a zip archive" \
+    && say "PASS a non-archive shows an error" || fail "a non-archive did not show the error"
+
+run_case chooser "" "UNARCHIVER_QA chooser visible"
+reported "extracted 1 files and 0 folders from chosen.zip into $QA/chosen, skipped 0" && say "PASS opening the app shows the chooser and extracts the pick" || fail "the chooser flow did not extract chosen.zip"
+seen "UNARCHIVER_QA chooser visible app= com.openwave.unarchiver" && say "PASS the chooser belongs to the unarchiver" || fail "no chooser request from the unarchiver"
+
+portal_pid() { $B cat /run/openwave/portal.pid 2>/dev/null; }
+portal_ready() { /System/Services/openwave-wait-dbus system org.openwave.portal >/dev/null 2>&1; }
+for round in 1 2; do
+    old=$(portal_pid)
+    if [ -z "$old" ]; then fail "portal round $round: no portal pid"; continue; fi
+    kill -9 "$old"
+    say "portal round $round: killed pid $old at $(now)"
+    tries=0
+    while [ "$tries" -lt 60 ]; do
+        current=$(portal_pid)
+        if [ -n "$current" ] && [ "$current" != "$old" ] && portal_ready; then break; fi
+        $B sleep 0.5; tries=$((tries + 1))
+    done
+    current=$(portal_pid)
+    if [ -n "$current" ] && [ "$current" != "$old" ] && portal_ready; then
+        say "PASS portal round $round restarted as pid $current at $(now)"
+    else
+        fail "portal round $round did not come back: pid=$current"
+    fi
+done
+$B sleep 2
+run_case chooser-after-restart "" ""
+reported "extracted 1 files and 0 folders from chosen.zip into $QA/chosen (2), skipped 0" \
+    && say "PASS the chooser works after the portal was restarted twice" || fail "the chooser failed after the portal restarted"
+exited=$(/System/Services/loggerctl --code service.exited 2>/dev/null | $B grep -a -c 'openwave-portal')
+restarted=$(/System/Services/loggerctl --code service.restarted 2>/dev/null | $B grep -a -c 'openwave-portal')
+/System/Services/loggerctl --code service.exited 2>/dev/null | $B tail -n 2 | $B cut -c1-300 | $B sed 's/^/UNARCHIVER_QA GUARDLOG /'
+[ "$exited" -ge 2 ] && [ "$restarted" -ge 2 ] && say "PASS Logger recorded both portal exits and restarts" \
+    || fail "Logger is missing portal exit records: exited=$exited restarted=$restarted"
+
+contexts=$($B sort -u /run/unarchiver-contexts 2>/dev/null | $B tr '\n' ' ')
+say "process contexts: $contexts"
+case "$contexts" in "system_u:system_r:openwave_unarchiver_t:s0 ") say "PASS every launch ran in openwave_unarchiver_t" ;; *) fail "unexpected process contexts" ;; esac
+crashes=$($B grep -a -c 'ApplicationCrashed\|Application exited unexpectedly' "$log" 2>/dev/null)
+nonzero=$($B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B grep -a 'exited appId=com.openwave.unarchiver' | $B grep -a -v -c 'wait-status=0 ')
+say "crash notices=$crashes non-zero exits=$nonzero"
+[ "$nonzero" = 0 ] && say "PASS every run exited cleanly, so Ocean shows no crash notice" || fail "the unarchiver exited with an error status"
+windowless=$($B grep -a -c 'Ocean launching windowless com.openwave.unarchiver' "$log" 2>/dev/null)
+loading=$($B grep -a -c 'loading screen for com.openwave.unarchiver' "$log" 2>/dev/null)
+say "ocean windowless launches=$windowless loading screens=$loading"
+[ "$windowless" -ge 8 ] && [ "$loading" = 0 ] && say "PASS Ocean launched it without a loading screen" || fail "Ocean showed a loading screen or skipped the windowless path"
+$B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B grep -a -i 'unarchiver' | $B tail -n 40 | $B cut -c1-260 | $B sed 's/^/UNARCHIVER_QA APPD /'
+dmesg | $B grep -a 'avc:' | $B grep -a 'unarchiver' | $B sed 's/^\[[^]]*\] //; s/audit([^)]*)//; s/pid=[0-9]* //; s/ ino=[0-9]*//' | $B sort | $B uniq -c | $B sort -rn | $B head -n 80 | $B sed 's/^/UNARCHIVER_QA AVC /'
+/System/Services/loggerctl --source kernel --code selinux.denied 2>/dev/null | $B grep -a 'unarchiver' | $B tail -n 30 | $B cut -c1-300 | $B sed 's/^/UNARCHIVER_QA DENIED /'
+[ "$FAILED" = 0 ] && say "PASS Unarchiver checks complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

@@ -1,0 +1,93 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=diagnostics '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+APP=com.openwave.files
+BRIDGE_LOG=/run/openwave/diagbridge.stderr.log
+FAILED=0
+say() { printf 'DIAG_QA %s\n' "$*"; }
+fail() { printf 'DIAG_QA_FAIL %s\n' "$*"; FAILED=1; }
+label() { /usr/bin/python3 -c 'import os,sys; print(os.getxattr(sys.argv[1], "security.selinux").rstrip(b"\0").decode())' "$1" 2>&1; }
+apps() {
+    /usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1."$@" 2>&1
+}
+wait_for() {
+    limit=$1; shift
+    waited=0
+    while ! "$@"; do
+        waited=$((waited + 1))
+        [ "$waited" -le $((limit * 4)) ] || return 1
+        $B sleep 0.25
+    done
+}
+connected() { $B grep -q 'client connected' "$BRIDGE_LOG" 2>/dev/null; }
+disconnected() { $B grep -q 'client disconnected' "$BRIDGE_LOG" 2>/dev/null; }
+app_gone() { ! $B pidof ocean-files >/dev/null 2>&1; }
+listeners() { $B cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | $B awk '$4 == "0A" { n++ } END { print n + 0 }'; }
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+tries=0
+until apps ListApplications | $B grep -q "$APP"; do
+    tries=$((tries + 1)); [ "$tries" -lt 90 ] || { fail "appd never became ready"; break; }
+    $B sleep 1
+done
+$B sleep 15
+
+PORT=
+for entry in /sys/class/virtio-ports/vport*; do
+    [ -r "$entry/name" ] && [ "$($B cat "$entry/name")" = org.openwave.diagnostics ] && PORT=/dev/${entry##*/}
+done
+say "port=${PORT:-none} label=$([ -n "$PORT" ] && label "$PORT") owner=$([ -n "$PORT" ] && $B stat -c '%U:%G %a' "$PORT")"
+say "store dir=$($B stat -c '%U:%G %a' /var/log/openwave) files=$($B stat -c '%n=%U:%G:%a' /var/log/openwave/*.jsonl | $B tr '\n' ' ')"
+say "tcp listeners in the guest: $(listeners)"
+PID=$($B pidof diagbridge | $B cut -d' ' -f1)
+
+if ! $B grep -qw 'openwave.diagnostics=1' /proc/cmdline; then
+    [ -z "$PID" ] && say "PASS T02 the bridge is not running without openwave.diagnostics=1" || fail "T02 the bridge runs although it is off"
+    rc-service diagbridge status 2>&1 | $B sed 's/^/DIAG_QA SERVICE /'
+    say "READY"
+    $B sleep 25
+    [ -z "$($B pidof diagbridge)" ] || fail "T02 the bridge started later"
+else
+    if [ -z "$PID" ]; then
+        fail "the bridge is not running"
+    else
+        context=$($B cat /proc/$PID/attr/current | $B tr -d '\0')
+        uid=$($B awk '/^Uid:/ { print $2 }' /proc/$PID/status)
+        say "bridge pid=$PID context=$context uid=$uid user=$($B stat -c %U /proc/$PID) groups=$($B awk '/^Groups:/ { $1 = ""; print }' /proc/$PID/status)"
+        case "$context" in *openwave_diagnostics_t*) say "PASS bridge runs in openwave_diagnostics_t" ;; *) fail "bridge is not in openwave_diagnostics_t" ;; esac
+        [ "$uid" != 0 ] && say "PASS T01 bridge runs without root (uid $uid)" || fail "T01 bridge runs as root"
+        fds=$($B ls -l /proc/$PID/fd 2>&1 | $B awk 'NR > 1 { print $NF }' | $B tr '\n' ' ')
+        say "bridge fds: $fds"
+        case "$fds" in *socket:*) fail "T02 the bridge holds a socket" ;; *) say "PASS T02 the bridge holds no sockets" ;; esac
+        $B grep -q 'CapEff:	0000000000000000' /proc/$PID/status && say "PASS bridge has no capabilities" || fail "bridge has capabilities: $($B grep CapEff /proc/$PID/status)"
+        $B grep -q 'NoNewPrivs:	1' /proc/$PID/status && say "PASS bridge has no_new_privs" || fail "bridge lacks no_new_privs"
+        [ -s /run/openwave/diagbridge.pid.identity ] && say "PASS bridge identity is registered for appd" || fail "bridge identity record is missing"
+    fi
+    if [ -n "$PORT" ]; then
+        other=$($B dd if="$PORT" of=/dev/null bs=1 count=1 2>&1 | $B head -n 1)
+        say "T03 second opener of the port as root: $other"
+        case "$other" in *denied*|*busy*|*Busy*) say "PASS T03 nobody else can open the port while the bridge holds it" ;; *) fail "T03 another process opened the port" ;; esac
+    fi
+    say "READY"
+    if wait_for 60 connected; then
+        say "host connected"
+        $B sleep 10
+        /System/Services/openwave-launch "$APP" >/dev/null 2>&1 || fail "launch was rejected"
+        $B sleep 6
+        apps Terminate "$APP" >/dev/null
+        wait_for 10 app_gone || fail "Files did not exit"
+        wait_for 240 disconnected && say "host disconnected" || fail "host never disconnected"
+        $B sleep 2
+        [ "$($B pidof diagbridge | $B cut -d' ' -f1)" = "$PID" ] && say "PASS T04 bridge survived the whole session" || fail "T04 bridge restarted during the session"
+    else
+        fail "host never connected"
+    fi
+    $B sed 's/^/DIAG_QA BRIDGE /' "$BRIDGE_LOG" 2>&1
+fi
+$B dmesg | $B grep -a 'avc:' | $B grep -a -E 'diagnostics|vport|openwave_log_t|diagbridge' | $B sed 's/^/DIAG_QA AVC /'
+[ "$FAILED" = 0 ] && say "PASS diagnostic bridge checks complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"
