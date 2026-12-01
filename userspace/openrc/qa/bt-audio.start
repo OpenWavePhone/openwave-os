@@ -1,0 +1,76 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=bt-audio '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+FAILED=0
+say() { printf 'BTAUDIO_QA %s\n' "$*"; }
+fail() { printf 'BTAUDIO_QA_FAIL %s\n' "$*"; FAILED=1; }
+bluez() { /usr/bin/gdbus call --system --timeout 30 --dest org.bluez "$@" 2>&1; }
+objects() { bluez --object-path / --method org.freedesktop.DBus.ObjectManager.GetManagedObjects; }
+wp() { XDG_RUNTIME_DIR=/run/user/1000 PIPEWIRE_RUNTIME_DIR=/run/user/1000 /usr/bin/wpctl "$@" 2>&1; }
+tone() {
+    XDG_RUNTIME_DIR=/run/user/1000 PIPEWIRE_RUNTIME_DIR=/run/user/1000 /usr/bin/python3 - "$1" <<'PY'
+import ctypes, math, struct, sys, time
+alsa = ctypes.CDLL('libasound.so.2')
+pcm = ctypes.c_void_p()
+if alsa.snd_pcm_open(ctypes.byref(pcm), b'default', 0, 0) < 0 or alsa.snd_pcm_set_params(pcm, 2, 3, 2, 48000, 1, 500000) < 0:
+    print('tone: cannot open the default output'); sys.exit(1)
+frames = 4800
+block = b''.join(struct.pack('<hh', s, s) for s in (int(6000 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(frames)))
+end = time.monotonic() + float(sys.argv[1])
+while time.monotonic() < end:
+    if alsa.snd_pcm_writei(pcm, block, frames) < 0:
+        alsa.snd_pcm_recover(pcm, -32, 1)
+alsa.snd_pcm_drain(pcm); alsa.snd_pcm_close(pcm)
+print('tone: played')
+PY
+}
+transport() { objects | $B grep -o "'State': <'[a-z]*'>" | $B sed "s/'State': <'//; s/'>//" | $B head -n 1; }
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+$B sleep 20
+ADAPTER=$(objects | $B grep -o "/org/bluez/hci[0-9]*" | $B head -n 1)
+[ -n "$ADAPTER" ] || fail "no adapter"
+bluez --object-path "$ADAPTER" --method org.freedesktop.DBus.Properties.Set org.bluez.Adapter1 Powered '<true>' >/dev/null
+DEVICE=
+for path in $(objects | $B grep -o "$ADAPTER/dev_[0-9A-F_]*" | $B sort -u); do
+    case "$(bluez --object-path "$path" --method org.freedesktop.DBus.Properties.Get org.bluez.Device1 Paired)" in *true*) DEVICE=$path ;; esac
+done
+if [ -z "$DEVICE" ]; then
+    fail "no paired device in this image"
+else
+    say "device $DEVICE name=$(bluez --object-path "$DEVICE" --method org.freedesktop.DBus.Properties.Get org.bluez.Device1 Name)"
+    say "connect: $(bluez --object-path "$DEVICE" --method org.bluez.Device1.Connect)"
+    $B sleep 8
+    say "connected=$(bluez --object-path "$DEVICE" --method org.freedesktop.DBus.Properties.Get org.bluez.Device1 Connected) uuids=$(bluez --object-path "$DEVICE" --method org.freedesktop.DBus.Properties.Get org.bluez.Device1 UUIDs | $B head -c 300)"
+fi
+wp status | $B sed -n '/Audio/,/Video/p' | $B sed 's/^/BTAUDIO_QA WPCTL /'
+say "audiod state: $(/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Audio --object-path /org/openwave/Audio --method org.openwave.Audio1.GetState 2>&1 | $B head -c 300)"
+say "default sink before playback: $(wp inspect @DEFAULT_AUDIO_SINK@ | $B grep -E 'node.name|node.description' | $B tr -s ' ' | $B tr '\n' ' ')"
+tone 25 > /run/bt-audio-tone.log 2>&1 &
+$B sleep 5
+say "transport while playing on the default: ${TRANSPORT:-$(transport)}"
+SINK=$(wp status | $B grep -E '^ *│ +\*? +[0-9]+\. +AndroidAP' | $B sed -n '2p;' | $B grep -o '[0-9][0-9]*' | $B head -n 1)
+[ -n "$SINK" ] || SINK=$(wp inspect @DEFAULT_AUDIO_SINK@ | $B head -n 1 | $B grep -o 'id [0-9]*' | $B grep -o '[0-9]*')
+if [ -z "$SINK" ]; then
+    fail "the speaker is not a PipeWire sink"
+else
+    say "speaker sink id=$SINK"
+    case "$(wp inspect @DEFAULT_AUDIO_SINK@ | $B grep -i -E 'bluez')" in
+        *bluez*) say "PASS the speaker became the default output automatically" ;;
+        *) say "the default output did not switch to the speaker automatically"; say "set-default: $(wp set-default "$SINK")" ;;
+    esac
+    $B sleep 6
+    state=$(transport)
+    say "transport after selecting the speaker: $state"
+    case "$state" in active) say "PASS audio is flowing to the speaker" ;; *) fail "audio is not flowing to the speaker (transport $state)" ;; esac
+    wp status | $B sed -n '/Streams:/,/Video/p' | $B sed 's/^/BTAUDIO_QA WPCTL /'
+fi
+wait
+$B sed 's/^/BTAUDIO_QA TONE /' /run/bt-audio-tone.log
+say "audiod state while playing: $(/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Audio --object-path /org/openwave/Audio --method org.openwave.Audio1.GetState 2>&1 | $B head -c 300)"
+$B dmesg | $B grep -a 'avc:' | $B grep -a -E 'bluetooth|pipewire|wireplumber|openwave_audio_t|openwave_dbus_t' | $B sed 's/^/BTAUDIO_QA AVC /'
+[ "$FAILED" = 0 ] && say "PASS Bluetooth audio checks complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

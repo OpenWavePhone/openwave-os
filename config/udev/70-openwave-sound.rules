@@ -1,0 +1,3 @@
+SUBSYSTEM=="sound", KERNEL=="controlC[0-9]*|pcmC[0-9]*", GROUP="audio", MODE="0660"
+# WirePlumber enumerates initialized ALSA cards, including coldplug replay.
+SUBSYSTEM=="sound", KERNEL=="card[0-9]*", ENV{SOUND_INITIALIZED}="1"

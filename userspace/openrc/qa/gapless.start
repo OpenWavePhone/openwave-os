@@ -1,0 +1,153 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=gapless '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+APP=com.github.neithern.g4music
+PACKAGE=$($B ls /var/lib/appdeploy/inbox/$APP-*.rpm 2>/dev/null | $B head -n 1)
+ROOT=/Applications/$APP
+log=/run/user/1000/openwave-logs/ocean.stderr.log
+APPD_LOG=/run/openwave/appd.stderr.log
+FAILED=0
+say() { printf 'GAPLESS_QA %s\n' "$*"; }
+fail() { printf 'GAPLESS_QA_FAIL %s\n' "$*"; FAILED=1; }
+now() { $B cut -d' ' -f1 /proc/uptime; }
+apps() {
+    /usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1."$@" 2>&1
+}
+shot_seq=0
+shot() {
+    shot_seq=$((shot_seq + 1))
+    pid=$($B pidof ocean-launcher | $B cut -d' ' -f1)
+    [ -n "$pid" ] || return 0
+    say "SHOT name=$1 uptime=$(now)"
+    kill -USR1 "$pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        $B grep -q "OCEAN_QA_SHOT_END seq=$shot_seq\$" "$log" && break
+        $B sleep 0.5
+    done
+    $B awk -v name="$1" -v seq="$shot_seq" '
+        $0 ~ "^OCEAN_QA_SHOT_BEGIN seq=" seq " " { on = 1; print "WAYDROID_QA_SHOT_BEGIN name=" name " " $0; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_DATA " { line = "WAYDROID_QA_SHOT_DATA " substr($0, 20); print line; print line; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_END seq=" seq "$" { print "WAYDROID_QA_SHOT_END name=" name; exit }
+        $0 ~ "^OCEAN_QA_SHOT_FAILED seq=" seq "$" { print "WAYDROID_QA_SHOT_FAILED name=" name; exit }' "$log"
+}
+running() { $B pidof g4music >/dev/null 2>&1; }
+app_log() {
+    $B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B grep -a -i -E 'g4music|gapless|gtk|gdk|gst|adw|glib|pango|fontconfig|cairo|egl|wayland|critical|warning|error' \
+        | $B awk '!seen[$0]++' | $B head -n 200 | $B sed 's/^/GAPLESS_QA LOG /'
+}
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+start_lines=$($B wc -l < "$APPD_LOG" 2>/dev/null || echo 0)
+tries=0
+until apps ListApplications | $B grep -q "com.openwave.files"; do
+    tries=$((tries + 1)); [ "$tries" -lt 90 ] || { fail "appd never became ready"; break; }
+    $B sleep 1
+done
+$B sleep 4
+[ -n "$PACKAGE" ] && [ -s "$PACKAGE" ] && say "package $PACKAGE size=$($B stat -c %s "$PACKAGE")" || fail "staged package is missing"
+[ ! -e "$ROOT" ] && say "PASS base image has no $ROOT" || fail "base image already has $ROOT"
+
+started=$(now)
+/usr/bin/appdeploy install "$PACKAGE" > /run/openwave/gapless-install.log 2>&1 &
+installer=$!
+shot_taken=0
+while kill -0 "$installer" 2>/dev/null; do
+    if [ "$shot_taken" = 0 ] && $B grep -q 'GAPLESS_QA progress' "$log"; then shot g00-install-progress; shot_taken=1; fi
+    $B sleep 0.3
+done
+wait "$installer"
+rc=$?
+$B grep -a 'GAPLESS_QA \(install prompt\|progress\)' "$log" | $B sed 's/^/GAPLESS_QA SEEN /'
+$B grep -q 'GAPLESS_QA progress Installing Gapless|1.00|Installed' "$log" && say "PASS progress prompt reached Installed" || fail "progress prompt never showed Installed at 100%"
+say "install rc=$rc seconds=$($B awk -v a="$started" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }')"
+$B sed 's/^/GAPLESS_QA INSTALL /' /run/openwave/gapless-install.log | $B tail -n 20
+[ "$rc" = 0 ] && say "PASS installed" || fail "appdeploy install failed"
+[ -x "$ROOT/bin/gapless" ] && [ -x "$ROOT/bin/g4music" ] && say "PASS bundle executables present" || fail "bundle executables missing"
+say "bundle size $($B du -sh "$ROOT" 2>/dev/null | $B cut -f1)"
+/usr/bin/python3.14 -I -c '
+import os, sys
+for path in sys.argv[1:]:
+    try:
+        print("GAPLESS_QA LABEL", path, os.getxattr(path, "security.selinux").rstrip(b"\0").decode())
+    except OSError as error:
+        print("GAPLESS_QA LABEL", path, "error", error.errno)' "$ROOT" "$ROOT/bin/gapless" "$ROOT/lib64/libgtk-4.so.1" "$ROOT/lib64/gstreamer-1.0/libgstplayback.so"
+
+tries=0
+until apps ListApplications | $B grep -q "$APP"; do
+    tries=$((tries + 1)); [ "$tries" -lt 20 ] || { fail "appd does not list $APP"; break; }
+    $B sleep 1
+done
+apps GetApplicationInfo "$APP" | $B head -c 1500 | $B sed 's/^/GAPLESS_QA INFO /'
+echo
+shot g01-installed
+
+MUSIC=/Data/Users/ocean/Musics/OpenWaveQA
+say "test tracks $($B ls -ln "$MUSIC" | $B tr '\n' '|')"
+
+prompts() { $B grep -c 'GAPLESS_QA prompt visible' "$log" 2>/dev/null || echo 0; }
+/System/Services/openwave-launch "$APP" >/dev/null 2>&1 &
+say "launched at $(now)"
+tries=0
+until [ "$(prompts)" -ge 1 ]; do
+    tries=$((tries + 1)); [ "$tries" -lt 40 ] || { fail "no permission prompt appeared"; break; }
+    $B sleep 0.5
+done
+$B grep -a 'GAPLESS_QA prompt visible' "$log" | $B tail -n 1
+[ "$(prompts)" -ge 1 ] && say "PASS permission prompt shown"
+$B sleep 1
+shot g02-prompt
+tries=0
+until $B grep -q 'GAPLESS_QA prompt answered' "$log" || $B grep -q "library access for $APP" "$APPD_LOG"; do
+    tries=$((tries + 1)); [ "$tries" -lt 30 ] || { fail "prompt was not answered"; break; }
+    $B sleep 0.5
+done
+$B sleep 16
+running && say "PASS g4music is running" || fail "g4music is not running after launch"
+$B ps -o pid,user,comm,args 2>/dev/null | $B grep -a -i -E "gapless|g4music|bwrap|keeper" | $B grep -v grep | $B sed 's/^/GAPLESS_QA PS /'
+shot g03-library
+$B sleep 8
+shot g04-library-later
+apps Terminate "$APP" >/dev/null
+tries=0
+while running; do
+    tries=$((tries + 1)); [ "$tries" -lt 30 ] || { fail "g4music did not exit after Terminate"; break; }
+    $B sleep 0.5
+done
+$B sleep 1
+
+/System/Services/openwave-launch "$APP" "$MUSIC/01-low-tone.wav" >/dev/null 2>&1
+say "relaunched with a track at $(now)"
+for second in 2 4 6 8 10 12 14; do
+    $B sleep 2
+    state=$($B cat /proc/asound/card0/pcm0p/sub0/status 2>/dev/null | $B head -n 1)
+    say "sound card t=$second ${state:-closed}"
+    case "$state" in *RUNNING*) playing=1 ;; esac
+done
+say "sockets $($B ls -ln /run/openwave/pipewire-0 /run/user/1000/pipewire-0 2>&1 | $B tr '\n' '|')"
+say "audio processes $($B ps -o user,comm 2>/dev/null | $B grep -a -E 'pipewire|wireplumber' | $B tr '\n' '|')"
+[ "$playing" = 1 ] && say "PASS audio reached the sound card" || fail "the sound card never started playing"
+$B sleep 2
+running && say "PASS g4music is running after relaunch" || fail "g4music is not running after relaunch"
+[ "$(prompts)" = 1 ] && say "PASS no second prompt" || fail "prompt count $(prompts) after relaunch"
+shot g05-relaunch
+apps Terminate "$APP" >/dev/null
+$B sleep 3
+running && fail "g4music still running after Terminate" || say "PASS terminated"
+grants=$($B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B grep -a -o "library access for $APP [a-z-]*" | $B sort | $B uniq -c | $B tr '\n' '|')
+say "decisions $grants"
+case "$grants" in *"$APP granted"*) say "PASS appd applied the grant" ;; *) fail "appd never received a grant" ;; esac
+$B grep -a -i 'cannot share' "$APPD_LOG" | $B tail -n 5 | $B sed 's/^/GAPLESS_QA SHARE /'
+
+app_log
+$B grep -a -E 'launch-(commit|result|request)|g4music|Gapless|GAPLESS' "$log" 2>/dev/null | $B grep -v 'SHOT' | $B tail -n 30 | $B sed 's/^/GAPLESS_QA OCEAN /'
+$B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B grep -a -v '^$' | $B tail -n 80 | $B sed 's/^/GAPLESS_QA APPD /'
+dmesg | $B grep -a 'avc:' | $B sed 's/^\[[^]]*\] //; s/audit([^)]*)//; s/pid=[0-9]* //; s/ ino=[0-9]*//' | $B sort | $B uniq -c | $B sort -rn | $B head -n 60 | $B sed 's/^/GAPLESS_QA AVC /'
+dmesg | $B grep -a 'avc:' | $B grep -a -E 'openwave_appd_t|openwave_app_t' | $B sed 's/^\[[^]]*\] //; s/audit([^)]*)//; s/pid=[0-9]* //; s/ ino=[0-9]*//' | $B sort | $B uniq -c | $B sed 's/^/GAPLESS_QA APPAVC /'
+covers=$($B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B grep -a -c 'g4_save_text_to_file_async')
+[ "$covers" = 0 ] && say "PASS text covers saved without errors" || fail "text cover save failed $covers times"
+[ "$FAILED" = 0 ] && say "PASS Gapless install and launch complete" || say "FAILED"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

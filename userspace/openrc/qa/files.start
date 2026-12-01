@@ -1,0 +1,67 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=files '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+log=/run/user/1000/openwave-logs/ocean.stderr.log
+REPORT=/run/openwave/files-qa.report
+FAILED=0
+say() { printf 'FILES_QA %s\n' "$*"; }
+fail() { printf 'FILES_QA_FAIL %s\n' "$*"; FAILED=1; }
+now() { $B cut -d' ' -f1 /proc/uptime; }
+shot_seq=0
+shot() {
+    shot_seq=$((shot_seq + 1))
+    pid=$($B pidof ocean-launcher | $B cut -d' ' -f1)
+    [ -n "$pid" ] || return 0
+    say "SHOT name=$1 uptime=$(now)"
+    kill -USR1 "$pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        $B grep -q "OCEAN_QA_SHOT_END seq=$shot_seq\$" "$log" && break
+        $B sleep 0.5
+    done
+    $B awk -v name="$1" -v seq="$shot_seq" '
+        $0 ~ "^OCEAN_QA_SHOT_BEGIN seq=" seq " " { on = 1; print "WAYDROID_QA_SHOT_BEGIN name=" name " " $0; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_DATA " { line = "WAYDROID_QA_SHOT_DATA " substr($0, 20); print line; print line; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_END seq=" seq "$" { print "WAYDROID_QA_SHOT_END name=" name; exit }
+        $0 ~ "^OCEAN_QA_SHOT_FAILED seq=" seq "$" { print "WAYDROID_QA_SHOT_FAILED name=" name; exit }' "$log"
+}
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+APPD_LOG=/run/openwave/appd.stderr.log
+start_lines=$($B wc -l < "$APPD_LOG" 2>/dev/null || echo 0)
+tries=0
+until /usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1.ListApplications 2>/dev/null | $B grep -q "com.openwave.files"; do
+    tries=$((tries + 1)); [ "$tries" -lt 90 ] || { fail "appd never listed Files"; break; }
+    $B sleep 1
+done
+$B sleep 4
+/System/Services/openwave-launch com.openwave.files >/dev/null 2>&1
+launched=$(now)
+say "launched at $launched"
+at() {
+    target=$($B awk -v a="$launched" -v b="$1" 'BEGIN { printf "%d", a + b }')
+    while [ "$($B cut -d. -f1 /proc/uptime)" -lt "$target" ]; do $B sleep 0.5; done
+}
+at 5; shot f01-locations
+at 18; shot f02-documents
+at 38; shot f03-trash
+at 58; shot f04-after-restore
+at 72; shot f05-locations-again
+/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+    --method org.openwave.Applications1.Terminate com.openwave.files >/dev/null 2>&1
+$B sleep 3
+$B tail -n +"$((start_lines + 1))" "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B grep -a -o 'FILES_QA [a-z][^"]*' > "$REPORT"
+$B sed 's/^/FILES_QA REPORT /' "$REPORT"
+$B grep -q "FILES_QA locations shown=1" "$REPORT" 2>/dev/null && say "PASS Files opens on Locations" || fail "Files did not open on Locations"
+$B grep -q "FILES_QA trash moved=1 error=$" "$REPORT" 2>/dev/null && say "PASS file and folder moved to Trash" || fail "moving to Trash failed"
+$B grep -q "FILES_QA trash row qa-trash.txt | From Home/Documents" "$REPORT" 2>/dev/null && say "PASS Trash shows the original folder" || fail "Trash did not show where the file came from"
+$B grep -q "FILES_QA restore ok=1 error=$" "$REPORT" 2>/dev/null && say "PASS restore reported success" || fail "restore failed"
+$B grep -q "FILES_QA empty ok=1 rows=0" "$REPORT" 2>/dev/null && say "PASS Trash emptied" || fail "emptying the Trash failed"
+$B grep -q "FILES_QA state restored=1 folderGone=1 trashFiles=0 trashInfo=0" "$REPORT" 2>/dev/null \
+    && say "PASS restored file is back, folder gone, Trash folders empty" || fail "final state on disk is wrong"
+dmesg | $B grep -a 'avc:' | $B sed 's/^\[[^]]*\] //; s/audit([^)]*)//; s/pid=[0-9]* //; s/ ino=[0-9]*//' | $B sort | $B uniq -c | $B sort -rn | $B head -n 60 | $B sed 's/^/FILES_QA AVC /'
+[ "$FAILED" = 0 ] && say "PASS Files Locations and Trash complete" || say "FAILED"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

@@ -1,0 +1,182 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=android-start '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+ROOT=/Applications/org.openwave.androidsupport
+FAILED=0
+say() { printf 'ANDROID_START_QA %s\n' "$*"; }
+fail() { printf 'ANDROID_START_QA_FAIL %s\n' "$*"; FAILED=1; }
+now() { $B cut -d' ' -f1 /proc/uptime; }
+agent() {
+    /usr/bin/gdbus call --system --timeout 20 --dest org.openwave.Android --object-path /org/openwave/Android \
+        --method "org.openwave.Android1.$1" 2>&1
+}
+field() { agent GetState | $B sed -n "s/.*'$1': <\([^>]*\)>.*/\1/p"; }
+wait_state() {
+    limit=$1; shift
+    tries=0
+    while [ "$tries" -lt "$limit" ]; do
+        current=$(field state)
+        for wanted in "$@"; do [ "$current" = "'$wanted'" ] && return 0; done
+        $B sleep 2; tries=$((tries + 2))
+    done
+    return 1
+}
+label() { /usr/bin/python3.14 -I -c 'import os,sys; print(os.getxattr(sys.argv[1], "security.selinux").rstrip(b"\0").decode())' "$1" 2>&1; }
+
+dmesg -n 1
+[ -e /dev/log ] || /usr/bin/python3 -I - <<'PY' > /run/qa-syslog.txt 2>&1 &
+import os, socket, time
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+sock.bind('/dev/log')
+os.chmod('/dev/log', 0o666)
+print('listening', flush=True)
+end = time.monotonic() + 900
+sock.settimeout(5)
+while time.monotonic() < end:
+    try:
+        data = sock.recv(8192)
+    except socket.timeout:
+        continue
+    print(f'{time.monotonic():.1f} {data.decode(errors="replace").strip()}', flush=True)
+PY
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+tries=0
+until agent GetState | $B grep -q state; do
+    tries=$((tries + 1)); [ "$tries" -lt 120 ] || { fail "agent never answered"; break; }
+    $B sleep 1
+done
+say "state $(agent GetState)"
+for path in "$ROOT" "$ROOT/bin/lxc-start" "$ROOT/libexec/waydroidd" "$ROOT/images"; do say "label $path $(label "$path")"; done
+case "$(label "$ROOT/libexec/waydroidd")" in *openwave_waydroid_manager_exec_t*) say "PASS package files carry their Android labels" ;; *) fail "package files are mislabelled" ;; esac
+case "$(field state)" in "'running'") say "Android already running (start on boot)" ;; *)
+    agent Start >/dev/null
+    say "start requested at $(now)"
+    wait_state 600 running failed
+    ;;
+esac
+say "after start at $(now): $(agent GetState)"
+if [ "$(field state)" = "'running'" ]; then
+    say "PASS Android running"
+else
+    fail "Android start failed"
+    $B tail -n 30 /run/openwave/android-start.log | $B sed 's/^/ANDROID_START_QA STARTLOG /'
+fi
+booted=""
+tries=0
+while [ "$tries" -lt 300 ] && [ "$(field state)" = "'running'" ]; do
+    booted=$("$ROOT/bin/lxc-attach" -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/getprop sys.boot_completed 2>/dev/null </dev/null)
+    [ "$booted" = 1 ] && break
+    $B sleep 2; tries=$((tries + 2))
+done
+[ "$booted" = 1 ] && say "PASS Android framework booted at $(now)" || fail "sys.boot_completed was not set: '$booted'"
+apps=0
+tries=0
+while [ "$tries" -lt 600 ] && [ "$booted" = 1 ]; do
+    apps=$(/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1.ListApplications 2>/dev/null | $B grep -o "org\.openwave\.android\.[A-Za-z0-9_.]*" | $B sort -u | $B wc -l)
+    [ "$apps" -gt 0 ] && break
+    $B sleep 5; tries=$((tries + 5))
+done
+[ "$apps" -gt 0 ] && say "PASS Android applications listed count=$apps at $(now)" || fail "no Android applications appeared"
+android() { "$ROOT/bin/lxc-attach" -P /var/lib/waydroid/lxc -n waydroid --clear-env -- "$@" </dev/null 2>&1; }
+say "host wget: $($B wget -q -T 10 -O /dev/null http://connectivitycheck.gstatic.com/generate_204 2>&1 && echo ok || echo failed)"
+say "host ip_forward=$($B cat /proc/sys/net/ipv4/ip_forward) waydroid0: $(/usr/bin/ip -4 -brief addr show waydroid0 2>&1)"
+say "host dnsmasq pid=$($B pidof dnsmasq) network_up=$([ -e /run/waydroid-lxc/network_up ] && echo yes || echo no)"
+say "host leases: $($B cat /var/lib/misc/dnsmasq.waydroid0.leases 2>&1 | $B tr '\n' ' ')"
+say "host nat: $(/usr/sbin/iptables-legacy -t nat -S POSTROUTING 2>&1 | $B tr '\n' ' ')"
+say "host routes: $(/usr/bin/ip route 2>&1 | $B tr '\n' ' ')"
+say "android addr: $(android /system/bin/ip -4 -brief addr 2>&1 | $B tr '\n' ' ')"
+say "android route: $(android /system/bin/ip route 2>&1 | $B tr '\n' ' ')"
+wait_validated() {
+    limit=$1
+    tries=0
+    validated=no
+    while [ "$tries" -lt "$limit" ]; do
+        caps=$(android /system/bin/dumpsys connectivity 2>/dev/null | $B grep -m 3 -o 'Capabilities: [A-Z_&]*' | $B tr '\n' ' ')
+        case "$caps" in *VALIDATED*) validated=yes; return 0 ;; esac
+        $B sleep 5; tries=$((tries + 5))
+    done
+    return 1
+}
+if wait_validated 150; then
+    say "Android validated without help at $(now)"
+else
+    say "Android not validated by $(now); host resolv.conf: $($B cat /etc/resolv.conf 2>&1 | $B tr '\n' ' ')"
+    say "android dns before bounce: $(android /system/bin/ping -c 1 -W 5 connectivitycheck.gstatic.com 2>&1 | $B head -n 1)"
+    for port in /sys/class/net/waydroid0/brif/*; do
+        name=${port##*/}
+        /usr/bin/ip link set "$name" down && say "bounced $name down"
+    done
+    $B sleep 3
+    for port in /sys/class/net/waydroid0/brif/*; do /usr/bin/ip link set "${port##*/}" up; done
+    wait_validated 150 && say "Android validated after the cable bounce at $(now)"
+fi
+dns_query() {
+    /usr/bin/python3 -I - "$1" <<'PY' 2>&1
+import random, socket, struct, sys
+ident = random.randrange(65536)
+packet = struct.pack('>HHHHHH', ident, 0x0100, 1, 0, 0, 0) + b''.join(bytes([len(p)]) + p.encode() for p in 'connectivitycheck.gstatic.com'.split('.')) + b'\0' + struct.pack('>HH', 1, 1)
+names = {0: 'NOERROR', 2: 'SERVFAIL', 3: 'NXDOMAIN', 5: 'REFUSED'}
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(4)
+        udp.sendto(packet, (sys.argv[1], 53))
+        reply = udp.recv(4096)
+    code = reply[3] & 15
+    answers = struct.unpack('>H', reply[6:8])[0]
+    print(f'{names.get(code, code)} answers={answers}')
+except OSError as error:
+    print(f'error {error}')
+PY
+}
+netns_query() {
+    "$ROOT/bin/lxc-attach" -P /var/lib/waydroid/lxc -n waydroid -s NETWORK --clear-env -- /usr/bin/python3 -I -c "$(dns_query_source)" "$1" </dev/null 2>&1 | $B tail -n 1
+}
+dns_query_source() {
+    cat <<'PY'
+import random, socket, struct, sys
+ident = random.randrange(65536)
+packet = struct.pack('>HHHHHH', ident, 0x0100, 1, 0, 0, 0) + b''.join(bytes([len(p)]) + p.encode() for p in 'connectivitycheck.gstatic.com'.split('.')) + b'\0' + struct.pack('>HH', 1, 1)
+names = {0: 'NOERROR', 2: 'SERVFAIL', 3: 'NXDOMAIN', 5: 'REFUSED'}
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(4)
+        udp.sendto(packet, (sys.argv[1], 53))
+        reply = udp.recv(4096)
+    print(f'{names.get(reply[3] & 15, reply[3] & 15)} answers={struct.unpack(">H", reply[6:8])[0]}')
+except OSError as error:
+    print(f'error {error}')
+PY
+}
+say "dns from android netns via dnsmasq: $(netns_query 192.168.240.1)"
+say "dns from android netns via upstream 10.0.2.3: $(netns_query 10.0.2.3)"
+say "dns from host via upstream 10.0.2.3: $(dns_query 10.0.2.3)"
+say "android network capabilities: $caps"
+say "android dns: $(android /system/bin/ping -c 1 -W 5 connectivitycheck.gstatic.com 2>&1 | $B head -n 2 | $B tr '\n' ' ')"
+[ "$validated" = yes ] && say "PASS Android has a validated internet connection" || fail "Android has no validated internet connection"
+android /system/bin/dumpsys connectivity 2>/dev/null | $B grep -m 8 -E 'NetworkAgentInfo|DNS servers|LinkAddresses|Routes' | $B cut -c1-300 | $B sed 's/^/ANDROID_START_QA NET /'
+$B tail -n 20 /run/openwave/android-start.log 2>/dev/null | $B sed 's/^/ANDROID_START_QA STARTLOG /'
+$B grep -a -i -E 'net|dnsmasq|fail|error' /var/lib/waydroid/waydroid.log 2>/dev/null | $B tail -n 20 | $B cut -c1-240 | $B sed 's/^/ANDROID_START_QA WAYDROIDLOG /'
+agent Stop >/dev/null
+wait_state 180 stopped && say "PASS stopped: $(agent GetState)" || fail "Android did not stop: $(agent GetState)"
+agent Start >/dev/null
+if wait_state 600 running failed && [ "$(field state)" = "'running'" ]; then
+    if wait_validated 240; then
+        say "PASS Android has internet again after a restart"
+    else
+        fail "Android has no internet after a restart"
+        $B grep -a -i 'dnsmasq\|Failed to setup' /var/lib/waydroid/waydroid.log 2>/dev/null | $B tail -n 4 | $B sed 's/^/ANDROID_START_QA RESTARTLOG /'
+    fi
+else
+    fail "Android did not start again: $(agent GetState)"
+fi
+agent Stop >/dev/null
+wait_state 180 stopped || fail "Android did not stop after the restart"
+/System/Services/loggerctl --source kernel --code selinux.denied 2>/dev/null | $B grep -a -i -E 'waydroid|lxc|android' | $B tail -n 20 | $B sed 's/^/ANDROID_START_QA DENIED /'
+/System/Services/loggerctl --source kernel --code selinux.permissive 2>/dev/null | $B grep -a -E "waydroid-net|lxc-attach" | $B cut -c1-260 | $B sed "s/^/ANDROID_START_QA PERMISSIVE /"
+$B grep -a -i "dnsmasq" /run/qa-syslog.txt 2>&1 | $B tail -n 30 | $B cut -c1-220 | $B sed "s/^/ANDROID_START_QA SYSLOG /"
+$B head -n 2 /run/qa-syslog.txt 2>&1 | $B sed "s/^/ANDROID_START_QA SYSLOGHEAD /"
+[ "$FAILED" = 0 ] && say "PASS Android start complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

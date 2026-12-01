@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+description="OpenWave Logger"
+command="/System/Services/loggerd"
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_max=0
+pidfile="/run/openwave/loggerd.pid"
+output_log="/run/openwave/loggerd.stdout.log"
+error_log="/run/openwave/loggerd.stderr.log"
+
+depend() {
+	need localmount
+	before appd permissiond promptd openwave-ocean
+}
+
+has_group() {
+	while IFS=: read -r name rest; do
+		[ "$name" = "$1" ] && return 0
+	done < /etc/group
+	return 1
+}
+
+start_pre() {
+	checkpath -d -m 0755 -o root:root /run/openwave/logger || return 1
+	if ! has_group diagnostics; then
+		checkpath -d -m 0700 -o root:root /var/log/openwave
+		return
+	fi
+	checkpath -d -m 02750 -o root:diagnostics /var/log/openwave || return 1
+	for file in /var/log/openwave/*.jsonl; do
+		[ -f "$file" ] && [ ! -L "$file" ] && checkpath -f -m 0640 -o root:diagnostics "$file"
+	done
+	return 0
+}

@@ -1,0 +1,56 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=browser-download '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+log=/run/user/1000/openwave-logs/ocean.stderr.log
+app_log=/run/openwave/appd.stderr.log
+printf 'BROWSER_DL_QA BEGIN enforcing=%s\n' "$(cat /sys/fs/selinux/enforce)"
+for interface in /sys/class/net/*; do
+    [ "$(cat "$interface/type")" = 1 ] && [ -e "$interface/device" ] || continue
+    name=${interface##*/}
+    /bin/busybox ip link set dev "$name" up || exit 1
+    /bin/busybox ip addr add 10.0.2.15/24 dev "$name" 2>/dev/null || true
+done
+shot_seq=0
+shot() {
+    shot_seq=$((shot_seq + 1))
+    pid=$(/bin/busybox pidof ocean-launcher | /bin/busybox cut -d' ' -f1)
+    [ -n "$pid" ] || return 0
+    printf 'BROWSER_DL_QA SHOT name=%s uptime=%s\n' "$1" "$(/bin/busybox cut -d' ' -f1 /proc/uptime)"
+    kill -USR1 "$pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        /bin/busybox grep -q "OCEAN_QA_SHOT_END seq=$shot_seq\$" "$log" && break
+        /bin/busybox sleep 0.5
+    done
+    /bin/busybox awk -v name="$1" -v seq="$shot_seq" '
+        $0 ~ "^OCEAN_QA_SHOT_BEGIN seq=" seq " " { on = 1; print "WAYDROID_QA_SHOT_BEGIN name=" name " " $0; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_DATA " { line = "WAYDROID_QA_SHOT_DATA " substr($0, 20); print line; print line; next }
+        on && $0 ~ "^OCEAN_QA_SHOT_END seq=" seq "$" { print "WAYDROID_QA_SHOT_END name=" name; exit }
+        $0 ~ "^OCEAN_QA_SHOT_FAILED seq=" seq "$" { print "WAYDROID_QA_SHOT_FAILED name=" name; exit }' "$log"
+}
+dmesg -n 1
+printf 'BROWSER_DL_QA LAUNCH uptime=%s\n' "$(/bin/busybox cut -d' ' -f1 /proc/uptime)"
+attempt=0
+until /System/Services/openwave-launch com.openwave.ocean; do
+    attempt=$((attempt + 1)); [ "$attempt" -lt 60 ] || { printf 'BROWSER_DL_QA_FAIL could not launch the browser\n'; break; }
+    sleep 0.5
+done
+start=$(/bin/busybox date +%s)
+count=0
+while [ "$count" -lt 20 ]; do
+    target=$((start + 8 + 3 * count))
+    while [ "$(/bin/busybox date +%s)" -lt "$target" ]; do sleep 0.3; done
+    shot "s$(printf '%02d' "$count")"
+    count=$((count + 1))
+done
+attempt=0
+while ! grep -aq 'BROWSER_DL_QA PASS downloads complete\|BROWSER_DL_QA_FAIL' "$app_log" 2>/dev/null; do
+    attempt=$((attempt + 1))
+    [ "$attempt" -ge 80 ] && break
+    sleep 0.5
+done
+sleep 2
+grep -a -o 'BROWSER_DL_QA[A-Z_]* [^\\"]*' "$app_log" | sed 's/^/APP: /'
+grep -a "BROWSER_DL_QA" "$log" | sed "s/^/SHELL: /"
+dmesg | grep -a 'avc:' | grep -a 'app_t\|ocean' | tail -20 | sed 's/^/AVC: /'
+printf 'BROWSER_DL_QA END enforcing=%s\n' "$(cat /sys/fs/selinux/enforce)"

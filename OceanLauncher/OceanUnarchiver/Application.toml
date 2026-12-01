@@ -1,0 +1,22 @@
+schema = 1
+id = "com.openwave.unarchiver"
+name = "Unarchiver"
+version = "0.1.0"
+kind = "application"
+executable = "bin/ocean-unarchiver"
+runtime = "openwave-qt"
+icon = "share/icons/icon.svg"
+single_instance = false
+accepts_paths = true
+windowless = true
+developer = "OpenWave"
+comment = "Extract zip archives"
+categories = ["Utility", "Archiving", "Compression"]
+opens = ["zip"]
+mime_types = ["application/zip", "application/x-zip-compressed"]
+
+[sandbox]
+profile = "standard"
+
+[permissions]
+request = ["files.read"]

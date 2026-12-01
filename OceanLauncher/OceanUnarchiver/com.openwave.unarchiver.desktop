@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Unarchiver
+Comment=Extract zip archives
+Exec=/System/Services/openwave-launch com.openwave.unarchiver
+Icon=com.openwave.unarchiver
+Categories=Utility;Archiving;Compression;
+MimeType=application/zip;application/x-zip-compressed;
+Terminal=false
+X-OpenWave-AppId=com.openwave.unarchiver
+X-OpenWave-AcceptsPaths=true
