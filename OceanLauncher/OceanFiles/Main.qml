@@ -55,7 +55,6 @@ WRApplicationWindow {
     function showLocations() {
         if (!filesBackend) return
         if (filesBackend.selectionMode) filesBackend.setSelectionMode(false)
-        if (filesBackend.transferMode.length) filesBackend.cancelTransfer()
         menuOpen = false
         searchInput.text = ""
         searchInput.focus = false
@@ -301,6 +300,7 @@ WRApplicationWindow {
         const selecting = filesBackend.selectionMode
         const transfer = filesBackend.transferMode
         const trash = filesBackend.inTrash
+        if (showingLocations) return action === "cancel" && transfer.length > 0
         if (action === "cancel") return selecting || transfer.length > 0
         if (action === "restore") return trash && selecting && filesBackend.selectedCount > 0
         if (action === "empty_trash") return trash && !selecting && fileList.count > 0
@@ -688,8 +688,14 @@ WRApplicationWindow {
                 Rectangle { width: parent.width; height: 2; color: "#b9c8cb"; opacity: 0.78 }
                 Text {
                     x: 11; y: 18; width: 660; height: 55
-                    text: qsTr("Home")
+                    objectName: "filesLocationsFooter"
+                    text: root.filesBackend && root.filesBackend.transferMode.length
+                        ? (root.filesBackend.transferMode === "move" ? qsTr("Move %1 items · choose a location")
+                                                                    : qsTr("Copy %1 items · choose a location"))
+                            .arg(root.filesBackend.transferCount)
+                        : qsTr("Locations")
                     color: "white"; font.family: Fonts.family; font.pixelSize: 32; font.weight: Font.Light
+                    elide: Text.ElideRight
                 }
             }
         }
@@ -710,7 +716,7 @@ WRApplicationWindow {
         Rectangle {
             id: operationsBar
             objectName: "filesOperationsBar"
-            visible: !root.showingLocations && operationsRow.naturalWidth > 0
+            visible: operationsRow.naturalWidth > 0
             x: 56; y: 1164; width: 656; height: 80; radius: 40
             color: "#99adb0b2"
             Flickable {

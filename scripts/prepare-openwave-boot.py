@@ -307,6 +307,7 @@ def main():
                          ('browser-download.start', 'zz-openwave-browser-download.start'),
                          ('android-package.start', 'zz-openwave-android-package.start'),
                          ('files.start', 'zz-openwave-files.start'),
+                         ('files-transfer.start', 'zz-openwave-files-transfer.start'),
                          ('gapless.start', 'zz-openwave-gapless.start'),
                          ('unarchiver.start', 'zz-openwave-unarchiver.start'),
                          ('logger.start', 'zz-openwave-logger.start'),
