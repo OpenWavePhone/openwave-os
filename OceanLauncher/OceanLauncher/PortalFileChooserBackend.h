@@ -4,6 +4,7 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QStringList>
+#include <QSet>
 #include <QVariantList>
 #include <QImage>
 #include <QQuickImageProvider>
@@ -47,6 +48,9 @@ public:
     bool galleryLoading() const { return m_galleryLoading; }
     QString galleryError() const { return m_galleryError; }
     Q_INVOKABLE bool acceptsPath(const QString &path) const;
+    void setBrokeredFolder(const QString &path) { m_brokeredFolder = path; }
+    bool canListFolders() const;
+    bool listFolder(const QString &path, QVariantList *entries);
     Q_INVOKABLE void choose(const QStringList &paths);
     Q_INVOKABLE void chooseGallery(const QStringList &tokens);
     Q_INVOKABLE void loadGallery();
@@ -83,6 +87,8 @@ private:
     bool m_galleryLoading = false;
     bool m_galleryLoaded = false;
     QStringList m_mimeTypes;
+    QString m_brokeredFolder;
+    QSet<QString> m_brokeredAccepted;
     bool m_registered = false;
     bool m_polling = false;
     bool m_busy = false;

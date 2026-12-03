@@ -417,6 +417,62 @@ void FilesBackend::clearSelection()
     m_selectionMode = false;
 }
 
+void FilesBackend::setExternalFolder(const QString &path, ExternalAvailable available,
+                                     ExternalLister lister)
+{
+    m_externalPath = available && lister ? path : QString();
+    m_externalAvailable = std::move(available);
+    m_externalLister = std::move(lister);
+    m_externalListed.clear();
+    m_externalCache.clear();
+}
+
+bool FilesBackend::isExternal(const QString &path) const
+{
+    return !m_externalPath.isEmpty()
+        && (path == m_externalPath || path.startsWith(m_externalPath + QLatin1Char('/')));
+}
+
+bool FilesBackend::listExternal(QVector<Entry> *entries)
+{
+    if (m_externalListed != m_currentPath) {
+        m_externalCache.clear();
+        m_externalListed.clear();
+        if (!m_externalAvailable() || !m_externalLister(m_currentPath, &m_externalCache))
+            return false;
+        m_externalListed = m_currentPath;
+    }
+    for (const QVariant &value : std::as_const(m_externalCache)) {
+        const QVariantMap item = value.toMap();
+        Entry entry;
+        entry.name = item.value(QStringLiteral("name")).toString();
+        if (!validName(entry.name) || (!m_showHidden && entry.name.startsWith(QLatin1Char('.')))
+            || !entry.name.contains(m_searchQuery, Qt::CaseInsensitive))
+            continue;
+        entry.folder = item.value(QStringLiteral("folder")).toBool();
+        entry.bytes = item.value(QStringLiteral("size")).toLongLong();
+        entry.modified = QDateTime::fromSecsSinceEpoch(item.value(QStringLiteral("modified")).toLongLong());
+        entry.audio = !entry.folder && entry.name.endsWith(QLatin1String(".mp3"), Qt::CaseInsensitive);
+        entry.detail = entry.folder ? QStringLiteral("Folder") : sizeLabel(entry.bytes);
+        entry.selected = m_selected.contains(entry.name);
+        entries->push_back(std::move(entry));
+    }
+    return true;
+}
+
+void FilesBackend::sortEntries(QVector<Entry> *entries) const
+{
+    std::sort(entries->begin(), entries->end(), [this](const Entry &a, const Entry &b) {
+        if (a.folder != b.folder)
+            return a.folder;
+        if (m_sortMode == NewestSort && a.modified != b.modified)
+            return a.modified > b.modified;
+        if (m_sortMode == SizeSort && a.bytes != b.bytes)
+            return a.bytes > b.bytes;
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+    });
+}
+
 void FilesBackend::refresh()
 {
     QVector<Entry> entries;
@@ -427,12 +483,34 @@ void FilesBackend::refresh()
         setError(QStringLiteral("This location is outside your files."));
         return;
     }
+    if (isExternal(m_currentPath)) {
+        const bool listed = listExternal(&entries);
+        sortEntries(&entries);
+        beginResetModel();
+        m_entries = std::move(entries);
+        endResetModel();
+        if (listed) clearError();
+        else setError(QStringLiteral("Android files are unavailable right now."));
+        emit viewChanged();
+        return;
+    }
     const QDir directory(m_currentPath);
     const bool trash = inTrash();
     QDir::Filters filters = QDir::AllEntries | QDir::NoDotAndDotDot;
     if (m_showHidden || trash)
         filters |= QDir::Hidden;
     for (const QFileInfo &info : directory.entryInfoList(filters, QDir::NoSort)) {
+        if (!m_externalPath.isEmpty() && info.absoluteFilePath() == m_externalPath) {
+            if (!m_externalAvailable() || !info.fileName().contains(m_searchQuery, Qt::CaseInsensitive))
+                continue;
+            Entry external;
+            external.name = info.fileName();
+            external.folder = true;
+            external.detail = QStringLiteral("Android files");
+            external.selected = m_selected.contains(external.name);
+            entries.push_back(std::move(external));
+            continue;
+        }
         if (info.isSymbolicLink() || !validName(info.fileName())
             || !info.fileName().contains(m_searchQuery, Qt::CaseInsensitive))
             continue;
@@ -462,15 +540,7 @@ void FilesBackend::refresh()
         entry.selected = m_selected.contains(entry.name);
         entries.push_back(std::move(entry));
     }
-    std::sort(entries.begin(), entries.end(), [this](const Entry &a, const Entry &b) {
-        if (a.folder != b.folder)
-            return a.folder;
-        if (m_sortMode == NewestSort && a.modified != b.modified)
-            return a.modified > b.modified;
-        if (m_sortMode == SizeSort && a.bytes != b.bytes)
-            return a.bytes > b.bytes;
-        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
-    });
+    sortEntries(&entries);
     beginResetModel();
     m_entries = std::move(entries);
     endResetModel();
@@ -563,7 +633,9 @@ void FilesBackend::activate(int row)
 QString FilesBackend::entryPath(int row) const
 {
     if (row < 0 || row >= m_entries.size()) return {};
-    const QFileInfo info(itemPath(m_entries.at(row).name));
+    const QString item = itemPath(m_entries.at(row).name);
+    if (isExternal(item)) return item;
+    const QFileInfo info(item);
     if (info.isSymbolicLink()) return {};
     const QString canonical = info.canonicalFilePath();
     return withinRoot(canonical) ? canonical : QString();
@@ -571,6 +643,20 @@ QString FilesBackend::entryPath(int row) const
 
 bool FilesBackend::goToDirectory(const QString &path)
 {
+    m_externalListed.clear();
+    if (!m_externalPath.isEmpty()) clearError();
+    if (isExternal(path)) {
+        if (QDir::cleanPath(path) != path || !m_externalAvailable()) return false;
+        const QString previous = m_currentPath;
+        m_currentPath = path;
+        m_searchQuery.clear();
+        clearSelection();
+        refresh();
+        if (m_externalListed == path) return true;
+        m_currentPath = previous;
+        refresh();
+        return false;
+    }
     const QFileInfo info(path);
     if (info.isSymbolicLink() || !info.isDir()) return false;
     const QString canonical = info.canonicalFilePath();
@@ -594,7 +680,10 @@ bool FilesBackend::up()
     }
     if (m_currentPath == m_rootPath)
         return false;
-    const QString parent = QFileInfo(m_currentPath).dir().canonicalPath();
+    m_externalListed.clear();
+    if (!m_externalPath.isEmpty()) clearError();
+    const QString above = QFileInfo(m_currentPath).path();
+    const QString parent = isExternal(above) ? above : QFileInfo(m_currentPath).dir().canonicalPath();
     if (!withinRoot(parent))
         return false;
     m_currentPath = parent;
@@ -605,8 +694,10 @@ bool FilesBackend::up()
 
 void FilesBackend::goToRoot()
 {
+    m_externalListed.clear();
     if (m_rootPath.isEmpty())
         return;
+    if (!m_externalPath.isEmpty()) clearError();
     m_currentPath = m_rootPath;
     m_searchQuery.clear();
     clearSelection();
