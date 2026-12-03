@@ -551,6 +551,61 @@ static void gallery_method(Service *service, Request *request, const char *sende
     g_dbus_method_invocation_return_value(call, NULL);
 }
 
+#define ANDROID_FOLDER "AndroidData"
+#define FOLDER_ENTRIES 4000
+
+static gboolean inside_android_folder(Request *request, const char *path)
+{
+    char *android = g_build_filename(request->root, ANDROID_FOLDER, NULL);
+    gboolean inside = strlen(path) <= 4096 && within(android, path);
+    if (inside && path[strlen(android)]) {
+        char **parts = g_strsplit(path + strlen(android) + 1, "/", -1);
+        for (char **part = parts; inside && *part; ++part) inside = safe_component(*part);
+        inside = inside && parts[0];
+        g_strfreev(parts);
+    }
+    g_free(android);
+    return inside;
+}
+
+static void list_folder(Service *service, Request *request, const char *sender,
+    GVariant *parameters, GDBusMethodInvocation *call)
+{
+    if (!is_backend(service, sender)) { fail(call, "Unauthorized", "Only the registered backend may list folders."); return; }
+    if (request->status != PENDING || (strcmp(request->mode, "OpenFile") && strcmp(request->mode, "OpenFiles"))
+        || !lease_valid(service, request)) {
+        fail(call, "PermissionDenied", "A pending open request with a live file grant is required."); return;
+    }
+    const char *id, *path;
+    g_variant_get(parameters, "(&o&s)", &id, &path);
+    int fd = inside_android_folder(request, path) ? open_beneath(request, path, O_RDONLY | O_DIRECTORY, 0) : -1;
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    if (!dir) {
+        if (fd >= 0) close(fd);
+        fail(call, "InvalidSelection", "The folder is unavailable."); return;
+    }
+    GVariantBuilder entries; g_variant_builder_init(&entries, G_VARIANT_TYPE("a(sbbxx)"));
+    struct dirent *item;
+    guint count = 0;
+    while (count < FOLDER_ENTRIES && (item = readdir(dir))) {
+        if (!safe_component(item->d_name) || !g_utf8_validate(item->d_name, -1, NULL)) continue;
+        struct stat st;
+        if (fstatat(dirfd(dir), item->d_name, &st, AT_SYMLINK_NOFOLLOW)
+            || (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode))) continue;
+        gboolean folder = S_ISDIR(st.st_mode), accepted = FALSE;
+        if (!folder) {
+            char *child = g_build_filename(path, item->d_name, NULL);
+            accepted = allowed_type(request, child);
+            g_free(child);
+        }
+        g_variant_builder_add(&entries, "(sbbxx)", item->d_name, folder, accepted,
+            folder ? (gint64) 0 : (gint64) st.st_size, (gint64) st.st_mtime);
+        ++count;
+    }
+    closedir(dir);
+    g_dbus_method_invocation_return_value(call, g_variant_new("(@a(sbbxx))", g_variant_builder_end(&entries)));
+}
+
 static gboolean valid_mimes(char **mimes)
 {
     if (!mimes) return TRUE;
@@ -972,6 +1027,9 @@ static void method_call(GDBusConnection *bus, const char *sender, const char *ob
     if (!request) { fail(call, "UnknownRequest", "No such file chooser request."); return; }
     if (!strcmp(method, "ListGallery") || !strcmp(method, "OpenGalleryItem") || !strcmp(method, "CompleteGalleryRequest")) {
         gallery_method(service, request, sender, method, parameters, call); return;
+    }
+    if (g_str_equal(method, "ListFolder")) {
+        list_folder(service, request, sender, parameters, call); return;
     }
     if (g_str_equal(method, "CompleteRequest")) {
         if (!service->test_mode && !request->lease) { fail(call, "PermissionDenied", "This request has no permission grant."); return; }

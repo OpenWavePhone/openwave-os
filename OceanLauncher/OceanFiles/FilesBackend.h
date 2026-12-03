@@ -4,7 +4,10 @@
 #include <QDateTime>
 #include <QSet>
 #include <QString>
+#include <QVariantList>
 #include <QVector>
+
+#include <functional>
 
 class FilesBackend : public QAbstractListModel
 {
@@ -47,6 +50,10 @@ public:
                           QString usersPath = QStringLiteral("/Data/Users"),
                           QObject *parent = nullptr);
     ~FilesBackend() override;
+
+    using ExternalAvailable = std::function<bool()>;
+    using ExternalLister = std::function<bool(const QString &, QVariantList *)>;
+    void setExternalFolder(const QString &path, ExternalAvailable available, ExternalLister lister);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -135,6 +142,14 @@ private:
         QDateTime modified;
     };
     bool validName(const QString &name) const;
+    bool isExternal(const QString &path) const;
+    bool listExternal(QVector<Entry> *entries);
+    void sortEntries(QVector<Entry> *entries) const;
+    QString m_externalPath;
+    ExternalAvailable m_externalAvailable;
+    ExternalLister m_externalLister;
+    QString m_externalListed;
+    QVariantList m_externalCache;
     bool withinRoot(const QString &canonicalPath) const;
     void setError(const QString &message);
     void clearSelection();
