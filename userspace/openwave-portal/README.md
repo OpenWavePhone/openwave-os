@@ -40,10 +40,16 @@ viewport, so its picker is presented as a global modal over the active app.
 
 `openPhoto()` and `openPhotos()` set the image filter and expose Files/Photos
 sources through `image_sources` (`b`) and `image_source` (`files` or `gallery`).
-The broker lists only Pictures and the session user's imported Photos library.
-Gallery entries have request-bound opaque tokens; previews and selection reopen
-the image without following symlinks and reject replaced inodes. Enumeration is
-bounded to 4096 entries, depth six, and 1000 images of at most 64 MiB each.
+The broker lists the same places as the Gallery app: Pictures, Downloads,
+Documents, the AndroidData DCIM, Pictures and Download folders, and the
+imported Gallery photos. Hidden names and directories named `Android` are
+skipped. SVG files are not listed. Each entry carries a request-bound opaque
+token, name, album, MIME type, path and date (EXIF capture date, otherwise the
+modification time). `ListGallery` also returns Gallery's `library.json`, so
+the picker shows the same favourites and albums. Previews and selection reopen
+the image without following symlinks and reject replaced inodes. Enumeration
+is bounded to 16000 entries, depth six, and 4000 images of at most 64 MiB
+each; `library.json` is read only up to 1 MiB.
 Listing and preview check the live permission lease without consuming it. Final
 descriptor delivery consumes it; cancellation releases it. App identity, lease
 expiry and revocation are checked throughout.

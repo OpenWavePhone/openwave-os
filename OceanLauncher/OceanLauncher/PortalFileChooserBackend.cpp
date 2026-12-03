@@ -21,12 +21,12 @@ constexpr auto objectPath = "/org/openwave/portal/FileChooser";
 constexpr auto interfaceName = "org.openwave.portal.FileChooser";
 
 GVariant *call(GDBusConnection *bus, const char *method, GVariant *arguments,
-               QString *error)
+               QString *error, int timeout = 3000)
 {
     GError *failure = nullptr;
     GVariant *reply = g_dbus_connection_call_sync(bus, busName, objectPath,
         interfaceName, method, arguments, nullptr, G_DBUS_CALL_FLAGS_NONE,
-        3000, nullptr, &failure);
+        timeout, nullptr, &failure);
     if (failure) {
         *error = QString::fromUtf8(failure->message);
         g_clear_error(&failure);
@@ -148,6 +148,7 @@ void PortalFileChooserBackend::poll()
             m_imageSources = pending.imageSources;
             m_imageSource = pending.imageSource;
             m_galleryItems.clear();
+            m_galleryState.clear();
             m_galleryError.clear();
             m_galleryLoading = false;
             m_galleryLoaded = false;
@@ -199,30 +200,36 @@ void PortalFileChooserBackend::loadGallery()
     void *connection = m_bus;
     m_pool.start([this, id, connection] {
         QString error;
+        QString state;
         QVariantList items;
         auto *bus = static_cast<GDBusConnection *>(connection);
         if (!bus) error = QStringLiteral("Portal unavailable.");
         GVariant *reply = bus ? call(bus, "ListGallery",
-            g_variant_new("(o)", id.toUtf8().constData()), &error) : nullptr;
+            g_variant_new("(o)", id.toUtf8().constData()), &error, 20000) : nullptr;
         if (reply) {
             GVariant *entries = nullptr;
-            g_variant_get(reply, "(@a(ssss))", &entries);
+            const char *library = nullptr;
+            g_variant_get(reply, "(@a(sssssx)&s)", &entries, &library);
+            state = QString::fromUtf8(library);
             GVariantIter iter;
             g_variant_iter_init(&iter, entries);
-            const char *token = nullptr, *name = nullptr, *album = nullptr, *mime = nullptr;
-            while (g_variant_iter_next(&iter, "(&s&s&s&s)", &token, &name, &album, &mime)) {
+            const char *token = nullptr, *name = nullptr, *album = nullptr, *mime = nullptr, *path = nullptr;
+            gint64 date = 0;
+            while (g_variant_iter_next(&iter, "(&s&s&s&s&sx)", &token, &name, &album, &mime, &path, &date)) {
                 items.append(QVariantMap{{"token", QString::fromUtf8(token)},
                     {"name", QString::fromUtf8(name)}, {"album", QString::fromUtf8(album)},
-                    {"mime", QString::fromUtf8(mime)}});
+                    {"mime", QString::fromUtf8(mime)}, {"path", QString::fromUtf8(path)},
+                    {"date", qlonglong(date) * 1000}});
             }
             g_variant_unref(entries);
             g_variant_unref(reply);
         }
-        QMetaObject::invokeMethod(this, [this, id, items, error] {
+        QMetaObject::invokeMethod(this, [this, id, items, state, error] {
             if (m_requestId != id) return;
             m_galleryLoading = false;
             m_galleryLoaded = error.isEmpty();
             m_galleryItems = items;
+            m_galleryState = state;
             m_galleryError = error;
             emit changed();
         }, Qt::QueuedConnection);
@@ -306,6 +313,7 @@ void PortalFileChooserBackend::completeGallery(uint status, const QStringList &t
             else if (m_requestId == id) {
                 m_requestId.clear();
                 m_galleryItems.clear();
+                m_galleryState.clear();
                 m_galleryLoaded = false;
                 m_imageSources = false;
                 m_imageSource.clear();

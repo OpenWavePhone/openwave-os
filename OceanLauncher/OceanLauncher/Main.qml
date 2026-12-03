@@ -2027,6 +2027,10 @@ ApplicationWindow {
             z: 120
             backend: root.portalBackend
             filesBackend: root.portalFilesBackend
+            requesterName: {
+                const art = root.portalBackend ? root.appArtwork[root.portalBackend.applicationId] : undefined
+                return art ? art[0] : ""
+            }
             backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
             renderBackdrop: false
             reduceMotion: root.reduceMotion

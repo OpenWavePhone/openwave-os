@@ -23,6 +23,7 @@ Item {
         property var galleryItems: []
         property bool galleryLoading: false
         property string galleryError: ""
+        property string galleryState: ""
         property int selections: 0
         property var lastGalleryTokens: []
         signal errorOccurred(string error)
@@ -30,7 +31,7 @@ Item {
         function choose(paths) { selections++ }
         function chooseGallery(tokens) { lastGalleryTokens = tokens; selections++ }
         function loadGallery() { galleryLoading = false }
-        function galleryImageUrl(token) { return "image://test/" + token }
+        function galleryImageUrl(token) { return "" }
         function cancel() { requestId = "" }
     }
     ListModel {
@@ -74,6 +75,7 @@ Item {
         anchors.fill: parent
         backend: request
         filesBackend: files
+        requesterName: "Settings"
     }
 
     TestCase {
@@ -96,8 +98,33 @@ Item {
             request.mimeTypes = []
             request.galleryItems = []
             request.galleryError = ""
+            request.galleryState = ""
             request.galleryLoading = false
             request.lastGalleryTokens = []
+        }
+
+        function library() {
+            const now = Date.now()
+            const day = 24 * 3600 * 1000
+            return [
+                {token: "old", name: "old.png", album: "Downloads", mime: "image/png", path: "/h/Downloads/old.png", date: now - 400 * day},
+                {token: "new", name: "new.jpg", album: "Camera", mime: "image/jpeg", path: "/h/AndroidData/DCIM/new.jpg", date: now},
+                {token: "mid", name: "mid.jpg", album: "Pictures", mime: "image/jpeg", path: "/h/Pictures/mid.jpg", date: now - day}
+            ]
+        }
+
+        function openPicker(id, mode) {
+            chooser.reduceMotion = true
+            request.imageSources = true
+            request.imageSource = "gallery"
+            request.mode = mode
+            request.galleryItems = library()
+            request.galleryState = JSON.stringify({favourites: ["/h/Pictures/mid.jpg", "/h/gone.png"],
+                albums: [{name: "Walls", photos: ["/h/Downloads/old.png", "/h/Pictures/mid.jpg"]}, {name: "Empty", photos: []}]})
+            request.requestId = id
+            wait(30)
+            compare(chooser.sourcePage, "gallery")
+            return findChild(chooser, "portalGalleryPicker")
         }
 
         function test_gradientTitleContent() {
@@ -233,48 +260,119 @@ Item {
             compare(chooser.unfold, 0)
         }
 
-        function test_explicitPhotosSourceOpensPhotosPicker() {
-            chooser.reduceMotion = true
-            request.imageSources = true
-            request.imageSource = "gallery"
-            request.galleryItems = [
-                {token: "photo-one", name: "one.png", album: "Selected photos", mime: "image/png"},
-                {token: "photo-two", name: "two.jpg", album: "Selected photos", mime: "image/jpeg"}
-            ]
-            request.requestId = "/request/image-sources"
-            wait(10)
-            compare(chooser.sourcePage, "gallery")
-            verify(findChild(chooser, "portalSourceButton") === null)
-            verify(findChild(chooser, "portalSourceDropdown") === null)
-            verify(findChild(chooser, "portalGalleryPicker").visible)
+        function test_libraryFollowsGallery() {
+            const picker = openPicker("/request/library", "OpenFile")
+            verify(picker.visible)
+            compare(picker.photos.map(photo => photo.key), ["new", "mid", "old"])
+            compare(picker.photos[0].dateLabel, "Today")
+            compare(picker.photos[1].dateLabel, "Yesterday")
+            compare(picker.albums.map(album => album.name), ["Favourites", "Walls", "Camera", "Pictures", "Downloads"])
+            compare(picker.albums.map(album => album.count), [1, 2, 1, 1, 1])
             compare(findChild(chooser, "portalPhotoChooserTitle").text, "Choose a photo")
-            verify(findChild(chooser, "portalPhotoChooserDivider").visible)
-            verify(findChild(chooser, "portalPhotoChooserSearchButton").visible)
-            verify(findChild(chooser, "portalCloseButton").visible === false)
-            verify(findChild(chooser, "portalPhotoChooserTabs").visible)
-            compare(chooser.galleryAlbums.length, 1)
-            const albumTab = findChild(chooser, "portalPhotoChooserAlbumsTab")
-            albumTab.clicked()
-            compare(chooser.galleryTab, "albums")
-            verify(findChild(chooser, "portalGalleryAlbumGrid").visible)
-            const albumGrid = findChild(chooser, "portalGalleryAlbumGrid")
-            compare(albumGrid.count, 1)
-            albumGrid.itemAtIndex(0).clicked()
-            compare(chooser.galleryTab, "photos")
-            compare(chooser.galleryAlbumFilter, "Selected photos")
-            chooser.selectGalleryItem("photo-one")
-            compare(request.selections, 1)
-            compare(request.lastGalleryTokens, ["photo-one"])
+            compare(findChild(chooser, "portalPhotoChooserDetail").text, "Settings gets only what you pick")
+            const grid = findChild(chooser, "portalGalleryGrid")
+            compare(grid.photos.length, 3)
+            findChild(chooser, "portalPhotoChooserLevel_1").clicked()
+            compare(grid.level, 1)
 
+            findChild(chooser, "portalPhotoChooserLevel_3").clicked()
+            const albumList = findChild(chooser, "portalGalleryAlbumGrid")
+            verify(albumList.visible)
+            compare(albumList.count, 5)
+            albumList.itemAtIndex(1).clicked()
+            compare(picker.albumKey, "user:Walls")
+            compare(findChild(chooser, "portalPhotoChooserTitle").text, "Walls")
+            compare(picker.visiblePhotos.map(photo => photo.key), ["mid", "old"])
+            findChild(chooser, "portalPhotoChooserBackButton").clicked()
+            compare(picker.albumKey, "")
+            verify(albumList.visible)
+            compare(request.selections, 0)
             request.requestId = ""
             wait(10)
+        }
+
+        function test_brokenLibraryStateStillListsPhotos() {
+            const picker = openPicker("/request/broken", "OpenFile")
+            for (const state of ["{", "null", "[1]", JSON.stringify({favourites: 4, albums: [null, {name: 5}]})]) {
+                request.galleryState = state
+                compare(picker.photos.length, 3)
+                compare(picker.albums.map(album => album.name), ["Camera", "Pictures", "Downloads"])
+            }
+            request.requestId = ""
+            wait(10)
+        }
+
+        function test_tappingPreviewsBeforeSharing() {
+            const picker = openPicker("/request/single", "OpenFile")
+            const preview = findChild(chooser, "portalPhotoPreview")
+            verify(!preview.visible)
+            findChild(chooser, "portalGalleryGrid").tapped("mid")
+            verify(preview.visible)
+            compare(request.selections, 0)
+            findChild(chooser, "portalPhotoPreviewBack").clicked()
+            verify(!preview.visible)
+            compare(request.selections, 0)
+            findChild(chooser, "portalGalleryGrid").tapped("mid")
+            verify(picker.back())
+            verify(!preview.visible)
+            verify(!picker.back())
+            findChild(chooser, "portalGalleryGrid").tapped("new")
+            findChild(chooser, "portalPhotoPreviewUse").clicked()
+            compare(request.selections, 1)
+            compare(request.lastGalleryTokens, ["new"])
+            request.requestId = ""
+            wait(10)
+        }
+
+        function test_choosingSeveralPhotos() {
+            const picker = openPicker("/request/several", "OpenFiles")
+            const grid = findChild(chooser, "portalGalleryGrid")
+            const add = findChild(chooser, "portalGalleryConfirmButton")
+            verify(grid.selecting)
+            verify(!add.visible)
+            grid.tapped("old")
+            grid.tapped("new")
+            grid.tapped("mid")
+            grid.tapped("mid")
+            verify(add.visible)
+            compare(add.contentItem.text, "Add 2 photos")
+            compare(findChild(chooser, "portalPhotoChooserDetail").text, "2 selected")
+            verify(!findChild(chooser, "portalPhotoPreview").visible)
+            add.clicked()
+            compare(request.lastGalleryTokens, ["old", "new"])
+            request.requestId = ""
+            tryCompare(chooser, "phase", "hidden")
+            request.requestId = "/request/again"
+            wait(30)
+            compare(picker.selectedTokens.length, 0)
+            request.requestId = ""
+            wait(10)
+        }
+
+        function test_searchingPhotos() {
+            const picker = openPicker("/request/search", "OpenFile")
+            findChild(chooser, "portalPhotoChooserSearchButton").clicked()
+            verify(picker.searching)
+            const field = findChild(chooser, "portalPhotoChooserSearchField")
+            field.text = "camera"
+            compare(picker.visiblePhotos.map(photo => photo.key), ["new"])
+            field.text = "nothing like this"
+            compare(findChild(chooser, "portalGalleryEmptyState").text, "No matching photos")
+            verify(picker.back())
+            verify(!picker.searching)
+            compare(picker.visiblePhotos.length, 3)
+            request.requestId = ""
+            wait(10)
+        }
+
+        function test_filesRequestKeepsPickerHidden() {
+            chooser.reduceMotion = true
             request.imageSources = false
             request.imageSource = ""
             request.mode = "OpenFile"
             request.requestId = "/request/non-image"
             wait(10)
             compare(chooser.sourcePage, "files")
-            verify(findChild(chooser, "portalSourceButton") === null)
             verify(!findChild(chooser, "portalGalleryPicker").visible)
             request.requestId = ""
             wait(10)
@@ -303,7 +401,7 @@ Item {
             tryCompare(chooser, "phase", "open", 1000)
             compare(panel.y, panel.restingY)
             verify(emptyState.visible)
-            compare(emptyState.text, "No photos available")
+            compare(emptyState.text, "No photos yet")
             verify(backButton.visible)
 
             backButton.clicked()

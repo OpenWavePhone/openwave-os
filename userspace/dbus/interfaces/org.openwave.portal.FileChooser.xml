@@ -46,7 +46,8 @@
     </method>
     <method name="ListGallery">
       <arg type="o" direction="in" />
-      <arg type="a(ssss)" direction="out" />
+      <arg type="a(sssssx)" direction="out" />
+      <arg type="s" direction="out" />
     </method>
     <method name="OpenGalleryItem">
       <arg type="o" direction="in" />

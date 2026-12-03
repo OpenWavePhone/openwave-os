@@ -2,6 +2,8 @@
 """Run under dbus-run-session with a PORTAL_TESTING daemon launcher argument."""
 
 import os
+import shutil
+import struct
 from pathlib import Path
 import pwd
 import subprocess
@@ -158,9 +160,11 @@ def main():
             gallery = call(requester, "OpenFile", options(mime_types=["image/*"], image_sources=True, image_source="gallery"), "(o)")[0]
             next_gallery = call(backend, "NextRequest", reply_type="(osa{sv})")
             assert next_gallery[0] == gallery and next_gallery[2]["image_source"] == "gallery"
-            expect_error(lambda: call(requester, "ListGallery", GLib.Variant("(o)", (gallery,)), "(a(ssss))"), "Unauthorized")
-            entries = call(backend, "ListGallery", GLib.Variant("(o)", (gallery,)), "(a(ssss))")[0]
-            assert len(entries) == 1 and entries[0][1:] == ("photo.png", "Pictures", "image/png"), entries
+            expect_error(lambda: call(requester, "ListGallery", GLib.Variant("(o)", (gallery,)), "(a(sssssx)s)"), "Unauthorized")
+            entries, state = call(backend, "ListGallery", GLib.Variant("(o)", (gallery,)), "(a(sssssx)s)")
+            assert len(entries) == 1 and entries[0][1:4] == ("photo.png", "Pictures", "image/png"), entries
+            assert entries[0][4] == str(gallery_image) and entries[0][5] == int(gallery_image.stat().st_mtime), entries
+            assert state == "", state
             token = entries[0][0]
             expect_error(lambda: call(backend, "OpenGalleryItem", GLib.Variant("(os)", (gallery, "forged-token")), "(h)"), "InvalidSelection")
             preview, fds = backend.call_with_unix_fd_list_sync(BUS, PATH, IFACE, "OpenGalleryItem", GLib.Variant("(os)", (gallery, token)), GLib.VariantType.new("(h)"), Gio.DBusCallFlags.NONE, 5000, None, None)
@@ -180,12 +184,54 @@ def main():
                 pass
             os.close(descriptor)
             changed = call(requester, "OpenFile", options(mime_types=["image/*"]), "(o)")[0]
-            old_token = call(backend, "ListGallery", GLib.Variant("(o)", (changed,)), "(a(ssss))")[0][0][0]
+            old_token = call(backend, "ListGallery", GLib.Variant("(o)", (changed,)), "(a(sssssx)s)")[0][0][0]
             replacement = pictures / "replacement.png"; replacement.write_bytes(image.read_bytes()); os.replace(replacement, gallery_image)
             expect_error(lambda: call(backend, "OpenGalleryItem", GLib.Variant("(os)", (changed, old_token)), "(h)"), "InvalidSelection")
             expect_error(lambda: call(backend, "CompleteGalleryRequest", GLib.Variant("(ouas)", (changed, 1, [old_token])), "()"), "InvalidSelection")
             call(requester, "CancelRequest", GLib.Variant("(o)", (changed,)), "()")
             call(requester, "TakeResult", GLib.Variant("(o)", (changed,)), "(uasah)")
+
+            def jpeg_taken(text):
+                tiff = b"II*\0" + struct.pack("<I", 8) + struct.pack("<HHHII", 1, 0x8769, 4, 1, 26) + b"\0" * 4
+                tiff += struct.pack("<HHHII", 1, 0x9003, 2, 20, 44) + b"\0" * 4 + text.encode() + b"\0"
+                body = b"Exif\0\0" + tiff
+                return b"\xff\xd8\xff\xe1" + struct.pack(">H", len(body) + 2) + body + b"\xff\xd9"
+
+            expected = {}
+            for folder, album in (("Downloads", "Downloads"), ("Documents", "Documents"), ("Documents/Trips", "Trips"),
+                    ("AndroidData/DCIM", "Camera"), ("AndroidData/Pictures", "Android pictures"),
+                    ("AndroidData/Download", "Android downloads"),
+                    (".DataLocation/Applications/com.openwave.photos/Data/Gallery/Images/0a", "0a")):
+                (storage / folder).mkdir(parents=True, exist_ok=True)
+                name = folder.replace("/", "-").replace(".", "") + ".jpg"
+                (storage / folder / name).write_bytes(jpeg_taken("2021:06:05 10:11:12"))
+                expected[name] = "Selected photos" if "Gallery" in folder else album
+            for folder in ("Pictures/.hidden", "Downloads/Android", "Music", "AndroidData/Android"):
+                (storage / folder).mkdir(parents=True, exist_ok=True)
+                (storage / folder / "unlisted.jpg").write_bytes(jpeg_taken("2021:06:05 10:11:12"))
+            (storage / "Pictures" / ".unlisted.jpg").write_bytes(jpeg_taken("2021:06:05 10:11:12"))
+            (storage / "Pictures" / "notes.txt").write_text("not a photo")
+            os.mkfifo(storage / "Pictures" / "pipe.jpg")
+            library = '{"favourites": ["x"], "albums": []}'
+            (storage / ".DataLocation/Applications/com.openwave.photos/Data/Gallery/library.json").write_text(library)
+            full = call(requester, "OpenFiles", options(mime_types=["image/*"], image_sources=True, image_source="gallery"), "(o)")[0]
+            entries, state = call(backend, "ListGallery", GLib.Variant("(o)", (full,)), "(a(sssssx)s)")
+            assert state == library, state
+            listed = {entry[1]: entry for entry in entries}
+            assert set(listed) == set(expected) | {"photo.png"}, sorted(listed)
+            taken = int(time.mktime((2021, 6, 5, 10, 11, 12, 0, 0, -1)))
+            for name, album in expected.items():
+                assert listed[name][2] == album and listed[name][5] == taken, listed[name]
+            tokens = [listed["AndroidData-DCIM.jpg"][0], listed["Downloads.jpg"][0]]
+            call(backend, "CompleteGalleryRequest", GLib.Variant("(ouas)", (full, 1, tokens)), "()")
+            both, fds = requester.call_with_unix_fd_list_sync(BUS, PATH, IFACE, "TakeResult", GLib.Variant("(o)", (full,)), GLib.VariantType.new("(uasah)"), Gio.DBusCallFlags.NONE, 5000, None, None)
+            assert both[0] == 1 and both[1] == ["AndroidData-DCIM.jpg", "Downloads.jpg"], both
+            for handle in both[2]:
+                os.close(fds.get(handle))
+            for folder in ("Downloads", "Documents", "AndroidData", "Music", ".DataLocation", "Pictures/.hidden"):
+                shutil.rmtree(storage / folder)
+            for name in (".unlisted.jpg", "notes.txt", "pipe.jpg"):
+                (storage / "Pictures" / name).unlink()
 
             saved = call(requester, "SaveFile", options(suggested_filename="new.txt"), "(o)")[0]
             destination = storage / "new.txt"
