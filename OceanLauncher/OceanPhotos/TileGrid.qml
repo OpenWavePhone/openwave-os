@@ -147,7 +147,7 @@ Flickable {
             readonly property var place: grid.rects[index] || ({x: 0, y: 0, w: 0, h: 0})
             readonly property bool stacked: !grid.dealt && grid.origin !== null && index < 12
             readonly property bool near: place.y + place.h > grid.contentY - 800 && place.y < grid.contentY + grid.height + 800
-            readonly property int pause: grid.origin !== null && !grid.reducedMotion ? Math.min(index, 11) * 30 : 0
+            readonly property int pause: grid.origin !== null && !grid.reducedMotion ? Math.max(0, Math.min(index, 11)) * 30 : 0
             property bool loaded: false
             readonly property bool leaving: grid.removing[key] === true
             objectName: "galleryTile"
@@ -155,7 +155,7 @@ Flickable {
             y: stacked ? grid.origin.y : place.y
             width: stacked ? grid.origin.w : place.w
             height: stacked ? grid.origin.h : place.h
-            rotation: stacked ? [0, -7, 6, -3, 3, 0][index % 6] : 0
+            rotation: stacked ? [0, -7, 6, -3, 3, 0][Math.max(0, index) % 6] : 0
             z: stacked ? 20 - index : 0
             scale: leaving ? 0.6 : 1
             opacity: leaving ? 0 : stacked && index > 5 ? 0 : 1

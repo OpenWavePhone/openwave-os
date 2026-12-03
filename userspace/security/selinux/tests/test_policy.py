@@ -670,9 +670,16 @@ class PolicyTests(unittest.TestCase):
         self.assert_no_permissions('openwave_app_t', share, 'lnk_file')
         self.assert_exact_permissions('openwave_appd_t', share, 'dir', {'getattr'})
         self.assert_no_permissions('openwave_appd_t', share, 'file', 'lnk_file')
-        for domain in ('openwave_shell_t', 'openwave_portal_t',
-                       'openwave_settings_t', 'openwave_waydroid_apps_t', 'openwave_waydroid_manager_t',
-                       'openwave_lxc_t'):
+        self.assert_exact_permissions('openwave_portal_t', share, 'dir', {'getattr', 'open', 'read', 'search'})
+        self.assert_exact_permissions('openwave_portal_t', share, 'file', {'getattr', 'open', 'read'})
+        self.assert_no_permissions('openwave_portal_t', share, 'lnk_file')
+        for domain, permissions in (('openwave_shell_t', {'getattr', 'read'}),
+                                    ('openwave_settings_t', {'getattr', 'read'}),
+                                    ('openwave_dbus_t', {'read'})):
+            with self.subTest(domain=domain):
+                self.assert_exact_permissions(domain, share, 'file', permissions)
+                self.assert_no_permissions(domain, share, 'dir', 'lnk_file')
+        for domain in ('openwave_waydroid_apps_t', 'openwave_waydroid_manager_t', 'openwave_lxc_t'):
             with self.subTest(domain=domain):
                 self.assert_no_permissions(domain, share, 'dir', 'file', 'lnk_file')
         self.assert_exact_permissions('openwave_system_t', share, 'dir', {

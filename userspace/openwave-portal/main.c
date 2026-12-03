@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <pwd.h>
 #include <grp.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -220,7 +221,7 @@ static gboolean allowed_type(Request *request, const char *path)
     if (!request->mime_types || !request->mime_types[0]) return TRUE;
     char header[4096];
     gsize length = 0;
-    int fd = open_beneath(request, path, O_RDONLY, 0);
+    int fd = open_beneath(request, path, O_RDONLY | O_NONBLOCK, 0);
     if (fd < 0) return FALSE;
     ssize_t read_size = read(fd, header, sizeof(header));
     if (read_size > 0) length = (gsize) read_size;
@@ -300,8 +301,15 @@ static char *validated_path(Request *request, const char *path, gboolean save)
     return canonical;
 }
 
+#define GALLERY_PHOTOS 4000
+#define GALLERY_VISITED 16000
+#define GALLERY_DEPTH 6
+#define GALLERY_STATE_BYTES (1024 * 1024)
+#define GALLERY_DATA ".DataLocation/Applications/com.openwave.photos/Data/Gallery"
+
 typedef struct {
     char *path, *name, *album, *mime;
+    gint64 date;
     dev_t device;
     ino_t inode;
 } GalleryEntry;
@@ -335,23 +343,95 @@ static const char *gallery_mime(int fd)
     return NULL;
 }
 
-static void scan_gallery(Request *request, const char *path, const char *album, guint depth, guint *visited)
+static guint32 tiff_number(const guchar *data, gsize size, gsize at, guint width, gboolean little)
 {
-    if (depth > 6 || *visited >= 4096 || g_hash_table_size(request->gallery) >= 1000) return;
+    if (at > size || width > size - at) return 0;
+    guint32 value = 0;
+    for (guint i = 0; i < width; ++i)
+        value |= (guint32) data[at + i] << (8 * (little ? i : width - 1 - i));
+    return value;
+}
+
+static gsize tiff_entry(const guchar *data, gsize size, gsize directory, guint16 tag, gboolean little)
+{
+    if (!directory || directory >= size) return 0;
+    guint32 count = tiff_number(data, size, directory, 2, little);
+    for (guint32 i = 0; i < count && i < 512; ++i) {
+        gsize at = directory + 2 + (gsize) i * 12;
+        if (at > size || size - at < 12) return 0;
+        if (tiff_number(data, size, at, 2, little) == tag) return at;
+    }
+    return 0;
+}
+
+static gint64 tiff_date(const guchar *data, gsize size)
+{
+    if (size < 8) return 0;
+    gboolean little = data[0] == 'I';
+    gsize pointer = tiff_entry(data, size, tiff_number(data, size, 4, 4, little), 0x8769, little);
+    if (!pointer) return 0;
+    gsize taken = tiff_entry(data, size, tiff_number(data, size, pointer + 8, 4, little), 0x9003, little);
+    if (!taken || tiff_number(data, size, taken + 4, 4, little) < 19) return 0;
+    gsize offset = tiff_number(data, size, taken + 8, 4, little);
+    if (offset > size || size - offset < 19) return 0;
+    char text[20] = { 0 };
+    memcpy(text, data + offset, 19);
+    int year, month, day, hour, minute, second;
+    if (sscanf(text, "%4d:%2d:%2d %2d:%2d:%2d", &year, &month, &day, &hour, &minute, &second) != 6) return 0;
+    GDateTime *when = g_date_time_new_local(year, month, day, hour, minute, second);
+    if (!when) return 0;
+    gint64 result = g_date_time_to_unix(when);
+    g_date_time_unref(when);
+    return result;
+}
+
+static gint64 exif_date(const guchar *head, gsize length)
+{
+    if (length < 4 || head[0] != 0xff || head[1] != 0xd8) return 0;
+    gsize offset = 2;
+    while (offset + 4 <= length && head[offset] == 0xff) {
+        guchar marker = head[offset + 1];
+        gsize segment = (gsize) head[offset + 2] << 8 | head[offset + 3];
+        if (marker == 0xda || segment < 2) break;
+        if (marker == 0xe1 && segment >= 8 && length - offset >= 10 && !memcmp(head + offset + 4, "Exif\0\0", 6))
+            return tiff_date(head + offset + 10, MIN(segment - 8, length - offset - 10));
+        offset += 2 + segment;
+    }
+    return 0;
+}
+
+static gint64 photo_date(int fd, const struct stat *info)
+{
+    enum { HEAD = 128 * 1024 };
+    guchar *head = g_malloc(HEAD);
+    ssize_t length = pread(fd, head, HEAD, 0);
+    gint64 taken = length > 0 ? exif_date(head, (gsize) length) : 0;
+    g_free(head);
+    return taken ? taken : (gint64) info->st_mtime;
+}
+
+static void scan_gallery(Request *request, const char *path, const char *album, gboolean by_folder,
+    guint depth, guint *visited)
+{
+    if (depth > GALLERY_DEPTH || *visited >= GALLERY_VISITED
+        || g_hash_table_size(request->gallery) >= GALLERY_PHOTOS) return;
     int fd = open_beneath(request, path, O_RDONLY | O_DIRECTORY, 0);
     if (fd < 0) return;
     DIR *dir = fdopendir(fd);
     if (!dir) { close(fd); return; }
     struct dirent *item;
-    while (*visited < 4096 && g_hash_table_size(request->gallery) < 1000 && (item = readdir(dir))) {
-        if (!safe_component(item->d_name) || !g_utf8_validate(item->d_name, -1, NULL)) continue;
+    while (*visited < GALLERY_VISITED && g_hash_table_size(request->gallery) < GALLERY_PHOTOS && (item = readdir(dir))) {
+        if (item->d_name[0] == '.' || !safe_component(item->d_name)
+            || !g_utf8_validate(item->d_name, -1, NULL)) continue;
         ++*visited;
         struct stat st;
         if (fstatat(dirfd(dir), item->d_name, &st, AT_SYMLINK_NOFOLLOW)) continue;
         char *child = g_build_filename(path, item->d_name, NULL);
-        if (S_ISDIR(st.st_mode)) scan_gallery(request, child, album, depth + 1, visited);
-        else if (S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 64 * 1024 * 1024) {
-            int image = open_beneath(request, child, O_RDONLY, 0);
+        if (S_ISDIR(st.st_mode)) {
+            if (strcmp(item->d_name, "Android"))
+                scan_gallery(request, child, by_folder ? item->d_name : album, by_folder, depth + 1, visited);
+        } else if (S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 64 * 1024 * 1024) {
+            int image = open_beneath(request, child, O_RDONLY | O_NONBLOCK, 0);
             struct stat opened;
             const char *mime = image >= 0 ? gallery_mime(image) : NULL;
             if (mime && !fstat(image, &opened) && opened.st_dev == st.st_dev && opened.st_ino == st.st_ino
@@ -359,6 +439,7 @@ static void scan_gallery(Request *request, const char *path, const char *album, 
                 GalleryEntry *entry = g_new0(GalleryEntry, 1);
                 entry->path = g_strdup(child); entry->name = g_strdup(item->d_name);
                 entry->album = g_strdup(album); entry->mime = g_strdup(mime);
+                entry->date = photo_date(image, &opened);
                 entry->device = st.st_dev; entry->inode = st.st_ino;
                 g_hash_table_insert(request->gallery, g_uuid_string_random(), entry);
             }
@@ -371,20 +452,44 @@ static void scan_gallery(Request *request, const char *path, const char *album, 
 
 static void load_gallery(Request *request)
 {
+    static const struct { const char *folder, *album; } sources[] = {
+        { "Pictures", "Pictures" }, { "Downloads", "Downloads" }, { "Documents", "Documents" },
+        { "AndroidData/DCIM", "Camera" }, { "AndroidData/Pictures", "Android pictures" },
+        { "AndroidData/Download", "Android downloads" }, { GALLERY_DATA "/Images", "Selected photos" },
+    };
     if (request->gallery_loaded) return;
     request->gallery_loaded = TRUE;
     request->gallery = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, gallery_entry_free);
     guint visited = 0;
-    char *pictures = g_build_filename(request->root, "Pictures", NULL);
-    scan_gallery(request, pictures, "Pictures", 0, &visited); g_free(pictures);
-    char *imports = g_build_filename(request->root, ".DataLocation/Applications/com.openwave.photos/Data/Gallery/Images", NULL);
-    scan_gallery(request, imports, "Selected photos", 0, &visited); g_free(imports);
+    for (guint i = 0; i < G_N_ELEMENTS(sources); ++i) {
+        char *path = g_build_filename(request->root, sources[i].folder, NULL);
+        scan_gallery(request, path, sources[i].album,
+            !g_str_equal(sources[i].folder, GALLERY_DATA "/Images"), 0, &visited);
+        g_free(path);
+    }
+}
+
+static char *gallery_state(Request *request)
+{
+    char *path = g_build_filename(request->root, GALLERY_DATA, "library.json", NULL);
+    int fd = open_beneath(request, path, O_RDONLY | O_NONBLOCK, 0);
+    g_free(path);
+    struct stat info;
+    char *state = NULL;
+    if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode)
+        && info.st_size > 0 && info.st_size <= GALLERY_STATE_BYTES) {
+        state = g_malloc0((gsize) info.st_size + 1);
+        ssize_t length = pread(fd, state, (size_t) info.st_size, 0);
+        if (length != info.st_size || !g_utf8_validate(state, length, NULL)) g_clear_pointer(&state, g_free);
+    }
+    if (fd >= 0) close(fd);
+    return state ? state : g_strdup("");
 }
 
 static int open_gallery_entry(Request *request, GalleryEntry *entry)
 {
     if (!entry) { errno = EACCES; return -1; }
-    int fd = open_beneath(request, entry->path, O_RDONLY, 0);
+    int fd = open_beneath(request, entry->path, O_RDONLY | O_NONBLOCK, 0);
     struct stat st;
     if (fd >= 0 && (!fstat(fd, &st) && S_ISREG(st.st_mode)
         && st.st_dev == entry->device && st.st_ino == entry->inode
@@ -402,14 +507,18 @@ static void gallery_method(Service *service, Request *request, const char *sende
     }
     load_gallery(request);
     if (!strcmp(method, "ListGallery")) {
-        GVariantBuilder items; g_variant_builder_init(&items, G_VARIANT_TYPE("a(ssss)"));
+        GVariantBuilder items; g_variant_builder_init(&items, G_VARIANT_TYPE("a(sssssx)"));
         GHashTableIter iter; gpointer token, value;
         g_hash_table_iter_init(&iter, request->gallery);
         while (g_hash_table_iter_next(&iter, &token, &value)) {
             GalleryEntry *entry = value;
-            g_variant_builder_add(&items, "(ssss)", (char *)token, entry->name, entry->album, entry->mime);
+            g_variant_builder_add(&items, "(sssssx)", (char *)token, entry->name, entry->album, entry->mime,
+                entry->path, entry->date);
         }
-        g_dbus_method_invocation_return_value(call, g_variant_new("(@a(ssss))", g_variant_builder_end(&items))); return;
+        char *state = gallery_state(request);
+        g_dbus_method_invocation_return_value(call,
+            g_variant_new("(@a(sssssx)s)", g_variant_builder_end(&items), state));
+        g_free(state); return;
     }
     if (!strcmp(method, "OpenGalleryItem")) {
         const char *id, *token; g_variant_get(parameters, "(&o&s)", &id, &token);

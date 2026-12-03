@@ -14,10 +14,7 @@ Item {
     property bool menuOpen: false
     property string menuPage: "main"
     property string sourcePage: "files"
-    property string galleryAlbumFilter: ""
-    property string galleryTab: "photos"
-    property string gallerySearchQuery: ""
-    property var selectedGalleryTokens: []
+    property string requesterName: ""
     property bool searchOpen: false
     property bool compactRows: false
     property bool showDetails: true
@@ -70,10 +67,7 @@ Item {
         const initialImageSource = backend.imageSource || ""
         sourcePage = imageSourceRequest && initialImageSource === "gallery"
             ? "gallery" : "files"
-        galleryAlbumFilter = ""
-        galleryTab = "photos"
-        gallerySearchQuery = ""
-        selectedGalleryTokens = []
+        galleryContent.reset()
         searchOpen = false
         compactRows = false
         showDetails = true
@@ -250,7 +244,6 @@ Item {
             else paths.push(path)
             selectedPaths = paths
         } else {
-            // Single-file requests finish directly when a row is tapped.
             backend.choose([path])
         }
     }
@@ -271,48 +264,6 @@ Item {
             backend.choose(selectedPaths)
         }
     }
-    function backFromGallery() {
-        selectedGalleryTokens = []
-        backend.cancel()
-    }
-    function selectGalleryItem(token) {
-        if (!backend || backend.busy || !token) return
-        if (displayedMode === "OpenFile") {
-            backend.chooseGallery([token])
-            return
-        }
-        const tokens = selectedGalleryTokens.slice()
-        const index = tokens.indexOf(token)
-        if (index >= 0) tokens.splice(index, 1)
-        else if (tokens.length < 32) tokens.push(token)
-        selectedGalleryTokens = tokens
-    }
-    readonly property var galleryAlbums: {
-        if (!backend || !visibleGalleryItems) return []
-        const albums = []
-        for (const item of visibleGalleryItems)
-            if (albums.indexOf(item.album) < 0) albums.push(item.album)
-        return albums
-    }
-    readonly property var visibleGalleryItems: {
-        if (!backend || !backend.galleryItems) return []
-        const query = gallerySearchQuery.trim().toLowerCase()
-        return backend.galleryItems.filter(item => {
-            const matchesAlbum = galleryTab !== "photos" || !galleryAlbumFilter || item.album === galleryAlbumFilter
-            const matchesQuery = !query || String(item.name).toLowerCase().includes(query)
-                || String(item.album).toLowerCase().includes(query)
-            return matchesAlbum && matchesQuery
-        })
-    }
-    function toggleGallerySearch() {
-        searchOpen = !searchOpen
-        if (searchOpen) Qt.callLater(searchField.forceActiveFocus)
-        else {
-            gallerySearchQuery = ""
-            searchField.text = ""
-            galleryContent.focusGallery()
-        }
-    }
     Connections {
         target: chooser.backend
         function onErrorOccurred(error) { message.text = error }
@@ -324,7 +275,9 @@ Item {
             if (chooser.aboutOpen) chooser.aboutOpen = false
             else if (chooser.menuPage !== "main") chooser.menuPage = "main"
             else if (chooser.menuOpen) chooser.menuOpen = false
-            else if (chooser.sourcePage === "gallery") chooser.backFromGallery()
+            else if (chooser.sourcePage === "gallery") {
+                if (!galleryContent.back()) chooser.backend.cancel()
+            }
             else if (chooser.searchOpen) chooser.searchOpen = false
             else chooser.backend.cancel()
         }
@@ -341,12 +294,12 @@ Item {
     Rectangle {
         id: panel
         objectName: "portalFileChooserPanel"
-        readonly property real restingY: 91
+        readonly property real restingY: chooser.sourcePage === "gallery" ? 70 : 91
         x: chooser.sourcePage === "gallery" ? 0 : 32
         y: chooser.sourcePage === "gallery"
             ? restingY + (1 - chooser.unfold) * height : restingY
         width: chooser.sourcePage === "gallery" ? parent.width : parent.width - 69
-        height: parent.height - restingY - 48
+        height: parent.height - restingY - (chooser.sourcePage === "gallery" ? 0 : 48)
         enabled: chooser.phase === "open"
         radius: chooser.sourcePage === "gallery" ? 0 : 20
         color: chooser.sourcePage === "gallery" ? "transparent"
@@ -367,8 +320,9 @@ Item {
         AbstractButton {
             id: menuButton
             objectName: "portalMenuButton"
-            x: chooser.sourcePage === "gallery" ? panel.width * 0.853 : panel.width - 151
+            x: panel.width - 151
             y: 15; width: 65; height: 62
+            visible: chooser.sourcePage !== "gallery"
             z: 3
             enabled: !chooser.navigating
             onClicked: {
@@ -397,25 +351,6 @@ Item {
             contentItem: Item {
                 Rectangle { x: 13; y: 29; width: 41; height: 2; rotation: 45; color: panel.ink }
                 Rectangle { x: 13; y: 29; width: 41; height: 2; rotation: -45; color: panel.ink }
-            }
-        }
-        AbstractButton {
-            id: gallerySearchButton
-            objectName: "portalPhotoChooserSearchButton"
-            x: panel.width * 0.733; y: 15; width: 65; height: 62
-            visible: chooser.sourcePage === "gallery"
-            z: 3
-            onClicked: chooser.toggleGallerySearch()
-            background: Rectangle { color: gallerySearchButton.down ? "#2fffffff" : "transparent"; radius: 10 }
-            contentItem: Item {
-                Rectangle {
-                    x: 15; y: 12; width: 25; height: 25; radius: 13
-                    color: "transparent"; border.color: panel.ink; border.width: 2
-                }
-                Rectangle {
-                    x: 38; y: 36; width: 15; height: 2
-                    color: panel.ink; rotation: 48
-                }
             }
         }
         PortalTitle {
@@ -449,28 +384,22 @@ Item {
         }
         TextField {
             id: searchField
-            objectName: "portalPhotoChooserSearchField"
-            visible: chooser.searchOpen
+            objectName: "portalFilesSearchField"
+            visible: chooser.searchOpen && chooser.sourcePage !== "gallery"
             enabled: !chooser.navigating
-            x: chooser.sourcePage === "gallery" ? 78 : 53
-            y: chooser.sourcePage === "gallery" ? 17 : 129
-            width: chooser.sourcePage === "gallery"
-                ? Math.max(0, panel.width * 0.733 - x - 15) : parent.width - 106
-            height: chooser.sourcePage === "gallery" ? 62 : 42
+            x: 53; y: 129
+            width: parent.width - 106; height: 42
             z: 3
-            placeholderText: chooser.sourcePage === "gallery" ? qsTr("Search photos") : qsTr("Search files")
+            placeholderText: qsTr("Search files")
             color: panel.ink; placeholderTextColor: panel.mutedInk
             font.family: light.name; font.pixelSize: 26
             leftPadding: 2; rightPadding: 2
             background: Item {}
-            onTextChanged: {
-                if (chooser.sourcePage === "gallery") chooser.gallerySearchQuery = text
-                else if (filesBackend) filesBackend.setSearchQuery(text)
-            }
+            onTextChanged: if (filesBackend) filesBackend.setSearchQuery(text)
             onAccepted: focus = false
         }
         Rectangle {
-            x: chooser.sourcePage === "gallery" ? 52 : 52
+            x: 52
             y: 167; width: parent.width - 104; height: 2
             color: panel.ink; opacity: 0.86
             visible: chooser.sourcePage !== "gallery"
@@ -572,19 +501,10 @@ Item {
             z: 1
             backend: chooser.backend
             displayedMode: chooser.displayedMode
-            albumFilter: chooser.galleryAlbumFilter
-            selectedTokens: chooser.selectedGalleryTokens
-            ink: panel.ink
-            mutedInk: panel.mutedInk
-            lightTheme: chooser.lightTheme
-            albums: chooser.galleryAlbums
-            items: chooser.visibleGalleryItems
-            galleryTab: chooser.galleryTab
-            searchOpen: chooser.searchOpen
-            onBackRequested: chooser.backFromGallery()
-            onAlbumSelected: album => { chooser.galleryAlbumFilter = album; chooser.galleryTab = "photos" }
-            onItemSelected: token => chooser.selectGalleryItem(token)
-            onTabSelected: tab => { chooser.galleryTab = tab; if (tab === "albums") chooser.galleryAlbumFilter = "" }
+            requesterName: chooser.requesterName
+            reducedMotion: chooser.reduceMotion
+            onCancelRequested: chooser.backend.cancel()
+            onChosen: tokens => chooser.backend.chooseGallery(tokens)
         }
         MouseArea {
             anchors.fill: navigationContent
@@ -628,7 +548,7 @@ Item {
             id: footerDivider
             x: 48; y: parent.height - 102; width: parent.width - 96; height: 2
             color: panel.ink; opacity: 0.8
-            visible: chooser.sourcePage !== "source"
+            visible: chooser.sourcePage === "files"
         }
         AbstractButton {
             id: confirmButton
@@ -649,24 +569,6 @@ Item {
                 horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
         }
-        AbstractButton {
-            id: galleryConfirmButton
-            objectName: "portalGalleryConfirmButton"
-            visible: chooser.sourcePage === "gallery" && chooser.displayedMode === "OpenFiles"
-                && chooser.selectedGalleryTokens.length > 0
-            enabled: chooser.backend && !chooser.backend.busy
-            x: panel.width - 217; y: panel.height - 178; width: 173; height: 57
-            onClicked: chooser.backend.chooseGallery(chooser.selectedGalleryTokens)
-            background: Rectangle { color: galleryConfirmButton.down ? "#a9d9dfe0" : "#9be5e8e9"; radius: 12 }
-            contentItem: Text {
-                text: qsTr("Open (%1)").arg(chooser.selectedGalleryTokens.length)
-                color: chooser.lightTheme ? "#25313a" : "white"
-                font.family: Fonts.family; font.weight: Font.ExtraLight; font.pixelSize: 25
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-            }
-        }
-
-        // Dismissal layer prevents taps on the menu from reaching file rows.
         MouseArea {
             x: 0; y: 79; width: parent.width; height: parent.height - y
             visible: chooser.menuOpen; enabled: visible; preventStealing: true
