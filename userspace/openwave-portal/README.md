@@ -23,6 +23,7 @@ without launching a second Ocean Files window through the normal app launcher.
 | `CancelRequest` | request path | cancels that caller's request |
 | `TakeResult` | request path | status, display names, Unix FD handles |
 | `RegisterBackend`, `NextRequest`, `CompleteRequest` | backend protocol | restricted to the authenticated Ocean process |
+| `ListFolder` | request path, a folder inside `AndroidData` | names, kind, accepted type, size, date; open requests from the authenticated Ocean process only |
 | `ListGallery`, `OpenGalleryItem`, `CompleteGalleryRequest` | request-bound gallery tokens | restricted to the authenticated Ocean process |
 
 Statuses are 0 pending, 1 selected, 2 cancelled, and 3 failed. `Response`
@@ -53,6 +54,12 @@ each; `library.json` is read only up to 1 MiB.
 Listing and preview check the live permission lease without consuming it. Final
 descriptor delivery consumes it; cancellation releases it. App identity, lease
 expiry and revocation are checked throughout.
+
+Ocean cannot read Android's shared folders itself, so its file picker lists
+`AndroidData` through `ListFolder`. The method works only for pending `OpenFile`
+and `OpenFiles` requests, only inside `AndroidData`, follows no symlinks and
+returns at most 4000 entries per folder. The picker hides `AndroidData` for
+save and directory requests.
 
 Ocean renders headings with `PortalTitle.qml`. New portal dialogs, including
 future permission and authentication prompts, should reuse it with translated

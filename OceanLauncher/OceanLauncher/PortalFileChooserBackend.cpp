@@ -152,13 +152,48 @@ void PortalFileChooserBackend::poll()
             m_galleryError.clear();
             m_galleryLoading = false;
             m_galleryLoaded = false;
+            m_brokeredAccepted.clear();
             emit changed();
         }, Qt::QueuedConnection);
     });
 }
 
+bool PortalFileChooserBackend::canListFolders() const
+{
+    return m_bus && !m_requestId.isEmpty()
+        && (m_mode == QLatin1String("OpenFile") || m_mode == QLatin1String("OpenFiles"));
+}
+
+bool PortalFileChooserBackend::listFolder(const QString &path, QVariantList *entries)
+{
+    if (!canListFolders()) return false;
+    QString error;
+    GVariant *reply = call(static_cast<GDBusConnection *>(m_bus), "ListFolder",
+        g_variant_new("(os)", m_requestId.toUtf8().constData(), path.toUtf8().constData()), &error, 5000);
+    if (!reply) {
+        qWarning().noquote() << "Ocean file chooser folder:" << error;
+        return false;
+    }
+    GVariantIter *iter = nullptr;
+    g_variant_get(reply, "(a(sbbxx))", &iter);
+    const char *name = nullptr;
+    gboolean folder = FALSE, accepted = FALSE;
+    gint64 size = 0, modified = 0;
+    while (g_variant_iter_next(iter, "(&sbbxx)", &name, &folder, &accepted, &size, &modified)) {
+        const QString item = QString::fromUtf8(name);
+        if (accepted) m_brokeredAccepted.insert(path + QLatin1Char('/') + item);
+        entries->append(QVariantMap{{"name", item}, {"folder", bool(folder)},
+            {"size", qlonglong(size)}, {"modified", qlonglong(modified)}});
+    }
+    g_variant_iter_free(iter);
+    g_variant_unref(reply);
+    return true;
+}
+
 bool PortalFileChooserBackend::acceptsPath(const QString &path) const
 {
+    if (!m_brokeredFolder.isEmpty() && path.startsWith(m_brokeredFolder + QLatin1Char('/')))
+        return m_brokeredAccepted.contains(path);
     const QFileInfo info(path);
     if (!info.isFile() || info.isSymLink()) return false;
     if (m_mimeTypes.isEmpty()) return true;

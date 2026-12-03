@@ -44,6 +44,7 @@ private slots:
     void sharedFolderKeepsGroupAccess();
     void movingAcrossMounts();
     void trashLifecycle();
+    void externalFolderIsListedByItsProvider();
 };
 
 void FilesBackendTest::profileAndNavigation()
@@ -381,6 +382,68 @@ void FilesBackendTest::sharedFolderKeepsGroupAccess()
     QCOMPARE(mode(shared + "/Made"), 02770u);
     QVERIFY(files.goToDirectory(root + "/Videos")); QVERIFY(files.createFolder("Plain"));
     QCOMPARE(mode(root + "/Videos/Plain") & 0070u, 0u);
+}
+
+void FilesBackendTest::externalFolderIsListedByItsProvider()
+{
+    QTemporaryDir storage;
+    QVERIFY(storage.isValid());
+    FilesBackend files(QStringLiteral("root"), storage.path() + QStringLiteral("/Data/Users"));
+    const QString android = files.rootPath() + QStringLiteral("/AndroidData");
+    QVERIFY(QDir().mkdir(android));
+    bool available = true;
+    bool working = true;
+    QStringList asked;
+    files.setExternalFolder(android, [&available] { return available; },
+        [&](const QString &path, QVariantList *entries) {
+            asked.append(path);
+            if (!working) return false;
+            if (path == android)
+                entries->append(QVariantMap{{"name", "DCIM"}, {"folder", true}, {"size", 0}, {"modified", 5}});
+            else
+                for (const char *name : {"b.jpg", "a.jpg", ".hidden.jpg", "../escape"})
+                    entries->append(QVariantMap{{"name", name}, {"folder", false}, {"size", 2000}, {"modified", 5}});
+            return true;
+        });
+    const auto row = [&files](const QString &name) {
+        for (int index = 0; index < files.rowCount(); ++index)
+            if (files.data(files.index(index), FilesBackend::NameRole).toString() == name) return index;
+        return -1;
+    };
+    files.goToRoot();
+    const int home = row(QStringLiteral("AndroidData"));
+    QVERIFY(home >= 0);
+    QCOMPARE(files.data(files.index(home), FilesBackend::DetailRole).toString(), QStringLiteral("Android files"));
+    QCOMPARE(files.entryPath(home), android);
+    QVERIFY(asked.isEmpty());
+    QVERIFY(files.goToDirectory(files.entryPath(home)));
+    QCOMPARE(files.rowCount(), 1);
+    QCOMPARE(files.entryPath(0), android + QStringLiteral("/DCIM"));
+    QVERIFY(files.goToDirectory(files.entryPath(0)));
+    QCOMPARE(files.rowCount(), 2);
+    QCOMPARE(files.entryPath(0), android + QStringLiteral("/DCIM/a.jpg"));
+    const int calls = asked.size();
+    files.setSearchQuery(QStringLiteral("b."));
+    QCOMPARE(files.rowCount(), 1);
+    files.setSearchQuery({});
+    files.setShowHidden(true);
+    QCOMPARE(files.rowCount(), 3);
+    files.setShowHidden(false);
+    QCOMPARE(asked.size(), calls);
+    QVERIFY(!files.goToDirectory(android + QStringLiteral("/..")));
+    QVERIFY(files.up());
+    QCOMPARE(files.currentPath(), android);
+    working = false;
+    QVERIFY(!files.goToDirectory(android + QStringLiteral("/DCIM")));
+    QCOMPARE(files.currentPath(), android);
+    working = true;
+    QVERIFY(files.up());
+    QCOMPARE(files.currentPath(), files.rootPath());
+    QVERIFY(files.error().isEmpty());
+    available = false;
+    files.goToRoot();
+    QCOMPARE(row(QStringLiteral("AndroidData")), -1);
+    QVERIFY(!files.goToDirectory(android));
 }
 
 QTEST_GUILESS_MAIN(FilesBackendTest)

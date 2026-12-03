@@ -86,6 +86,15 @@ int main(int argc, char *argv[])
     QuickMenuSystem::shared()->attach(&quickMenuBackend);
     FilesBackend portalFilesBackend;
     PortalFileChooserBackend portalBackend;
+    if (!portalFilesBackend.rootPath().isEmpty()) {
+        const QString android = portalFilesBackend.rootPath() + QStringLiteral("/AndroidData");
+        portalBackend.setBrokeredFolder(android);
+        portalFilesBackend.setExternalFolder(android,
+            [&portalBackend] { return portalBackend.canListFolders(); },
+            [&portalBackend](const QString &path, QVariantList *entries) {
+                return portalBackend.listFolder(path, entries);
+            });
+    }
     PromptRendererBackend promptBackend;
     TimeBackend timeBackend;
     WallpaperClient wallpaper;

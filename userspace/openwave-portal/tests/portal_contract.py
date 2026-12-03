@@ -233,6 +233,41 @@ def main():
             for name in (".unlisted.jpg", "notes.txt", "pipe.jpg"):
                 (storage / "Pictures" / name).unlink()
 
+            camera = storage / "AndroidData" / "DCIM" / "Camera"
+            camera.mkdir(parents=True)
+            (camera / "shot.png").write_bytes(image.read_bytes())
+            (camera / "note.txt").write_text("not an image")
+            (camera / "outside").symlink_to(other.parent)
+            (camera / "outside.png").symlink_to(other)
+            os.mkfifo(camera / "pipe.png")
+            android = str(storage / "AndroidData")
+
+            def list_folder(connection, request_id, folder):
+                return call(connection, "ListFolder", GLib.Variant("(os)", (request_id, folder)), "(a(sbbxx))")[0]
+
+            browse = call(requester, "OpenFile", options(mime_types=["image/*"]), "(o)")[0]
+            expect_error(lambda: list_folder(requester, browse, android), "Unauthorized")
+            assert [entry[:3] for entry in list_folder(backend, browse, android)] == [("DCIM", True, False)]
+            entries = {entry[0]: entry for entry in list_folder(backend, browse, str(camera))}
+            assert set(entries) == {"shot.png", "note.txt"}, entries
+            assert entries["shot.png"][1:4] == (False, True, (camera / "shot.png").stat().st_size), entries
+            assert entries["note.txt"][2] is False, entries
+            for outside in (str(storage), str(storage / "Pictures"), android + "/..", android + "/../Pictures",
+                    android + "/DCIM/./Camera", android + "/", android + "x", str(camera / "outside"),
+                    str(other.parent), "AndroidData"):
+                expect_error(lambda: list_folder(backend, browse, outside), "InvalidSelection")
+            call(backend, "CompleteRequest", GLib.Variant("(ouas)", (browse, 1, [str(camera / "shot.png")])), "()")
+            expect_error(lambda: list_folder(backend, browse, android), "PermissionDenied")
+            picked, fds = requester.call_with_unix_fd_list_sync(BUS, PATH, IFACE, "TakeResult", GLib.Variant("(o)", (browse,)), GLib.VariantType.new("(uasah)"), Gio.DBusCallFlags.NONE, 5000, None, None)
+            assert picked[0] == 1 and picked[1] == ["shot.png"], picked
+            os.close(fds.get(picked[2][0]))
+            for method, arguments in (("SaveFile", {"suggested_filename": "new.txt"}), ("SelectDirectory", {})):
+                refused = call(requester, method, options(**arguments), "(o)")[0]
+                expect_error(lambda: list_folder(backend, refused, android), "PermissionDenied")
+                call(requester, "CancelRequest", GLib.Variant("(o)", (refused,)), "()")
+                call(requester, "TakeResult", GLib.Variant("(o)", (refused,)), "(uasah)")
+            shutil.rmtree(storage / "AndroidData")
+
             saved = call(requester, "SaveFile", options(suggested_filename="new.txt"), "(o)")[0]
             destination = storage / "new.txt"
             call(backend, "CompleteRequest",
