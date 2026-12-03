@@ -40,6 +40,41 @@ static gboolean remove_entry(int parent, const char *name, unsigned depth)
     errno = saved;
     return okay && unlinkat(parent, name, AT_REMOVEDIR) == 0;
 }
+static gboolean empty_descriptor(int fd, const char *const *keep)
+{
+    DIR *directory = fdopendir(fd);
+    if (!directory) { int saved = errno; close(fd); errno = saved; return FALSE; }
+    struct dirent *entry;
+    gboolean okay = TRUE;
+    errno = 0;
+    while (okay && (entry = readdir(directory))) {
+        const char *name = entry->d_name;
+        if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
+        if (keep && g_strv_contains(keep, name)) {
+            int child = directory_at(dirfd(directory), name, TRUE);
+            if (child >= 0) okay = empty_descriptor(child, NULL);
+            else okay = (errno == ENOTDIR || errno == ELOOP) && remove_entry(dirfd(directory), name, 0);
+        } else okay = remove_entry(dirfd(directory), name, 0);
+        if (okay) errno = 0;
+    }
+    if (okay && errno) okay = FALSE;
+    int saved = errno;
+    closedir(directory);
+    errno = saved;
+    return okay;
+}
+gboolean appd_empty_directory(const char *base, const char *relative, const char *const *keep, GError **error)
+{
+    int root = directory_at(AT_FDCWD, base, FALSE);
+    gboolean okay = root < 0 && errno == ENOENT;
+    if (root >= 0) {
+        int fd = directory_at(root, relative, TRUE);
+        okay = fd < 0 ? errno == ENOENT : empty_descriptor(fd, keep);
+        int saved = errno; close(root); errno = saved;
+    }
+    if (!okay) g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno), "Could not clear storage: %s", g_strerror(errno));
+    return okay;
+}
 static int protected_directory(const char *path)
 {
     int fd = directory_at(AT_FDCWD, path, FALSE);

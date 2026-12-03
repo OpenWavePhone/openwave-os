@@ -336,6 +336,19 @@ class WindowModeTests(unittest.TestCase):
                         platform.sent.index((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'org.mozilla.firefox')))
         self.assertNotIn((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'Waydroid'), platform.sent)
 
+    def test_app_info_screen_opens_android_settings_for_one_package(self):
+        platform = self.platform(True)
+        platform.screen(apps.APP_INFO_ACTION, 'package:org.mozilla.firefox')
+        self.assertIn((apps.TRANSACTION_LAUNCH_INTENT, 'android.settings.APPLICATION_DETAILS_SETTINGS',
+                       'package:org.mozilla.firefox'), platform.sent)
+        self.assertIn((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'com.android.settings'), platform.sent)
+
+    def test_settings_screen_uses_the_full_window_when_not_multi_window(self):
+        platform = self.platform(False)
+        platform.screen(apps.SETTINGS_ACTION)
+        self.assertIn((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'Waydroid'), platform.sent)
+        self.assertIn((apps.TRANSACTION_LAUNCH_INTENT, 'android.settings.SETTINGS', ''), platform.sent)
+
 
 if __name__ == '__main__':
     unittest.main()

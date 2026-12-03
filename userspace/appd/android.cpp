@@ -559,8 +559,11 @@ void startLaunch(Manager *m, App *app, const QString &uri = QString())
     Job *job = new Job;
     job->operation = Operation::Launch;
     job->appId = QString::fromUtf8(app->id);
-    const QStringList arguments = uri.isEmpty() ? QStringList{QStringLiteral("launch"), QString::fromUtf8(app->package)}
-                                                : QStringList{QStringLiteral("view"), QString::fromUtf8(app->package), uri};
+    const QString screenPrefix = QStringLiteral("openwave-screen:");
+    QStringList arguments;
+    if (uri.startsWith(screenPrefix)) arguments = QStringList{QStringLiteral("screen")} + uri.mid(screenPrefix.size()).split(u'/');
+    else if (uri.isEmpty()) arguments = {QStringLiteral("launch"), QString::fromUtf8(app->package)};
+    else arguments = {QStringLiteral("view"), QString::fromUtf8(app->package), uri};
     if (!spawn(m, job, arguments)) {
         delete job;
         appd_state(m, app, "Stopped", "The Android application service could not be started.");
@@ -614,6 +617,43 @@ gboolean refreshTimer(gpointer data)
     Manager *m = static_cast<Manager *>(data);
     if (m->bus && !m->quitting) querySession(m, refreshAfterSession, nullptr);
     return G_SOURCE_CONTINUE;
+}
+
+constexpr guint ForceStopSettleMs = 2500;
+
+struct ForceStop { Manager *manager; QString package; AppdStopped stopped; gpointer data; };
+
+gboolean forceStopSettled(gpointer data)
+{
+    auto *request = static_cast<ForceStop *>(data);
+    request->stopped(request->manager, request->data);
+    delete request;
+    return G_SOURCE_REMOVE;
+}
+
+void forceStopRunning(ForceStop *request)
+{
+    startClose(request->manager, request->package);
+    g_timeout_add(ForceStopSettleMs, forceStopSettled, request);
+}
+
+void unfrozenForStop(GObject *source, GAsyncResult *result, gpointer data)
+{
+    GError *error = nullptr;
+    GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    if (reply) g_variant_unref(reply);
+    g_clear_error(&error);
+    forceStopRunning(static_cast<ForceStop *>(data));
+}
+
+void forceStopAfterSession(Manager *m, const QString &state, gpointer data)
+{
+    auto *request = static_cast<ForceStop *>(data);
+    if (state == QLatin1String("RUNNING")) forceStopRunning(request);
+    else if (state == QLatin1String("FROZEN"))
+        g_dbus_connection_call(m->bus, "id.waydro.Container", "/ContainerManager", "id.waydro.ContainerManager",
+            "Unfreeze", nullptr, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 5000, nullptr, unfrozenForStop, request);
+    else forceStopSettled(request);
 }
 
 struct LaunchRequest { Manager *manager; char *id; char *uri; };
@@ -875,6 +915,19 @@ extern "C" void appd_android_terminate(Manager *m, App *app)
     app->android_hold = g_get_monotonic_time() + StateHoldUs;
     appd_state(m, app, "Stopped", nullptr);
     querySession(m, closeAfterSession, new CloseRequest{QString::fromUtf8(app->package)});
+}
+
+extern "C" void appd_android_force_stop(Manager *m, App *app, AppdStopped stopped, gpointer data)
+{
+    app->android_hold = g_get_monotonic_time() + StateHoldUs;
+    appd_state(m, app, "Stopped", nullptr);
+    querySession(m, forceStopAfterSession, new ForceStop{m, QString::fromUtf8(app->package), stopped, data});
+}
+
+extern "C" gboolean appd_android_open_screen(Manager *m, App *app, const char *screen, GError **error)
+{
+    const QByteArray uri = QByteArrayLiteral("openwave-screen:") + screen;
+    return launchWith(m, app, uri.constData(), error);
 }
 
 extern "C" gboolean appd_android_child_exited(Manager *m, GPid pid, int status)

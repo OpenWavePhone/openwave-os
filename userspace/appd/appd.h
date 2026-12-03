@@ -232,6 +232,10 @@ gboolean appd_android_launch(Manager *manager, App *app, GError **error);
 gboolean appd_android_launch_uri(Manager *manager, App *app, const char *uri, GError **error);
 gboolean appd_android_uninstall(Manager *manager, App *app, GDBusMethodInvocation *call, GError **error);
 void appd_android_terminate(Manager *manager, App *app);
+typedef void (*AppdStopped)(Manager *manager, gpointer data);
+void appd_android_force_stop(Manager *manager, App *app, AppdStopped stopped, gpointer data);
+gboolean appd_android_open_screen(Manager *manager, App *app, const char *screen, GError **error);
+void appd_application_action(Manager *manager, const char *id, const char *action, GDBusMethodInvocation *call);
 gboolean appd_android_child_exited(Manager *manager, GPid pid, int status);
 
 G_END_DECLS

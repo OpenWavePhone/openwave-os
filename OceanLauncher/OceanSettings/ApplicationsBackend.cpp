@@ -12,7 +12,9 @@ ApplicationsBackend::ApplicationsBackend(QObject *parent, bool handleDetailsRequ
     connect(&m_prompt, &OpenWavePromptClient::errorOccurred, this, [this](const QString &error) { m_uninstallError = error; emit changed(); });
     connect(&m_prompt, &OpenWavePromptClient::finished, this, [this](const QString &, const QString &result, const QString &) {
         const QString id = m_pendingUninstall;
-        m_pendingUninstall.clear();
+        const QString action = m_pendingAction, target = m_pendingActionApp;
+        m_pendingUninstall.clear(); m_pendingAction.clear(); m_pendingActionApp.clear();
+        if (result == "accepted" && !action.isEmpty()) { runAction(target, action); return; }
         if (result != "accepted" || id.isEmpty()) return;
         m_uninstalling = true; m_uninstallError.clear(); emit changed();
         QPointer<ApplicationsBackend> guard(this);
@@ -187,6 +189,74 @@ void ApplicationsBackend::requestUninstall(const QString &id)
             {{"acceptLabel", tr("Uninstall")}, {"cancelLabel", tr("Cancel")}});
         return;
     }
+}
+
+QString ApplicationsBackend::applicationName(const QString &id) const
+{
+    for (const auto &entry : m_applications) {
+        const auto application = entry.toMap();
+        if (application.value("appId").toString() == id) return application.value("name").toString();
+    }
+    return {};
+}
+
+void ApplicationsBackend::resetAppAction()
+{
+    if (m_action.value("state").toString() == "working" || m_action.isEmpty()) return;
+    m_action.clear(); m_uninstallError.clear(); emit changed();
+}
+
+void ApplicationsBackend::runAction(const QString &id, const QString &name)
+{
+    if (m_action.value("state").toString() == "working") return;
+    m_action = {{"appId", id}, {"name", name}, {"state", "working"}};
+    m_uninstallError.clear(); emit changed();
+    QPointer<ApplicationsBackend> guard(this);
+    const auto done = [guard, id, name](const QVariantList &, const QString &error) {
+        if (!guard) return;
+        if (error.isEmpty()) guard->m_action = {{"appId", id}, {"name", name}, {"state", "done"}};
+        else guard->m_action.clear();
+        guard->m_uninstallError = error;
+        emit guard->changed();
+        if (error.isEmpty() && name != "stop") guard->loadDetails(id);
+    };
+    if (name == "stop") m_client.call("ForceStopApplication", {id}, done);
+    else m_client.call("ClearApplicationStorage", {id, name}, done);
+}
+
+void ApplicationsBackend::clearCache(const QString &id)
+{
+    if (!uninstallBusy()) runAction(id, "cache");
+}
+
+void ApplicationsBackend::confirmAction(const QString &id, const QString &name, const QString &title,
+                                        const QString &body, const QString &accept)
+{
+    if (uninstallBusy() || m_action.value("state").toString() == "working") return;
+    m_pendingAction = name; m_pendingActionApp = id;
+    m_uninstallError.clear(); emit changed();
+    m_prompt.confirmation(title, body, {{"acceptLabel", accept}, {"cancelLabel", tr("Cancel")}});
+}
+
+void ApplicationsBackend::requestClearData(const QString &id)
+{
+    confirmAction(id, "data", tr("Clear data for %1?").arg(applicationName(id)),
+        tr("The app will be closed and its data, accounts, settings and cache will be permanently removed. Files saved in shared folders will be kept."),
+        tr("Clear data"));
+}
+
+void ApplicationsBackend::requestForceStop(const QString &id)
+{
+    confirmAction(id, "stop", tr("Force stop %1?").arg(applicationName(id)),
+        tr("Force stopping an app may cause misbehavior."), tr("Force stop"));
+}
+
+void ApplicationsBackend::openAndroidSettings(const QString &id, const QString &page)
+{
+    m_uninstallError.clear(); emit changed();
+    m_client.call("OpenAndroidSettings", {id, page}, [this](const QVariantList &, const QString &error) {
+        if (!error.isEmpty()) { m_uninstallError = error; emit changed(); }
+    });
 }
 
 void ApplicationsBackend::clearDefaults(const QString &id)

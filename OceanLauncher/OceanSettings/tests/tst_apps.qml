@@ -11,9 +11,17 @@ TestCase {
         id: apps
         property bool busy: false
         property bool uninstallBusy: false
+        property bool uninstalling: false
         property string requestedUninstall: ""
         signal uninstalled(string appId)
         function requestUninstall(id) { requestedUninstall = id }
+        property var calls: []
+        property var appAction: ({})
+        function clearCache(id) { calls = calls.concat(["cache " + id]) }
+        function requestClearData(id) { calls = calls.concat(["data " + id]) }
+        function requestForceStop(id) { calls = calls.concat(["stop " + id]) }
+        function openAndroidSettings(id, page) { calls = calls.concat(["open " + id + " " + page]) }
+        function resetAppAction() { appAction = ({}) }
         function cancelUninstallPrompt() {}
         function loadDetails(id) {}
         function refreshFileTypes() {}
@@ -38,7 +46,7 @@ TestCase {
     }
     Component { id: view; AppsPage { width: 672; height: 1000; backend: apps; permissions: policies; reducedMotion: true } }
     property var page
-    function init() { apps.uninstallBusy = false; apps.requestedUninstall = ""; page = createTemporaryObject(view, this); verify(page); wait(10) }
+    function init() { apps.uninstallBusy = false; apps.uninstalling = false; apps.requestedUninstall = ""; apps.calls = []; apps.appAction = ({}); page = createTemporaryObject(view, this); verify(page); wait(10) }
     function test_listsRegularAndSystemApps() {
         verify(findChild(page, "settingsApp_browser")); verify(findChild(page, "settingsApp_files")); verify(findChild(page, "settingsApp_settings"))
     }
@@ -70,8 +78,12 @@ TestCase {
         page.openApplication(apps.applications[3]); wait(10)
         const action = findChild(page, "settingsAppUninstall")
         verify(action.visible); verify(action.enabled)
+        const flick = findChild(page, "settingsAppDetails")
+        flick.contentY = Math.max(0, flick.contentHeight - flick.height); wait(10)
         mouseClick(action); compare(apps.requestedUninstall, "webapp")
         apps.uninstallBusy = true; verify(!action.enabled)
+        compare(action.heading, "Uninstall")
+        apps.uninstalling = true; compare(action.heading, "Uninstalling…")
         apps.uninstalled("webapp"); compare(page.depth, 0); compare(page.applicationId, "")
     }
     function test_leavingTabResetsNavigation() {
@@ -104,5 +116,61 @@ TestCase {
         verify(findChild(page, "settingsAppPermissions"))
         apps.applications = original
         apps.storageUsage = "3.17 MiB"
+    }
+
+    function press(name) {
+        const row = findChild(page, name)
+        verify(row.visible, name); verify(row.enabled, name)
+        row.clicked()
+    }
+    function test_storageAndStopRowsForOrdinaryApps() {
+        page.openApplication(apps.applications[0]); wait(10)
+        verify(!findChild(page, "settingsAppAndroidSettings").visible)
+        press("settingsAppClearCache"); press("settingsAppClearData"); press("settingsAppForceStop")
+        compare(apps.calls.join(","), "cache browser,data browser,stop browser")
+        apps.appAction = ({appId: "browser", name: "cache", state: "working"})
+        compare(findChild(page, "settingsAppClearCache").detail, "Clearing cache…")
+        verify(!findChild(page, "settingsAppClearData").enabled)
+        apps.appAction = ({appId: "browser", name: "cache", state: "done"})
+        compare(findChild(page, "settingsAppClearCache").detail, "Cache cleared")
+        verify(findChild(page, "settingsAppClearData").enabled)
+    }
+    function test_finishedActionRestoresTheDescription() {
+        page.actionResultDuration = 30
+        page.openApplication(apps.applications[0]); wait(10)
+        const row = findChild(page, "settingsAppForceStop")
+        const idle = row.detail
+        apps.appAction = ({appId: "browser", name: "stop", state: "working"}); wait(80)
+        compare(row.detail, "Stopping…")
+        apps.appAction = ({appId: "browser", name: "stop", state: "done"})
+        compare(row.detail, "App stopped")
+        tryCompare(row, "detail", idle)
+    }
+    function test_settingsShellAndPlainLinuxAppsCannotBeCleared() {
+        for (const application of [{appId: "com.openwave.settings", name: "Settings"}, {appId: "com.openwave.shell", name: "Ocean"},
+                                   {appId: "tool", name: "Tool", kind: "linux"}]) {
+            page.openApplication(application); wait(10)
+            verify(!findChild(page, "settingsAppClearCache").visible, application.appId)
+            verify(!findChild(page, "settingsAppClearData").visible, application.appId)
+            verify(!findChild(page, "settingsAppForceStop").visible, application.appId)
+        }
+    }
+    function test_androidAppOpensAndroidScreens() {
+        const id = "org.openwave.android.org.example.browser"
+        page.openApplication({appId: id, androidPackage: "org.example.browser", kind: "android", name: "Example"}); wait(10)
+        press("settingsAppAndroidSettings"); press("settingsAppPermissions")
+        compare(apps.calls.join(","), "open " + id + " settings,open " + id + " permissions")
+        compare(page.depth, 1)
+        press("settingsAppClearData"); compare(apps.calls[2], "data " + id)
+    }
+    function test_backTitleStaysWhileTheDetailsScroll() {
+        page.height = 600
+        page.openApplication(apps.applications[0]); wait(10)
+        const flick = findChild(page, "settingsAppDetails"), title = findChild(page, "settingsAppDetailsBack")
+        const before = title.mapToItem(page, 0, 0).y
+        verify(flick.contentHeight > flick.height)
+        flick.contentY = flick.contentHeight - flick.height
+        compare(title.mapToItem(page, 0, 0).y, before)
+        mouseClick(title); compare(page.depth, 0)
     }
 }
