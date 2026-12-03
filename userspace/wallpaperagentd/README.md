@@ -12,6 +12,8 @@
 | `ApplyAppearance` | `(s) → (s)` | Apply the wallpaper of an installed appearance by id and return its SHA-256. The daemon itself reads `<id>.desktop` from `/System/QuickMenu/Appearances` (then the user's store `/var/openwave/appearances/users/<uid>/`), takes its `X-OpenWave-Appearance-Wallpaper` file name, and accepts only a plain file name next to it. The image may be a PNG or JPEG of any resolution (at most 64 megapixels and 64 MiB); the daemon decodes it, scales it to cover 768×1366, crops the center and stores the result, and a 768×1366 PNG is stored unchanged. Callers never send image bytes. |
 | `SaveAppearance` | `(ssday) → (s)` | Trusted Settings only. Create (empty id) or update a user appearance: name (1 to 32 characters), hue 0 to 1 and a PNG or JPEG of any resolution (empty keeps the current image on update). Returns the id. At most 32 per user. |
 | `DeleteAppearance` | `(s)` | Trusted Settings only. Remove one of the user's own appearances and its wallpaper file. |
+| `GetDisplaySize` | `() → (s)` | Return the session user's display size: `small`, `default` or `large`. |
+| `SetDisplaySize` | `(s)` | Trusted Settings only. Store the display size. Ocean scales the whole screen by 0.88, 1 or 1.12. |
 | `Changed` | `(ss)` | Announce the new path and SHA-256 after a successful update. |
 
 For the current root session, the service writes

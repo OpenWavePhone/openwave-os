@@ -19,15 +19,18 @@ Flickable {
     property real labelHeight: 40
     property real cellWidth: iconSize
     property real cellHeight: iconSize + 8 + labelHeight
-    property real columnSpacing: 35
+    property real displayScale: 1
+    property real columnSpacing: displayScale === 1 || columns < 2 ? 35
+        : Math.max(8, Math.min(35 / Math.min(1, displayScale),
+                               Math.floor((width - 40 - columns * cellWidth) / (columns - 1))))
     property real rowSpacing: 46
     property real topPadding: 51
     property real bottomPadding: rowSpacing
     readonly property real iconReveal: Math.max(0, Math.min(1, (revealProgress - 0.05) / 0.5))
     readonly property real labelReveal: Math.max(0, Math.min(1, (revealProgress - 0.2) / 0.6))
     readonly property int count: apps.length
-    readonly property int columns: Math.max(1, Math.floor((width + columnSpacing)
-                                                        / (cellWidth + columnSpacing)))
+    readonly property int columns: Math.max(1, Math.floor((width * displayScale + 35)
+                                                        / (cellWidth + 35)))
     readonly property int rowCount: Math.ceil(count / columns)
     readonly property real gridLeft: Math.max(0, (width - columns * cellWidth
                                                   - (columns - 1) * columnSpacing) / 2)
@@ -190,7 +193,6 @@ Flickable {
         }
     }
 
-    // Keep a held app drag usable beyond the first screen of applications.
     Timer {
         interval: 16
         repeat: true

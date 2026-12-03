@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Exercise the appearance methods against a daemon running on a temporary root."""
 
 import hashlib
 import io
@@ -77,6 +76,25 @@ def main():
                     time.sleep(0.1)
             else:
                 raise AssertionError("Wallpaper agent did not start")
+            def display_size():
+                return call(bus, "GetDisplaySize", None, "(s)")[0]
+
+            def set_display_size(value):
+                bus.call_sync(BUS, PATH, IFACE, "SetDisplaySize", GLib.Variant("(s)", (value,)),
+                              None, Gio.DBusCallFlags.NONE, 5000, None)
+
+            assert display_size() == "default"
+            for value in ("large", "small", "default", "large"):
+                set_display_size(value)
+                assert display_size() == value
+            for value in ("huge", "", "Large", "../large"):
+                try:
+                    set_display_size(value)
+                except GLib.Error as error:
+                    assert "InvalidDisplaySize" in error.message, error.message
+                    continue
+                raise AssertionError("SetDisplaySize unexpectedly accepted " + value)
+            assert display_size() == "large"
             digest = hashlib.sha256(good).hexdigest()
             assert call(bus, "ApplyAppearance", GLib.Variant("(s)", ("dusk",)), "(s)")[0] == digest
             public_path = (f"/var/openwave/wallpaper/users/{os.getuid()}/{digest}.png"

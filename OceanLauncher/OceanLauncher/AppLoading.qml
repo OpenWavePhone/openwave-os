@@ -132,14 +132,12 @@ Item {
         onFinished: root.reset()
     }
 
-    // Capture only the wallpaper: status indicators and the moving icon stay crisp.
     FrostedBackground {
         anchors.fill: parent
         source: root.wallpaper
         opacity: root.crossfade ? 1 : root.progress
     }
 
-    // Consume taps behind the loading view, including repeated app taps.
     MouseArea { anchors.fill: parent }
 
     IconImage {
@@ -161,7 +159,7 @@ Item {
         font.weight: Font.Light
         font.pixelSize: root.crossfade ? 34 : 30 + 4 * root.progress
         x: root.titleOrigin.x + (root.width / 2 - root.titleOrigin.x) * root.progress - width / 2
-        y: root.titleOrigin.y + (578 - root.titleOrigin.y) * root.progress
+        y: root.titleOrigin.y + (Math.round(root.height * 578 / 1366) - root.titleOrigin.y) * root.progress
         opacity: root.crossfade ? 1 : (root.hadTitle ? 1 : root.progress) * (1 - root.handoffProgress)
     }
 
@@ -171,7 +169,7 @@ Item {
         width: 80
         height: 80
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 711
+        y: Math.round(root.height * 711 / 1366)
         opacity: root.crossfade ? 1 : Math.max(0, (root.progress - 0.65) / 0.35)
                  * (1 - root.handoffProgress)
         readonly property bool spinning: root.active && opacity > 0 && !root.reduceMotion
