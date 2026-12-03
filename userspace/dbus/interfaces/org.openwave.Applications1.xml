@@ -6,6 +6,7 @@
     <method name="UpdateWebAppIcon"><arg name="icon" type="ay" direction="in"/></method>
     <method name="UninstallWebApp"><arg name="appId" type="s" direction="in"/></method>
     <method name="UninstallApplication"><arg name="appId" type="s" direction="in"/></method>
+    <method name="SetKeyboardColour"><arg name="hue" type="s" direction="in"/><arg name="saturation" type="s" direction="in"/></method>
     <method name="ShowApplicationDetails"><arg name="appId" type="s" direction="in"/></method>
     <method name="TakeApplicationDetailsRequest"><arg name="appId" type="s" direction="out"/></method>
     <method name="GetSessionIdentity"><arg name="userId" type="u" direction="out"/><arg name="session" type="s" direction="out"/></method>

@@ -31,6 +31,7 @@ public:
     Q_INVOKABLE bool isAndroidApp(const QString &appId) const;
     Q_INVOKABLE QStringList runningAndroidApps() const;
     Q_INVOKABLE QString androidWindowOwner() const;
+    Q_INVOKABLE void setKeyboardColour(int hue, int saturation);
     Q_INVOKABLE QString snapshotUrl(const QString &appId) const;
     QString androidForeground() const { return m_androidForeground; }
     bool androidForegroundKnown() const { return m_androidForegroundKnown; }

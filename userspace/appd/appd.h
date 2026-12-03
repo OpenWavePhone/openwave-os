@@ -226,6 +226,7 @@ int appd_install_seccomp(void);
 
 #define APPD_ANDROID_PREFIX "org.openwave.android."
 void appd_android_start(Manager *manager);
+void appd_android_keyboard_colour(Manager *manager, guint hue, guint saturation);
 App *appd_lookup(Manager *manager, const char *id);
 GVariant *appd_android_info(Manager *manager, App *app);
 gboolean appd_android_launch(Manager *manager, App *app, GError **error);
