@@ -13,12 +13,33 @@ Item {
         property var supportedFormats: ["PNG", "JPEG"]
         property var supportedMimeTypes: ["image/png", "image/jpeg"]
         property string error: ""
+        property bool libraryAvailable: false
+        property var removed: []
+        property var favorited: []
+        property var albumAdds: []
         signal changed()
+        function userAlbums() { return ["Trips"] }
+        function refresh() {}
+        function toggleFavorite(path) { favorited = favorited.concat([path]) }
+        function setFavorites(paths, value) { favorited = paths }
+        function addToAlbum(name, paths) { albumAdds = [name, paths.length]; return true }
+        function indexOfPath(path) { return photos.findIndex(photo => photo.path === path) }
+        function removePaths(paths) { removed = paths }
         function openImage(url) { return 0 }
         function importImage(url, name) { return 0 }
         function loadFolder(url) { return true }
     }
     Photos.Main { id: gallery; library: library; captureMode: true }
+    QtObject {
+        id: trashStub
+        property var requested: []
+        property string restoredToken: ""
+        signal trashed(string token, var moved)
+        signal restored(int count)
+        signal failed(string message)
+        function trash(paths) { requested = paths }
+        function restore(token) { restoredToken = token }
+    }
     QtObject {
         id: portal
         property bool busy: false
@@ -42,6 +63,7 @@ Item {
             gallery.searching = false; gallery.selecting = false; gallery.selected = ({})
             gallery.albumFilter = ""; gallery.slideshow = false; gallery.infoOpen = false
             gallery.portalClient = null; portal.kind = ""; portal.busy = false
+            gallery.trashClient = null; gallery.toastText = ""; gallery.undoToken = ""; gallery.level = 0
             wait(20)
         }
         function swipePhoto(dx, dy, touchInput) {
@@ -222,6 +244,106 @@ Item {
             }
             gallery.back()
             compare(findChild(gallery, "galleryViewerBackground").visible, false)
+        }
+        function levelButton(index) {
+            function search(item) {
+                if (item.objectName === "galleryLevel_" + index) return item
+                for (let i = 0; i < item.children.length; ++i) { const found = search(item.children[i]); if (found) return found }
+                return null
+            }
+            return search(findChild(gallery, "galleryLevels"))
+        }
+        function test_levelControlSwitchesDaysMonthsYearsAndAlbums() {
+            verify(levelButton(1) !== null, "level buttons exist")
+            for (const level of [1, 2, 0]) {
+                mouseClick(levelButton(level))
+                compare(gallery.level, level); compare(gallery.currentPage, "photos")
+            }
+            mouseClick(levelButton(3))
+            compare(gallery.currentPage, "albums")
+            const albums = findChild(gallery, "galleryAlbums")
+            tryVerify(() => albums.itemAtIndex(0) !== null)
+            mouseClick(albums.itemAtIndex(0))
+            compare(gallery.albumFilter, "Landscapes")
+            compare(gallery.visiblePhotos.length, 2)
+            gallery.back(); compare(gallery.albumFilter, "")
+        }
+        function test_holdSelectsAndTrashUsesSystemRequestWithUndo() {
+            gallery.trashClient = trashStub
+            trashStub.requested = []; library.removed = []
+            const saved = library.photos
+            library.photos = saved.map((photo, i) => Object.assign({}, photo, {path: "/home/p" + i}))
+            gallery.tileHeld("/home/p0"); gallery.tileTapped("/home/p1")
+            compare(gallery.selecting, true); compare(gallery.selectedKeys.length, 2)
+            verify(findChild(gallery, "gallerySelectionBar").visible)
+            gallery.trashPaths(gallery.pathsOf(gallery.selectedKeys))
+            compare(trashStub.requested.join(","), "/home/p0,/home/p1")
+            compare(library.removed.length, 0)
+            trashStub.trashed("token-1", ["/home/p0", "/home/p1"])
+            compare(gallery.selecting, false)
+            tryVerify(() => library.removed.length === 2)
+            compare(gallery.undoToken, "token-1")
+            mouseClick(findChild(gallery, "galleryUndo"))
+            compare(trashStub.restoredToken, "token-1")
+            trashStub.restored(2); verify(gallery.toastText.indexOf("restored") > 0)
+            const before = gallery.toastText
+            trashStub.failed("Cancelled"); compare(gallery.toastText, before)
+            library.photos = saved
+            gallery.trashClient = null
+        }
+        function test_importedPhotosAreNeverSentToTrash() {
+            gallery.trashClient = trashStub
+            trashStub.requested = []
+            const saved = library.photos
+            library.photos = [Object.assign({}, saved[0], {path: "/app/imported.png", imported: true})]
+            gallery.trashPaths(["/app/imported.png"])
+            compare(trashStub.requested.length, 0)
+            verify(gallery.toastText.length > 0)
+            library.photos = saved
+            gallery.trashClient = null
+        }
+        function test_viewerDetailsFavouriteAndSlideshow() {
+            const saved = library.photos
+            library.photos = saved.map((photo, i) => Object.assign({}, photo, {path: "/home/p" + i}))
+            library.favorited = []
+            gallery.openPhoto(0)
+            gallery.infoOpen = true
+            tryVerify(() => findChild(gallery, "galleryDetailsSheet").visible)
+            gallery.back(); compare(gallery.infoOpen, false)
+            findChild(gallery, "galleryViewer").favoriteRequested()
+            compare(library.favorited.join(","), "/home/p0")
+            gallery.startSlideshow(); compare(gallery.slideshow, true)
+            tryVerify(() => findChild(gallery, "galleryMoments").visible)
+            gallery.back(); compare(gallery.slideshow, false); compare(gallery.viewerOpen, true)
+            gallery.back(); compare(gallery.viewerOpen, false)
+            library.photos = saved
+        }
+        function test_rescanKeepsViewerAndSlideshowOnTheSamePhoto() {
+            const saved = library.photos
+            const named = saved.map((photo, i) => Object.assign({}, photo, {path: "/home/p" + i}))
+            library.photos = named
+            gallery.openPhoto(1)
+            compare(gallery.photo.title, "Mountain.jpg")
+            library.photos = [Object.assign({}, named[0], {path: "/home/new", title: "New.jpg"})].concat(named)
+            library.changed()
+            compare(gallery.photo.title, "Mountain.jpg")
+            gallery.startSlideshow()
+            const moments = findChild(gallery, "galleryMoments")
+            library.photos = named
+            library.changed()
+            compare(moments.photo.title, "Mountain.jpg")
+            gallery.back()
+            compare(gallery.photo.title, "Mountain.jpg")
+            library.photos = saved
+        }
+        function test_verticalSwipesOpenDetailsThenCloseViewer() {
+            gallery.openPhoto(0)
+            swipePhoto(0, -300, true)
+            tryCompare(gallery, "infoOpen", true)
+            gallery.infoOpen = false
+            wait(50)
+            swipePhoto(0, 300, true)
+            tryCompare(gallery, "viewerOpen", false)
         }
         function test_nativePortalUsesImageFilterAndOpensImportedPhoto() {
             gallery.portalClient = portal

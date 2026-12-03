@@ -1,5 +1,5 @@
 find_package(Qt6 REQUIRED COMPONENTS Core Gui)
-add_executable(appd main.c registry.c process.c dbus.c identity.c isolation.c storage.c user-folders.c namespace.c manifest.cpp services.cpp seccomp.c webapps.cpp uninstall.cpp uninstall-storage.c android.cpp android-cache.c deploy.cpp defaults.c file-types.cpp app-details.cpp file-delivery.c desktop.c mimeapps.c desktop-registry.c preferences.c android-support.c trace.c)
+add_executable(appd main.c registry.c process.c dbus.c identity.c isolation.c storage.c user-folders.c namespace.c manifest.cpp services.cpp seccomp.c webapps.cpp uninstall.cpp uninstall-storage.c android.cpp android-cache.c deploy.cpp defaults.c file-types.cpp app-details.cpp file-delivery.c desktop.c mimeapps.c desktop-registry.c preferences.c android-support.c trace.c trash.c)
 add_executable(openwave-namespace-keeper namespace-keeper.c)
 install(TARGETS openwave-namespace-keeper RUNTIME DESTINATION /System/Services)
 target_compile_options(appd PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)

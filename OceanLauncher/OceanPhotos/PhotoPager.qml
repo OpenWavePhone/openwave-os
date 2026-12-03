@@ -13,7 +13,11 @@ Item {
     property real offset: 0
     property int pendingDirection: 0
     readonly property bool settling: settle.running
+    property real parallax: reducedMotion ? 0 : -offset * 0.08
+    property point travel: Qt.point(0, 0)
     signal stepRequested(int direction)
+    signal verticalSwipe(int direction)
+    signal tapped()
     signal zoomRequested(real value)
     clip: true
 
@@ -23,6 +27,12 @@ Item {
     }
     function releaseSwipe(cancelled) {
         if (!active || zoom > 1 || cancelled) { reset(); return }
+        if (Math.abs(travel.y) > 80 && Math.abs(travel.y) > Math.abs(travel.x) * 1.2) {
+            const direction = travel.y < 0 ? -1 : 1
+            reset()
+            verticalSwipe(direction)
+            return
+        }
         const threshold = Math.min(80, width * 0.15)
         pendingDirection = canNavigate && Math.abs(offset) >= threshold ? (offset < 0 ? 1 : -1) : 0
         settle.to = pendingDirection ? -pendingDirection * width : 0
@@ -46,13 +56,13 @@ Item {
         x: root.reducedMotion ? 0 : root.offset
         width: root.width; height: root.height
         Image {
-            x: -root.width; width: root.width; height: root.height
+            x: -root.width + root.parallax; width: root.width; height: root.height
             source: root.active && root.canNavigate ? root.previousPhoto.url || "" : ""
             sourceSize: Qt.size(2560, 2560); autoTransform: true
             fillMode: Image.PreserveAspectFit; smooth: true; asynchronous: true
         }
         Image {
-            x: root.width; width: root.width; height: root.height
+            x: root.width + root.parallax; width: root.width; height: root.height
             source: root.active && root.canNavigate ? root.nextPhoto.url || "" : ""
             sourceSize: Qt.size(2560, 2560); autoTransform: true
             fillMode: Image.PreserveAspectFit; smooth: true; asynchronous: true
@@ -95,23 +105,25 @@ Item {
     }
     TapHandler {
         enabled: root.active && !root.settling
+        onSingleTapped: root.tapped()
         onDoubleTapped: root.zoomRequested(root.zoom > 1 ? 1 : 2)
     }
     DragHandler {
         id: swipe
         objectName: "gallerySwipeHandler"
         target: null
-        enabled: root.active && root.canNavigate && root.zoom === 1 && !root.settling
+        enabled: root.active && root.zoom === 1 && !root.settling
         acceptedButtons: Qt.LeftButton
         minimumPointCount: 1; maximumPointCount: 1
         property bool cancelled: false
         onActiveTranslationChanged: if (active) {
-            root.offset = Math.abs(activeTranslation.x) > Math.abs(activeTranslation.y) * 1.2
+            root.travel = Qt.point(activeTranslation.x, activeTranslation.y)
+            root.offset = root.canNavigate && Math.abs(activeTranslation.x) > Math.abs(activeTranslation.y) * 1.2
                 ? Math.max(-root.width, Math.min(root.width, activeTranslation.x)) : 0
         }
         onCanceled: { cancelled = true; root.reset() }
         onActiveChanged: {
-            if (active) { cancelled = false; root.offset = 0 }
+            if (active) { cancelled = false; root.offset = 0; root.travel = Qt.point(0, 0) }
             else Qt.callLater(() => {
                 if (!swipe.active) root.releaseSwipe(swipe.cancelled || pinch.active || root.zoom > 1)
             })

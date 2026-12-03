@@ -201,6 +201,9 @@ static void method(GDBusConnection *connection, const char *sender, const char *
     gboolean association_editor = caller && uid == m->uid
         && (!strcmp(caller->app->id, "com.openwave.settings") || !strcmp(caller->app->id, "com.openwave.files"))
         && appd_trusted_app(caller->app) && appd_validate_bundle(caller->app, NULL);
+    if (!strcmp(member, "TrashFiles") || !strcmp(member, "RestoreTrashed")) {
+        appd_trash_dispatch(m, uid == (caller ? caller->uid : 0) ? caller : NULL, sender, member, parameters, call); return;
+    }
     if (!strcmp(member, "ResolveFile") || !strcmp(member, "OpenFile")) {
         if (!association_editor) { failure(call, "Only verified Files or Settings may open shared files"); return; }
         const char *file, *handler = ""; gboolean always = FALSE;
@@ -523,6 +526,7 @@ static void owner_changed(GDBusConnection *bus, const char *sender, const char *
     }
     if (m->renderer && !strcmp(name, m->renderer) && *old && !*next) appd_renderer_lost(m);
     if (*old && !*next) appd_deploy_peer_gone(m, name);
+    if (*old && !*next) appd_trash_peer_gone(name);
 }
 
 static gboolean expire_handoffs(gpointer data)

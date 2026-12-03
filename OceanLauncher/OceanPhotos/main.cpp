@@ -19,6 +19,8 @@
 #include <OpenWave/preferences.h>
 #include <OpenWave/application-data.h>
 #include <QSettings>
+#include "GalleryTrash.h"
+#include "../../userspace/openrc/qa/GalleryHarness.h"
 #endif
 
 int main(int argc, char *argv[])
@@ -73,6 +75,9 @@ int main(int argc, char *argv[])
     const QString dataPath = openwaveApplicationStoragePath(openwaveApplicationId());
     if (dataPath.isEmpty()) { qCritical("Gallery application storage is unavailable."); return 1; }
     GalleryLibrary library(dataPath + QStringLiteral("/Gallery"));
+    const QString sessionUser = qEnvironmentVariable("OPENWAVE_SESSION_USER");
+    if (!sessionUser.isEmpty() && !sessionUser.contains('/')) library.setLibraryRoot(QStringLiteral("/Data/Users/") + sessionUser);
+    library.refresh();
     QFile qaCommandLine(QStringLiteral("/proc/cmdline"));
     if (qaCommandLine.open(QIODevice::ReadOnly)
         && qaCommandLine.readAll().trimmed().split(' ').contains("openwave.qa=portal")) {
@@ -96,6 +101,7 @@ int main(int argc, char *argv[])
 #ifdef OPENWAVE_PHOTOS_SYSTEM_FONTS
     OpenWavePortals portals;
     WallpaperClient wallpaper;
+    GalleryTrash trash;
 #endif
     QQmlApplicationEngine engine;
 #ifdef OPENWAVE_PHOTOS_SYSTEM_FONTS
@@ -107,6 +113,7 @@ int main(int argc, char *argv[])
 #ifdef OPENWAVE_PHOTOS_SYSTEM_FONTS
     properties.insert("portalClient", QVariant::fromValue(&portals));
     properties.insert("wallpaperClient", QVariant::fromValue(&wallpaper));
+    properties.insert("trashClient", QVariant::fromValue(&trash));
     properties.insert("reducedMotion", QSettings(openwavePreferencesPath(), QSettings::IniFormat)
         .value(QStringLiteral("accessibility/reduceMotion"), false).toBool());
     ApplicationChannel lifecycle(OpenWaveApplications::instanceAddress(QCoreApplication::applicationPid()),
@@ -131,6 +138,9 @@ int main(int argc, char *argv[])
     engine.setInitialProperties(properties);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("OceanPhotos", "Main");
+#ifdef OPENWAVE_PHOTOS_SYSTEM_FONTS
+    installGalleryHarness(&app, &engine, &library);
+#endif
     if (parser.isSet("capture")) QTimer::singleShot(1800, &app, [&] {
         auto *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         const bool saved = window && window->grabWindow().save(parser.value("capture"));

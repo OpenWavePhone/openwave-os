@@ -1,41 +1,39 @@
-# Gallery concept
+# Gallery
 
-A runnable Qt Quick design for **Gallery**, application ID `com.openwave.photos`.
+The OpenWave photo gallery, **Gallery**, application ID `com.openwave.photos`.
 The supplied `Photos.svg` is preserved as `assets/icon.svg`.
 
-The concept uses OpenWave's central Source Sans Pro fonts, thin white controls,
-cyan emphasis, translucent surfaces, and a wallpaper-based background. It includes:
+Gallery uses OpenWave's central Source Sans Pro fonts, thin white controls,
+the theme's accent, translucent surfaces and a wallpaper-based background.
 
-- A three-column photo timeline grouped by local date, with search and selection.
-- A two-column Albums view, opening a filtered photo collection.
-- A viewer with swipe navigation, pinch/double-tap zoom, panning, animated images,
-  a slideshow, session favorites, and file information.
-- Open-image and folder dialogs for trying local files on the development host.
+- **Timeline** with Days, Months and Years (segmented control or pinch); photos
+  glide to their new places.
+- **Albums** from folders, favourites and your own albums, shown as stacks that
+  deal into a grid.
+- **Viewer** that grows out of the tapped tile, with swipe, parallax,
+  pinch/double-tap zoom, a filmstrip and a details sheet (swipe up) showing
+  capture date, size, camera and exposure from the photo.
+- **Selection** (press and hold): favourite, add to album, move to Trash with Undo.
+- **Moments** slideshow with slow drift, dissolves and progress lines.
 
-The OpenWave userspace build installs Gallery at
-`/System/Applications/com.openwave.photos`. It appears in the launcher as Gallery
-and runs with normal application isolation. On OpenWave, **Open image** and
-**Add photos** use the native File Chooser and its permission broker. Imported
-images are stored under the application's persistent `Data/Gallery/Images`
-directory, using content hashes to avoid duplicate copies. Atomic writes keep
-incomplete imports out of the library. Saved photos reopen after app or system
-restarts and survive cache deletion. The app implements the
-standard application quit endpoint and uses the central font and wallpaper APIs.
+## Your photos
 
-Swipe left in the viewer for the next photo or right for the previous one;
-mouse and pen drags use the same gesture. Photos follow the pointer and settle
-into place, with a crossfade between the outgoing and incoming titles. Short or
-vertical drags keep the current photo. Pinching cancels navigation, and dragging
-a zoomed photo pans it. The system's reduced-motion setting disables animated
-sliding and title fades while keeping swipe navigation available.
+Gallery declares `files.library`. When allowed, appd mounts the home folder and
+Android User Data read-only into the Gallery sandbox, and Gallery shows the
+photos in Pictures, Downloads, Documents and Android's DCIM, Pictures and
+Download folders. Without it, only imported photos appear. Android photos
+appear only if Android had started before Gallery was opened.
 
-The desktop build retains local image/folder dialogs for design previews. Native
-folder enumeration, persistent favorites, and background indexing remain future
-work. The desktop folder scan is limited to 1,000 images and does not recurse
-into subfolders. Timeline dates currently come from file modification times;
-sample libraries can supply dates explicitly. EXIF capture-date indexing is a
-later implementation step.
-Selection and favorites are temporary; the concept never deletes or edits the original photos.
+Gallery cannot change files itself. Move to Trash calls appd's `TrashFiles`;
+OpenWave asks for confirmation and runs `/System/Services/openwave-trash` as the
+user, which moves the photos into the home Trash (Files can restore them too).
+Undo calls `RestoreTrashed`. See `userspace/appd/trash.c` and
+`userspace/trash/openwave-trash.c`. Favourites and albums are stored in
+Gallery's private data.
+
+On OpenWave, **Open image** and **Add photos** (shown without library access)
+use the native File Chooser; imports are stored under the application's
+persistent data using content hashes.
 
 ## Preview
 

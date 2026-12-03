@@ -95,12 +95,12 @@ static gboolean stage_library(Instance *instance, GPtrArray *args)
         struct stat st;
         if (fstatat(dirfd(entries), entry->d_name, &st, AT_SYMLINK_NOFOLLOW) || !(S_ISDIR(st.st_mode) || S_ISREG(st.st_mode))) continue;
         char *path = g_build_filename(m->home, entry->d_name, NULL);
-        if (!strcmp(entry->d_name, "AndroidData")) {
-            mount_path(args, "--ro-bind-try", path, path); g_free(path); continue;
-        }
         int tree = open_tree(dirfd(entries), entry->d_name, OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC | AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT);
-        struct mount_attr attributes = {.attr_set = MOUNT_ATTR_IDMAP | MOUNT_ATTR_RDONLY | MOUNT_ATTR_NOSUID | MOUNT_ATTR_NODEV | MOUNT_ATTR_NOEXEC,
-            .userns_fd = (guint64)userns};
+        struct mount_attr attributes = {.attr_set = MOUNT_ATTR_RDONLY | MOUNT_ATTR_NOSUID | MOUNT_ATTR_NODEV | MOUNT_ATTR_NOEXEC};
+        if (strcmp(entry->d_name, "AndroidData")) {
+            attributes.attr_set |= MOUNT_ATTR_IDMAP;
+            attributes.userns_fd = (guint64)userns;
+        }
         char *target = g_strdup_printf("%s/%u", instance->library_staging, index);
         gboolean staged = tree >= 0 && !mount_setattr(tree, "", AT_EMPTY_PATH, &attributes, sizeof(attributes));
         if (staged) {
