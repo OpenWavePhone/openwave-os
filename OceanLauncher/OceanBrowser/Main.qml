@@ -48,7 +48,7 @@ WRApplicationWindow {
         && !downloadsPopupOpen && !menuOpen
     property string contextImage: ""
     property string contextLink: ""
-    readonly property real contentScale: Math.min(width / 768, height / 1366)
+    readonly property real contentScale: Math.min(1, width / 686, height / 1220)
     property var tabs: []
     property int activeTab: -1
     property real overviewProgress: 0
@@ -517,9 +517,8 @@ WRApplicationWindow {
 
     Item {
         id: screen
-        width: 768; height: 1366
-        x: Math.round((root.width - width * scale) / 2)
-        y: Math.round((root.height - height * scale) / 2)
+        width: root.contentScale > 0 ? root.width / root.contentScale : 768
+        height: root.contentScale > 0 ? root.height / root.contentScale : 1366
         scale: root.contentScale
         transformOrigin: Item.TopLeft
         clip: true
@@ -549,7 +548,7 @@ WRApplicationWindow {
 
         Rectangle {
             id: page
-            x: 30; y: 92; width: 718; height: 1235
+            x: 30; y: 92; width: screen.width - 50; height: screen.height - 131
             radius: 32
             color: root.overviewOpen || root.overviewProgress > 0 ? "#2e3036" : root.activePrivate ? "black" : "#202226"
             Behavior on color { ColorAnimation { duration: root.reducedMotion ? 0 : 260 } }
@@ -565,7 +564,7 @@ WRApplicationWindow {
                 anchors.bottom: bottomShade.top
                 readonly property real physicalScale: Math.min(root.Screen.width / root.width,
                                                                root.Screen.height / root.height)
-                readonly property real cssViewportWidth: Math.min(412, width * physicalScale)
+                readonly property real cssViewportWidth: Math.min(width * 412 / 716, width * physicalScale)
                 visible: root.pageMode === "web"
                          && (root.overviewProgress < 1 || root.returningFromTabs)
                 enabled: !root.transitionBusy && !root.overviewOpen
@@ -1342,12 +1341,12 @@ WRApplicationWindow {
         ShaderEffectSource {
             id: settingsBackdrop
             sourceItem: page
-            sourceRect: Qt.rect(-13, -28, 733, 1276)
+            sourceRect: Qt.rect(-13, -28, screen.width - 35, screen.height - 90)
             live: root.settingsOpen
             visible: false
         }
         BrowserSettingsPage {
-            x: 17; y: 64; width: 733; height: 1276
+            x: 17; y: 64; width: screen.width - 35; height: screen.height - 90
             visible: root.settingsOpen
             fontFamily: Fonts.family; reduceMotion: root.reducedMotion
             backdrop: settingsBackdrop

@@ -8,7 +8,9 @@ import QtWayland.Compositor.XdgShell
 ApplicationWindow {
     id: root
 
-    readonly property real contentScale: Math.min(width / 768, height / 1366)
+    readonly property real displayScale: typeof Wallpaper !== "undefined" && Wallpaper && Wallpaper.displayScale > 0
+        ? Wallpaper.displayScale : 1
+    readonly property real contentScale: Math.min(width / 768, height / 1366) * displayScale
     readonly property var qaLaunchTargetIds: ["com.openwave.ocean", "com.openwave.photos"]
     readonly property int qaLaunchTargetCount: qaLaunchTargetIds.filter(
         appId => installedApps.indexOf(appId) >= 0).length
@@ -904,7 +906,8 @@ ApplicationWindow {
                 revealRecentCard(appId)
             }
         }
-        if (!item.grabToImage(completeCapture, Qt.size(768, 1366)))
+        if (!item.grabToImage(completeCapture, Qt.size(768, item.width > 0
+                ? Math.max(1, Math.round(768 * item.height / item.width)) : 1366)))
             completeCapture(null)
     }
 
@@ -1651,6 +1654,7 @@ ApplicationWindow {
                 anchors.bottomMargin: 16
 
                 apps: root.drawerApps
+                displayScale: root.displayScale
                 onColumnsChanged: if (root.appController) root.appController.setDockSlots(columns)
                 Component.onCompleted: if (root.appController) root.appController.setDockSlots(columns)
                 favoriteCount: root.favoriteApps.length
@@ -1777,10 +1781,12 @@ ApplicationWindow {
                     return id !== "" && root.appController !== null && root.installedApps.length >= 0
                         ? root.appController.uiScale(id) : 1
                 }
+                readonly property real renderRatio: androidWindow ? uiScale
+                    : Math.max(1, Math.min(4, uiScale * root.contentScale))
                 function applyUiScale() {
-                    if (surface && uiScale > 1) fractionalScale.setScale(surface, uiScale)
+                    if (surface) fractionalScale.setScale(surface, renderRatio)
                 }
-                onUiScaleChanged: applyUiScale()
+                onRenderRatioChanged: applyUiScale()
                 Component.onCompleted: applyUiScale()
                 transform: [
                     Scale { xScale: clientSurface.uiScale; yScale: clientSurface.uiScale },

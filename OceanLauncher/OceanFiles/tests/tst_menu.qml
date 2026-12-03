@@ -235,6 +235,33 @@ Item {
             tryCompare(menu, "reveal", 1)
         }
 
+        function test_content_fills_other_screen_shapes() {
+            const screenItem = findChild(files, "filesScreen")
+            const list = findChild(files, "filesList")
+            for (const size of [[1280, 1366], [768, 1700], [686, 1220], [384, 683]]) {
+                files.width = size[0]
+                files.height = size[1]
+                tryVerify(() => Math.abs(screenItem.width * screenItem.scale - size[0]) < 0.5
+                    && Math.abs(screenItem.height * screenItem.scale - size[1]) < 0.5)
+                compare(screenItem.x, 0)
+                compare(screenItem.y, 0)
+                fuzzyCompare(screenItem.width * screenItem.scale, size[0], 0.5)
+                fuzzyCompare(screenItem.height * screenItem.scale, size[1], 0.5)
+                compare(list.width, screenItem.width - 160)
+                compare(list.height, screenItem.height - 429)
+                const bar = findChild(files, "filesSearchBar")
+                compare(bar.x + bar.width, screenItem.width - 40)
+                const places = findChild(files, "filesLocationList")
+                if (size[1] >= 1150)
+                    tryVerify(() => places.y + places.height <= screenItem.height - 110)
+            }
+            files.width = 768
+            files.height = 1366
+            tryCompare(screenItem, "width", 768)
+            tryCompare(screenItem, "height", 1366)
+            compare(screenItem.scale, 1)
+        }
+
         function test_menu_uses_source_sans_pro_extralight() {
             files.menuOpen = true
             wait(50)

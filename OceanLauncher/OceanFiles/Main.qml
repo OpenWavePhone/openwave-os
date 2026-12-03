@@ -30,7 +30,7 @@ WRApplicationWindow {
     property string namingSource: ""
     property string deletionToken: ""
     property string promptError: ""
-    readonly property real contentScale: Math.min(width / 768, height / 1366)
+    readonly property real contentScale: Math.min(1, width / 686, height / 1220)
     property bool menuOpen: false
     readonly property bool naming: namingAction.length > 0
     property bool sorting: false
@@ -490,9 +490,8 @@ WRApplicationWindow {
     Item {
         id: screen
         objectName: "filesScreen"
-        width: 768; height: 1366
-        x: Math.round((root.width - width * scale) / 2)
-        y: Math.round((root.height - height * scale) / 2)
+        width: root.contentScale > 0 ? root.width / root.contentScale : 768
+        height: root.contentScale > 0 ? root.height / root.contentScale : 1366
         scale: root.contentScale
         transformOrigin: Item.TopLeft
         clip: true
@@ -509,11 +508,11 @@ WRApplicationWindow {
         Item {
             objectName: "filesSearchBar"
             visible: !root.showingLocations
-            x: 40; y: 98; width: 688; height: 60
+            x: 40; y: 98; width: screen.width - 80; height: 60
             WRTextField {
                 id: searchInput
                 objectName: "filesSearch"
-                x: 15; width: 540; height: 58
+                x: 15; width: parent.width - 148; height: 58
                 placeholderText: "Search"
                 color: "white"; placeholderTextColor: "white"
                 fontPixelSize: 52; fontWeight: Font.Light
@@ -524,7 +523,7 @@ WRApplicationWindow {
                 onAccepted: focus = false
             }
             Item {
-                x: 568; y: 5; width: 55; height: 50
+                x: parent.width - 120; y: 5; width: 55; height: 50
                 Image {
                     anchors.centerIn: parent; width: 31; height: 20
                     source: "assets/chevron.svg"
@@ -534,7 +533,7 @@ WRApplicationWindow {
                 TapHandler { onTapped: { root.menuOpen = !root.menuOpen; searchInput.focus = false } }
             }
             Item {
-                x: 631; width: 57; height: 56
+                x: parent.width - 57; width: 57; height: 56
                 Image { anchors.centerIn: parent; width: 43; height: 43; source: "assets/search.svg" }
                 TapHandler { onTapped: searchInput.forceActiveFocus() }
             }
@@ -550,7 +549,7 @@ WRApplicationWindow {
             ListView {
                 id: fileList
                 objectName: "filesList"
-                x: 80; y: 211; width: 608; height: 937
+                x: 80; y: 211; width: screen.width - 160; height: screen.height - 429
                 clip: true
                 model: root.filesBackend
                 spacing: 15 * (Screen.pixelDensity > 0 ? Screen.pixelDensity : 3.78)
@@ -617,10 +616,10 @@ WRApplicationWindow {
             }
     
             Item {
-                x: 40; y: 1256; width: 688; height: 90
+                x: 40; y: screen.height - 110; width: screen.width - 80; height: 90
                 Rectangle { width: parent.width; height: 2; color: "#b9c8cb"; opacity: 0.78 }
                 Text {
-                    x: 11; y: 18; width: 660; height: 55
+                    x: 11; y: 18; width: parent.width - 28; height: 55
                     text: root.filesBackend && root.filesBackend.selectionMode
                         ? qsTr("%1 selected · %2").arg(root.filesBackend.selectedCount).arg(root.filesBackend.breadcrumb)
                         : root.filesBackend && root.filesBackend.transferMode.length
@@ -642,20 +641,24 @@ WRApplicationWindow {
             anchors.fill: parent
             visible: root.showingLocations
             Text {
-                x: 52; y: 112; width: 620; height: 66
+                x: 52; y: 112; width: screen.width - 148; height: 66
                 text: qsTr("Locations")
                 color: "white"; font.family: Fonts.family; font.pixelSize: 46
                 verticalAlignment: Text.AlignVCenter
             }
             Column {
-                x: 40; y: 205; width: 688
+                id: locationList
+                objectName: "filesLocationList"
+                readonly property real rowHeight: Math.max(88, Math.min(104,
+                    Math.floor((screen.height - 315) / Math.max(1, root.locations.length))))
+                x: 40; y: 205; width: screen.width - 80
                 Repeater {
                     model: root.locations
                     delegate: Item {
                         id: place
                         required property var modelData
                         objectName: "filesLocation_" + modelData.key
-                        width: 688; height: 104
+                        width: parent.width; height: locationList.rowHeight
                         Image {
                             x: 10; y: 16; width: 72; height: 72
                             source: "assets/locations/" + place.modelData.key + ".svg"
@@ -684,10 +687,10 @@ WRApplicationWindow {
                 }
             }
             Item {
-                x: 40; y: 1256; width: 688; height: 90
+                x: 40; y: screen.height - 110; width: screen.width - 80; height: 90
                 Rectangle { width: parent.width; height: 2; color: "#b9c8cb"; opacity: 0.78 }
                 Text {
-                    x: 11; y: 18; width: 660; height: 55
+                    x: 11; y: 18; width: parent.width - 28; height: 55
                     objectName: "filesLocationsFooter"
                     text: root.filesBackend && root.filesBackend.transferMode.length
                         ? (root.filesBackend.transferMode === "move" ? qsTr("Move %1 items · choose a location")
@@ -717,7 +720,7 @@ WRApplicationWindow {
             id: operationsBar
             objectName: "filesOperationsBar"
             visible: operationsRow.naturalWidth > 0
-            x: 56; y: 1164; width: 656; height: 80; radius: 40
+            x: 56; y: screen.height - 202; width: screen.width - 112; height: 80; radius: 40
             color: "#99adb0b2"
             Flickable {
                 anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
@@ -803,7 +806,7 @@ WRApplicationWindow {
             Behavior on reveal { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
             visible: root.menuOpen || reveal > 0.001
             enabled: root.menuOpen && reveal > 0.95
-            x: 649 - width; y: 157
+            x: screen.width - 119 - width; y: 157
             width: Math.max(250, Math.ceil(Math.max(showHiddenMetrics.advanceWidth,
                                                    hideHiddenMetrics.advanceWidth)) + 40)
             height: menuActions.count * 82 + 3
@@ -879,8 +882,8 @@ WRApplicationWindow {
         Rectangle {
             objectName: "filesPrompt"
             visible: root.sheetVisible
-            x: root.filesBackend && root.filesBackend.previewAudio ? 60 : 78
-            y: root.filesBackend && root.filesBackend.previewAudio ? 397 : 458
+            x: Math.round((screen.width - width) / 2)
+            y: Math.round(screen.height * (root.filesBackend && root.filesBackend.previewAudio ? 397 : 458) / 1366)
             width: root.filesBackend && root.filesBackend.previewAudio ? 648 : 612
             height: root.filesBackend && root.filesBackend.previewAudio ? 510 : root.sorting ? 385 : 305 + root.handlerListExtra
             radius: 34; color: "#e93c4950"; border.color: "#8acbd5d8"
@@ -1017,7 +1020,7 @@ WRApplicationWindow {
         Rectangle {
             visible: root.promptError.length > 0 || (root.filesBackend && root.filesBackend.error.length > 0)
                 || (root.fileOpener && root.fileOpener.message.length > 0)
-            x: 48; y: 1100; width: 672; height: 100; radius: 15; color: "#df293944"
+            x: 48; y: screen.height - 266; width: screen.width - 96; height: 100; radius: 15; color: "#df293944"
             Text {
                 anchors.fill: parent; anchors.margins: 15
                 text: root.promptError || (root.filesBackend && root.filesBackend.error.length ? root.filesBackend.error

@@ -230,6 +230,12 @@ Item {
         }
         function accentForHue(hue) { return Qt.hsla(hue, 0.7, 0.4, 1) }
     }
+    QtObject {
+        id: display
+        property string displaySize: "default"
+        property var requests: []
+        function setDisplaySize(size) { requests = requests.concat([size]); displaySize = size }
+    }
     Ocean.Main { id: app; settingsBackend: backend; promptClient: prompts }
 
     TestCase {
@@ -243,6 +249,22 @@ Item {
             page = findChild(app, "settingsPage")
             verify(page !== null)
             waitForRendering(app.contentItem)
+        }
+        function test_display_size_choices() {
+            page.displayClient = display
+            display.displaySize = "default"
+            display.requests = []
+            page.selectTab(page.accessibilityTab, false)
+            waitForRendering(app.contentItem)
+            const large = findChild(page, "settingsDisplaySize_large")
+            const standard = findChild(page, "settingsDisplaySize_default")
+            verify(large !== null && standard !== null)
+            verify(standard.current && !large.current)
+            mouseClick(large)
+            compare(display.requests, ["large"])
+            verify(large.current && !standard.current)
+            verify(page.searchEntries.some(entry => entry.key === "display"))
+            page.displayClient = null
         }
         function init() {
             app.showNormal()
