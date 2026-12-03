@@ -146,10 +146,18 @@ ApplicationWindow {
             root.presentPromptOwner()
         }
     }
+    function syncKeyboardColour() {
+        const item = foregroundSurface
+        if (!item || !appController || !appController.setKeyboardColour
+            || !(item.androidWindow || appController.isAndroidApp && appController.isAndroidApp(item.appId))) return
+        const colour = dropletLayer.accentPermille()
+        appController.setKeyboardColour(colour[0], colour[1])
+    }
     onForegroundSurfaceChanged: {
         edgeNavigation.close()
         dropletLayer.dismiss()
         if (foregroundSurface && foregroundSurface.watchTextInput) foregroundSurface.watchTextInput()
+        syncKeyboardColour()
         const request = promptBackend ? promptBackend.request : ({})
         if (systemPrompt.visible && request.id === systemPrompt.shownRequest.id && request.ownerPid
             && foregroundSurface && foregroundSurface.surface
@@ -284,6 +292,7 @@ ApplicationWindow {
                 root.revealAndroidWindow(false)
             }
             root.followAndroidForeground()
+            root.syncKeyboardColour()
         }
     }
     Connections {
