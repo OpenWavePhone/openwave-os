@@ -1,6 +1,6 @@
 [submodule "llvm-project"]
 	path = llvm-project
-	url = https://github.com/llvm/llvm-project.git
+	url = https://github.com/OpenWavePhone/llvm-project.git
 
 [submodule "glibc"]
 	path = glibc
