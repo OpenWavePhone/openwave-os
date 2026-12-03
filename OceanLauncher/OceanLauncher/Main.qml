@@ -17,6 +17,33 @@ ApplicationWindow {
     readonly property bool qaDrawerReady: drawerSheet.open && drawerSheet.progress > 0.999
         && !drawerSheet.dragging && !snapAnimation.running && drawerSheet.enabled
         && !appGrid.moving && !loadingView.active && !root.transitionBusy
+    property var dropletInput: null
+    property var dropletBridge: null
+    property real appPan: 0
+    readonly property var dropletSurface: dropletInput && dropletInput.open && applicationVisible
+        && foregroundSurface && dropletInput.field === foregroundSurface ? foregroundSurface : null
+    function updateAppPan() {
+        let pan = 0
+        const item = dropletSurface
+        if (item) {
+            const cursor = dropletInput.cursor
+            if (cursor.height > 0) {
+                const bottom = item.mapToItem(applicationLayer, cursor.x, cursor.y + cursor.height).y
+                const limit = applicationLayer.height - dropletLayer.keyboardHeight
+                pan = Math.max(0, Math.min(dropletLayer.keyboardHeight, bottom + 24 - limit))
+            }
+        }
+        appPan = pan
+    }
+    onDropletSurfaceChanged: updateAppPan()
+    onSessionLockedChanged: if (sessionLocked) dropletLayer.dismiss()
+    onApplicationVisibleChanged: if (!applicationVisible) dropletLayer.dismiss()
+    Connections {
+        target: root.dropletInput
+        ignoreUnknownSignals: true
+        function onCursorChanged() { root.updateAppPan() }
+    }
+
     property var appController: null
     onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.columns)
     property var lockController: null
@@ -121,6 +148,8 @@ ApplicationWindow {
     }
     onForegroundSurfaceChanged: {
         edgeNavigation.close()
+        dropletLayer.dismiss()
+        if (foregroundSurface && foregroundSurface.watchTextInput) foregroundSurface.watchTextInput()
         const request = promptBackend ? promptBackend.request : ({})
         if (systemPrompt.visible && request.id === systemPrompt.shownRequest.id && request.ownerPid
             && foregroundSurface && foregroundSurface.surface
@@ -424,6 +453,7 @@ ApplicationWindow {
         }
         if (sessionLocked || transitionBusy || promptModal)
             return
+        dropletLayer.dismiss()
         if (quickMenu.open) {
             quickMenu.settle(false)
             return
@@ -449,6 +479,7 @@ ApplicationWindow {
     }
 
     function navigateBack() {
+        if (!sessionLocked && dropletLayer.dismiss()) return
         if (sessionLocked || transitionBusy || appLoading || promptModal || portalFileChooser.phase !== "hidden") return
         if (applicationVisible && foregroundSurface && foregroundSurface.surface
             && foregroundSurface.surface.hasContent) {
@@ -1117,6 +1148,8 @@ ApplicationWindow {
         }
         Viewporter {}
         FractionalScaleManager { id: fractionalScale }
+        TextInputManager {}
+        TextInputManagerV3 {}
         XdgShell {
             onToplevelCreated: (toplevel, xdgSurface) =>
                 root.attachApplication(xdgSurface, toplevel)
@@ -1130,8 +1163,9 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: ["Escape", "Back"]
-        enabled: !root.sessionLocked && !root.applicationVisible && portalFileChooser.phase === "hidden" && !root.promptModal
-        onActivated: root.goHome()
+        enabled: !root.sessionLocked && (dropletLayer.wanted
+            || (!root.applicationVisible && portalFileChooser.phase === "hidden" && !root.promptModal))
+        onActivated: if (!dropletLayer.dismiss()) root.goHome()
     }
 
     Item {
@@ -1783,6 +1817,21 @@ ApplicationWindow {
                 }
                 readonly property real renderRatio: androidWindow ? uiScale
                     : Math.max(1, Math.min(4, uiScale * root.contentScale))
+                function watchTextInput() {
+                    if (root.dropletBridge && surface && root.dropletBridge.watch(surface)
+                        && root.foregroundSurface === clientSurface) takeFocus(compositor.defaultSeat)
+                }
+                PointHandler {
+                    onActiveChanged: {
+                        clientSurface.watchTextInput()
+                        if (!active) lateTextInput.restart()
+                    }
+                }
+                Timer {
+                    id: lateTextInput
+                    interval: 400
+                    onTriggered: clientSurface.watchTextInput()
+                }
                 function applyUiScale() {
                     if (surface) fractionalScale.setScale(surface, renderRatio)
                 }
@@ -1825,8 +1874,10 @@ ApplicationWindow {
                 Connections {
                     target: clientSurface.surface
                     function onHasContentChanged() {
-                        if (clientSurface.surface && clientSurface.surface.hasContent)
+                        if (clientSurface.surface && clientSurface.surface.hasContent) {
+                            clientSurface.watchTextInput()
                             clientSurface.showFirstFrame()
+                        }
                     }
                 }
                 Connections {
@@ -1865,6 +1916,34 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             z: 45
+            transform: Translate {
+                y: -root.appPan
+                Behavior on y {
+                    NumberAnimation { duration: root.reduceMotion ? 0 : 275; easing.type: Easing.OutCubic }
+                }
+            }
+        }
+
+        Rectangle {
+            objectName: "dropletPanShade"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: statusBar.height
+            z: 69
+            color: "#b0000000"
+            visible: root.appPan > 0
+        }
+
+        DropletLayer {
+            id: dropletLayer
+            objectName: "dropletLayer"
+            anchors.fill: parent
+            z: 135
+            input: root.dropletInput
+            allowed: !root.sessionLocked && quickMenu.progress === 0
+            reduceMotion: root.reduceMotion
+            surfaceScale: root.dropletSurface ? root.dropletSurface.uiScale : 1
+            surfaceTop: root.dropletSurface ? root.dropletSurface.topInset : 0
         }
 
         Item {
@@ -1910,13 +1989,13 @@ ApplicationWindow {
             id: edgeNavigation
             objectName: "edgeNavigation"
             anchors.fill: parent
-            z: 95
+            z: open || progress > 0 ? 136 : 95
             backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
             renderScale: root.contentScale
             reduceMotion: root.reduceMotion
             safeTop: statusBar.height
             safeBottom: 0
-            backAvailable: !root.sessionLocked && (root.applicationVisible || drawerSheet.open)
+            backAvailable: !root.sessionLocked && (root.applicationVisible || drawerSheet.open || dropletLayer.wanted)
             canOpen: !root.sessionLocked && !root.transitionBusy && !root.appLoading && !root.promptModal
                 && !recentTransition.active && portalFileChooser.phase === "hidden"
                 && quickMenu.progress === 0
@@ -1935,6 +2014,7 @@ ApplicationWindow {
             id: portalFileChooser
             objectName: "portalFileChooser"
             anchors.fill: parent
+            anchors.bottomMargin: dropletLayer.coverage
             z: 120
             backend: root.portalBackend
             filesBackend: root.portalFilesBackend
@@ -1992,6 +2072,7 @@ ApplicationWindow {
             width: root.promptOwnerSurface ? root.promptOwnerSurface.width : oceanScreen.width
             height: root.promptOwnerSurface ? root.promptOwnerSurface.height : oceanScreen.height
             z: 130
+            safeBottom: Math.max(0, y + height - (oceanScreen.height - dropletLayer.coverage))
             backend: root.promptBackend
             backdrop: root.promptOwnerSurface || (root.applicationVisible ? applicationLayer : root.appLoading ? loadingView : wallpaperImage)
             reduceMotion: root.reduceMotion
@@ -2002,7 +2083,6 @@ ApplicationWindow {
                     && root.promptOwnerSurface && root.promptOwnerSurface.surface.hasContent
                     && !root.transitionBusy && !root.appLoading))
             safeTop: statusBar.height
-            safeBottom: 0
             onVisibleChanged: {
                 if (!visible) {
                     if (root.applicationVisible && root.foregroundSurface)
