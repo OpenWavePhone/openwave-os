@@ -629,7 +629,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 28
-                color: "#b38a8d8f"
+                color: "#ff5f6568"
                 border.color: "#52ffffff"
                 border.width: 1
                 Column {
@@ -638,14 +638,14 @@ Item {
                         objectName: "settingsWallpaperChoosePhotos"
                         width: wallpaperSourceMenu.width
                         height: (wallpaperSourceMenu.height - 1) / 2
-                        Accessible.name: qsTr("Choose from Photos")
+                        Accessible.name: qsTr("Choose from Gallery")
                         onClicked: root.chooseWallpaperFile("photos")
                         background: Rectangle {
                             color: parent.down ? "#26ffffff" : "transparent"
                             radius: 24
                         }
                         contentItem: Text {
-                            text: qsTr("Choose from Photos")
+                            text: qsTr("Choose from Gallery")
                             color: "white"
                             font.family: Fonts.family
                             font.weight: Font.ExtraLight

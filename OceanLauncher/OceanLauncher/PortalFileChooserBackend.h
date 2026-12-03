@@ -24,6 +24,7 @@ class PortalFileChooserBackend : public QObject
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY changed)
     Q_PROPERTY(QStringList mimeTypes READ mimeTypes NOTIFY changed)
     Q_PROPERTY(QVariantList galleryItems READ galleryItems NOTIFY changed)
+    Q_PROPERTY(QString galleryState READ galleryState NOTIFY changed)
     Q_PROPERTY(bool galleryLoading READ galleryLoading NOTIFY changed)
     Q_PROPERTY(QString galleryError READ galleryError NOTIFY changed)
 public:
@@ -42,6 +43,7 @@ public:
     QString imageSource() const { return m_imageSource; }
     QStringList mimeTypes() const { return m_mimeTypes; }
     QVariantList galleryItems() const { return m_galleryItems; }
+    QString galleryState() const { return m_galleryState; }
     bool galleryLoading() const { return m_galleryLoading; }
     QString galleryError() const { return m_galleryError; }
     Q_INVOKABLE bool acceptsPath(const QString &path) const;
@@ -75,6 +77,7 @@ private:
     QString m_suggestedFilename, m_applicationId;
     QVariantList m_galleryItems;
     QString m_galleryError;
+    QString m_galleryState;
     bool m_imageSources = false;
     QString m_imageSource;
     bool m_galleryLoading = false;

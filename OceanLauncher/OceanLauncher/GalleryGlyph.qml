@@ -1,0 +1,1 @@
+../OceanPhotos/GalleryGlyph.qml

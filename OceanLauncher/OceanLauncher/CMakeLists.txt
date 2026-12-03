@@ -58,6 +58,10 @@ qt_add_qml_module(appOceanLauncher
         QuickMenuSlider.qml
         PortalFileChooser.qml
         "${PHOTO_CHOOSER_QML}"
+        TileGrid.qml
+        PhotoTile.qml
+        GalleryGlyph.qml
+        GlyphButton.qml
         PromptDialog.qml
         PromptDropdown.qml
         VerticalUnfoldTransition.qml
@@ -94,8 +98,6 @@ qt_add_resources(appOceanLauncher ocean_portal_assets
         "${PORTAL_ASSET_DIR}/file-outline.svg"
         "${CMAKE_CURRENT_LIST_DIR}/assets/portal-image-outline.svg")
 
-# The compositor owns the status and Quick Menu artwork. Keep the resource
-# URLs stable so the bar stays visible over every application surface.
 set(OCEAN_TOPBAR_ASSET_DIR "${CMAKE_CURRENT_LIST_DIR}/assets/topbar")
 set(OCEAN_TOPBAR_RESOURCES)
 foreach(icon IN ITEMS wifi bluetooth cellular airplane volume brightness lock plus)
@@ -153,7 +155,6 @@ else()
 endif()
 
 
-# Qt's embedded FreeType backend also needs a system font directory.
 install(FILES assets/fonts/DejaVuSans.ttf DESTINATION ${CMAKE_INSTALL_LIBDIR}/fonts)
 install(FILES assets/fonts/LICENSE.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ocean-launcher/DejaVuSans)
