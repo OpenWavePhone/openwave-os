@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "../appd/uninstall-storage.h"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <errno.h>
@@ -9,6 +10,9 @@
 #include <unistd.h>
 
 #define ANDROID_ROOT "/Applications/org.openwave.androidsupport"
+#define ANDROID_DATA "/var/lib/waydroid-user/data"
+#define PACKAGE_PATTERN "\\A[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+\\z"
+#define PACKAGE_LIMIT 128
 #define ANDROID_MANAGER ANDROID_ROOT "/libexec/waydroidd"
 #define ANDROID_INFO ANDROID_ROOT "/share/openwave-android/android-info.json"
 #define START_SCRIPT "/usr/libexec/openwave-android-start"
@@ -27,6 +31,7 @@ static const char introspection[] =
     "    <method name='Restart'/>"
     "    <method name='SetStartOnBoot'><arg type='b' name='enabled' direction='in'/></method>"
     "    <method name='PurgeData'/>"
+    "    <method name='ClearAppStorage'><arg type='s' name='package' direction='in'/><arg type='s' name='scope' direction='in'/></method>"
     "    <signal name='StateChanged'><arg type='a{sv}' name='state'/></signal>"
     "  </interface>"
     "</node>";
@@ -211,6 +216,26 @@ static gboolean purge_data(GError **error)
     return g_spawn_check_wait_status(status, error);
 }
 
+static gboolean clear_app_storage(const char *package, gboolean data, GError **error)
+{
+    static const char *const caches[] = {"cache", "code_cache", NULL};
+    const char *const private_roots[] = {"data", "user_de/0", NULL};
+    gboolean okay = TRUE;
+    for (guint i = 0; okay && private_roots[i]; ++i) {
+        g_autofree char *root = g_build_filename(private_roots[i], package, NULL);
+        if (data) okay = appd_empty_directory(ANDROID_DATA, root, caches, error);
+        for (guint j = 0; okay && caches[j]; ++j) {
+            g_autofree char *cache = g_build_filename(root, caches[j], NULL);
+            okay = appd_empty_directory(ANDROID_DATA, cache, NULL, error);
+        }
+    }
+    if (okay) {
+        g_autofree char *shared = g_build_filename("media/0/Android/data", package, data ? NULL : "cache", NULL);
+        okay = appd_empty_directory(ANDROID_DATA, shared, NULL, error);
+    }
+    return okay;
+}
+
 static void method_call(GDBusConnection *bus, const char *sender, const char *path, const char *interface,
                         const char *method, GVariant *parameters, GDBusMethodInvocation *invocation, gpointer data)
 {
@@ -218,13 +243,33 @@ static void method_call(GDBusConnection *bus, const char *sender, const char *pa
     (void)interface;
     Agent *agent = data;
     const Caller caller = caller_class(bus, sender);
-    const gboolean limited_method = !strcmp(method, "GetState") || !strcmp(method, "Start");
+    const gboolean limited_method = !strcmp(method, "GetState") || !strcmp(method, "Start")
+        || !strcmp(method, "ClearAppStorage");
     if (caller == CALLER_NONE || (caller == CALLER_LIMITED && !limited_method)) {
         g_dbus_method_invocation_return_dbus_error(invocation, "org.freedesktop.DBus.Error.AccessDenied",
                                                    "Only Settings may control Android support.");
         return;
     }
     refresh(agent);
+    if (!strcmp(method, "ClearAppStorage")) {
+        const char *package, *scope;
+        g_variant_get(parameters, "(&s&s)", &package, &scope);
+        if (strlen(package) > PACKAGE_LIMIT || !g_regex_match_simple(PACKAGE_PATTERN, package, 0, 0)
+            || !strcmp(package, "com.openwave.tinh") || (strcmp(scope, "cache") && strcmp(scope, "data"))) {
+            g_dbus_method_invocation_return_dbus_error(invocation, "org.openwave.Android1.Error.Invalid",
+                                                       "That Android application cannot be cleared.");
+            return;
+        }
+        g_autoptr(GError) error = NULL;
+        if (!clear_app_storage(package, !strcmp(scope, "data"), &error)) {
+            g_message("openwave-android: clearing %s failed: %s", package, error->message);
+            g_dbus_method_invocation_return_dbus_error(invocation, "org.openwave.Android1.Error.Failed",
+                                                       "Android storage could not be cleared.");
+            return;
+        }
+        g_dbus_method_invocation_return_value(invocation, NULL);
+        return;
+    }
     if (!strcmp(method, "GetState")) {
         g_dbus_method_invocation_return_value(invocation, g_variant_new_tuple((GVariant *[]){state_variant(agent)}, 1));
         return;

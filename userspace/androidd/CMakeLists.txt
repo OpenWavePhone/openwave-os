@@ -1,4 +1,4 @@
-add_executable(openwave-android-agent androidd.c)
+add_executable(openwave-android-agent androidd.c ../appd/uninstall-storage.c)
 target_compile_options(openwave-android-agent PRIVATE -Wall -Wextra -Werror)
 target_include_directories(openwave-android-agent PRIVATE
     "${CMAKE_SYSROOT}/usr/include/glib-2.0"

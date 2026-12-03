@@ -10,6 +10,7 @@ typedef struct {
     GDBusMethodInvocation *file_call;
     char *file_type;
     gboolean always;
+    char *screen;
 } Pending;
 static void pending_reply(Pending *p, const char *error)
 {
@@ -20,7 +21,7 @@ static void pending_reply(Pending *p, const char *error)
 }
 static void pending_free(gpointer data)
 {
-    Pending *p = data; pending_reply(p, "File opening was cancelled or timed out"); g_free(p->file_type); g_free(p->app_id); g_strfreev(p->arguments); g_free(p);
+    Pending *p = data; pending_reply(p, "File opening was cancelled or timed out"); g_free(p->file_type); g_free(p->screen); g_free(p->app_id); g_strfreev(p->arguments); g_free(p);
 }
 
 gboolean appd_credentials(Manager *m, const char *sender, guint *uid, guint *pid)
@@ -109,6 +110,41 @@ static gboolean library_gate(Manager *m, App *app, const char *ticket, GDBusConn
         g_variant_new("(ss)", app->id, "files.library"), G_VARIANT_TYPE("(s)"), G_DBUS_CALL_FLAGS_NONE, 130000, NULL, library_decided, gate);
     g_free(owner);
     return TRUE;
+}
+
+static void cancel_pending(Manager *m, const char *id)
+{
+    GHashTableIter iter; gpointer value;
+    g_hash_table_iter_init(&iter, m->pending);
+    while (g_hash_table_iter_next(&iter, NULL, &value)) {
+        Pending *p = value;
+        if (!strcmp(p->app_id, id)) {
+            g_hash_table_iter_remove(&iter);
+            appd_emit(m, "OperationFailed", g_variant_new("(ss)", id, "The pending application launch was cancelled"));
+        }
+    }
+}
+
+static void open_android_settings(Manager *m, const char *id, const char *page, GDBusMethodInvocation *call)
+{
+    App *app = appd_lookup(m, id);
+    if (!app || !app->android) { failure(call, "Not an Android application"); return; }
+    if (strcmp(page, "settings") && strcmp(page, "permissions")) { failure(call, "Unknown Android settings page"); return; }
+    App *target = appd_lookup(m, APPD_ANDROID_PREFIX "com.android.settings");
+    if (!target) { failure(call, "Android Settings is not available. Start Android once and try again."); return; }
+    if (!m->ready || m->quitting || !m->renderer) { failure(call, "The Wayland session is not ready"); return; }
+    if (g_hash_table_size(m->pending)) { failure(call, "An application launch handoff is already pending"); return; }
+    char *ticket = g_uuid_string_random();
+    Pending *p = g_new0(Pending, 1);
+    p->app_id = g_strdup(target->id);
+    p->screen = !strcmp(page, "settings") ? g_strdup("settings") : g_strconcat("app/", app->package, NULL);
+    p->created = g_get_monotonic_time(); p->requested = p->created;
+    g_hash_table_insert(m->pending, ticket, p);
+    appd_trace(1, "app.launch.request", ticket, target->id, "handoff", "requested", 0, 0, "Android settings requested");
+    const char *const none[] = {NULL};
+    g_dbus_connection_emit_signal(m->bus, m->renderer, APPD_PATH, APPD_INTERFACE, "LaunchRequested",
+        g_variant_new("(ss^as)", ticket, target->id, none), NULL);
+    g_dbus_method_invocation_return_value(call, NULL);
 }
 
 static void method(GDBusConnection *connection, const char *sender, const char *path,
@@ -201,6 +237,20 @@ static void method(GDBusConnection *connection, const char *sender, const char *
     gboolean association_editor = caller && uid == m->uid
         && (!strcmp(caller->app->id, "com.openwave.settings") || !strcmp(caller->app->id, "com.openwave.files"))
         && appd_trusted_app(caller->app) && appd_validate_bundle(caller->app, NULL);
+    if (!strcmp(member, "ForceStopApplication") || !strcmp(member, "ClearApplicationStorage")
+        || !strcmp(member, "OpenAndroidSettings")) {
+        if (!association_editor || strcmp(caller->app->id, "com.openwave.settings")) {
+            failure(call, "Only verified Settings may manage other applications"); return;
+        }
+        const char *id, *argument = "stop";
+        if (!strcmp(member, "ForceStopApplication")) g_variant_get(parameters, "(&s)", &id);
+        else g_variant_get(parameters, "(&s&s)", &id, &argument);
+        if (!strcmp(member, "OpenAndroidSettings")) { open_android_settings(m, id, argument, call); return; }
+        if (!strcmp(member, "ClearApplicationStorage") && !strcmp(argument, "stop")) { failure(call, "Unknown storage scope"); return; }
+        cancel_pending(m, id);
+        appd_application_action(m, id, argument, call);
+        return;
+    }
     if (!strcmp(member, "TrashFiles") || !strcmp(member, "RestoreTrashed")) {
         appd_trash_dispatch(m, uid == (caller ? caller->uid : 0) ? caller : NULL, sender, member, parameters, call); return;
     }
@@ -403,6 +453,8 @@ static void method(GDBusConnection *connection, const char *sender, const char *
                     else launched = appd_launch_file(m, app, p->arguments[0], &error);
                     g_variant_ref_sink(resolved); g_variant_unref(resolved);
                 }
+            } else if (app && app->android && p->screen) {
+                launched = appd_android_open_screen(m, app, p->screen, &error);
             } else if (app && app->android) {
                 launched = p->arguments && p->arguments[0] ? appd_android_launch_uri(m, app, p->arguments[0], &error)
                                                            : appd_android_launch(m, app, &error);
@@ -446,15 +498,7 @@ static void method(GDBusConnection *connection, const char *sender, const char *
         if (!privileged && !diagnostics && uid != 0 && (!caller || caller->app != app) && !(caller && appd_trusted_app(caller->app))) {
             failure(call, "Applications may only terminate themselves"); g_strfreev(arguments); return;
         }
-        GHashTableIter iter; gpointer value;
-        g_hash_table_iter_init(&iter, m->pending);
-        while (g_hash_table_iter_next(&iter, NULL, &value)) {
-            Pending *p = value;
-            if (!strcmp(p->app_id, id)) {
-                g_hash_table_iter_remove(&iter);
-                appd_emit(m, "OperationFailed", g_variant_new("(ss)", id, "The pending application launch was cancelled"));
-            }
-        }
+        cancel_pending(m, id);
         if (app->android) appd_android_terminate(m, app); else appd_terminate(m, app);
         g_dbus_method_invocation_return_value(call, NULL);
     } else if (!strcmp(member, "Activate") && app->android) {

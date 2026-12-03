@@ -81,7 +81,8 @@ struct ApplicationsClient::Transport {
     }
     static bool longRunning(const char *method) {
         return !strcmp(method, "UninstallWebApp") || !strcmp(method, "UninstallApplication")
-            || !strcmp(method, "Launch") || !strcmp(method, "CommitLaunch");
+            || !strcmp(method, "Launch") || !strcmp(method, "CommitLaunch")
+            || !strcmp(method, "ForceStopApplication") || !strcmp(method, "ClearApplicationStorage");
     }
     struct AsyncReply { Transport *transport; std::string method; Completion done; };
     static void asyncFinished(GObject *source, GAsyncResult *result, gpointer data) {

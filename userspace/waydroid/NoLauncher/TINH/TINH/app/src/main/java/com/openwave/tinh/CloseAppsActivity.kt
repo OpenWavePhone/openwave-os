@@ -11,18 +11,15 @@ class CloseAppsActivity : Activity() {
         try {
             if (intent?.action == ACTION_CLOSE_APPS) closeRunningApps()
         } finally {
-            finish()   // Theme.NoDisplay: must finish before onResume returns
+            finish()
         }
     }
 
     private fun closeRunningApps() {
         val manager = getSystemService(ActivityManager::class.java) ?: return
-        val running = RunningApps.packages(this)
-        // "package:<name>" closes that one app (its card in Ocean); no data
-        // closes them all. Only apps that have a running task are touched.
         val only = intent?.data?.takeIf { it.scheme == "package" }?.schemeSpecificPart
-        val packages = if (only != null) running.filter { it == only } else running
-        // forceStopPackage is a system API (not in the public SDK stubs).
+        val packages = if (only != null) listOf(only).filter { it != packageName }
+            else RunningApps.packages(this)
         val forceStop = try {
             ActivityManager::class.java.getMethod("forceStopPackage", String::class.java)
         } catch (error: ReflectiveOperationException) {

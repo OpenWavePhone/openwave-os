@@ -97,6 +97,54 @@ static void no_data(void)
     g_assert_true(appd_uninstall_storage(apps, missing, id, NULL));
     g_assert_false(g_file_test(bundle, G_FILE_TEST_EXISTS)); shared_survives(); g_free(missing); teardown();
 }
+static gboolean exists(const char *base, const char *relative)
+{
+    char *path = g_build_filename(base, relative, NULL);
+    gboolean found = g_file_test(path, G_FILE_TEST_EXISTS);
+    g_free(path);
+    return found;
+}
+static void empty_cache(void)
+{
+    setup();
+    char *link = g_build_filename(private_data, "Cache", "escape", NULL);
+    g_assert_cmpint(symlink(outside, link), ==, 0); g_free(link);
+    char *cache = g_build_filename(id, "Cache", NULL);
+    GError *error = NULL;
+    g_assert_true(appd_empty_directory(data, cache, NULL, &error)); g_assert_no_error(error);
+    g_assert_true(exists(private_data, "Cache"));
+    g_assert_false(exists(private_data, "Cache/WebKit"));
+    g_assert_false(exists(private_data, "Cache/escape"));
+    g_assert_true(exists(private_data, "Config/preferences.json"));
+    g_assert_true(exists(private_data, "Data/WebKit/cookies/cookies.sqlite"));
+    shared_survives(); g_free(cache); teardown();
+}
+static void empty_data(void)
+{
+    setup();
+    file(private_data, "stray");
+    char *link = g_build_filename(private_data, "Config", "escape", NULL);
+    g_assert_cmpint(symlink(outside, link), ==, 0); g_free(link);
+    const char *const keep[] = {"Cache", "Data", NULL};
+    GError *error = NULL;
+    g_assert_true(appd_empty_directory(data, id, keep, &error)); g_assert_no_error(error);
+    g_assert_true(exists(private_data, "Cache"));
+    g_assert_true(exists(private_data, "Data"));
+    g_assert_false(exists(private_data, "Data/WebKit"));
+    g_assert_false(exists(private_data, "Config"));
+    g_assert_false(exists(private_data, "stray"));
+    shared_survives(); teardown();
+}
+static void empty_refuses_links(void)
+{
+    setup();
+    char *alias = g_build_filename(data, "alias", NULL);
+    g_assert_cmpint(symlink(outside, alias), ==, 0);
+    g_assert_false(appd_empty_directory(data, "alias", NULL, NULL));
+    g_assert_false(appd_empty_directory(data, "../documents", NULL, NULL));
+    g_assert_true(appd_empty_directory(data, "missing", NULL, NULL));
+    shared_survives(); g_free(alias); teardown();
+}
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -108,5 +156,8 @@ int main(int argc, char **argv)
     g_test_add_func("/uninstall/parent-link", parent_link);
     g_test_add_func("/uninstall/pending-conflict", conflict);
     g_test_add_func("/uninstall/never-launched", no_data);
+    g_test_add_func("/storage/clear-cache", empty_cache);
+    g_test_add_func("/storage/clear-data", empty_data);
+    g_test_add_func("/storage/links-refused", empty_refuses_links);
     return g_test_run();
 }
