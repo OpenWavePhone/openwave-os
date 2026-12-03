@@ -117,6 +117,16 @@ Item {
             compare(grid.topPadding, 51)
             compare(grid.cellHeight + grid.rowSpacing, 209)
             fuzzyCompare(grid.gridLeft, 26.5, 0.01)
+            grid.displayScale = 1.12
+            grid.width = 686
+            compare(grid.columns, 5)
+            verify(grid.gridLeft >= 20)
+            grid.displayScale = 0.88
+            grid.width = 874
+            compare(grid.columns, 5)
+            verify(grid.gridLeft >= 20)
+            grid.displayScale = 1
+            grid.width = 768
         }
         function test_dock_row_is_first_row() {
             grid.width = 768

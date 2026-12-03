@@ -17,7 +17,7 @@ WRApplicationWindow {
     property var portalClient: null
     property var permissionClient: null
     property var applicationsBackend: null
-    readonly property real contentScale: Math.min(width / 768, height / 1366)
+    readonly property real contentScale: Math.min(1, width / 686, height / 1220)
     signal exitRequested(bool home)
     onExitRequested: home => {
         if (settingsBackend) settingsBackend.closeApp(home)
@@ -38,10 +38,8 @@ WRApplicationWindow {
     Item {
         id: screen
         objectName: "settingsScreen"
-        width: 768
-        height: 1366
-        x: Math.round((root.width - width * scale) / 2)
-        y: Math.round((root.height - height * scale) / 2)
+        width: root.contentScale > 0 ? root.width / root.contentScale : 768
+        height: root.contentScale > 0 ? root.height / root.contentScale : 1366
         scale: root.contentScale
         transformOrigin: Item.TopLeft
         clip: true
@@ -65,6 +63,7 @@ WRApplicationWindow {
             portalClient: root.portalClient
             permissionClient: root.permissionClient
             applicationsBackend: root.applicationsBackend
+            displayClient: typeof Wallpaper !== "undefined" ? Wallpaper : null
             wallpaper: wallpaperImage
             renderScale: root.contentScale
             topInset: 70

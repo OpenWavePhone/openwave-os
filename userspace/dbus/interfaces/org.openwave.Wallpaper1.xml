@@ -24,6 +24,12 @@
     <method name="DeleteAppearance">
       <arg type="s" direction="in" />
     </method>
+    <method name="GetDisplaySize">
+      <arg type="s" direction="out" />
+    </method>
+    <method name="SetDisplaySize">
+      <arg type="s" direction="in" />
+    </method>
     <signal name="Changed">
       <arg type="s" />
       <arg type="s" />

@@ -68,7 +68,15 @@ WallpaperClient::~WallpaperClient()
 WallpaperClient::Result WallpaperClient::getCurrent(const QString &knownHash)
 {
     Result result;
-    GVariant *reply = call("GetCurrent", nullptr, &result.error);
+    QString sizeError;
+    GVariant *reply = call("GetDisplaySize", nullptr, &sizeError);
+    if (reply) {
+        const char *size = nullptr;
+        g_variant_get(reply, "(&s)", &size);
+        result.displaySize = QString::fromUtf8(size);
+        g_variant_unref(reply);
+    }
+    reply = call("GetCurrent", nullptr, &result.error);
     if (reply) {
         const char *path = nullptr;
         const char *hash = nullptr;
@@ -98,6 +106,10 @@ void WallpaperClient::refresh()
         const Result result = getCurrent(knownHash);
         QMetaObject::invokeMethod(this, [this, result] {
             m_refreshing = false;
+            if (!result.displaySize.isEmpty() && result.displaySize != displaySize()) {
+                setProperty("_openwaveDisplaySize", result.displaySize);
+                emit displaySizeChanged();
+            }
             QString path = result.path;
             if (geteuid()) {
                 const QString cache = property("_openwaveWallpaperCache").toString();
@@ -162,6 +174,37 @@ WallpaperClient::Result WallpaperClient::saveCrop(const QUrl &url, double x, dou
         g_variant_unref(reply);
     }
     return result;
+}
+
+QString WallpaperClient::displaySize() const
+{
+    const QString size = property("_openwaveDisplaySize").toString();
+    return size.isEmpty() ? QStringLiteral("default") : size;
+}
+
+qreal WallpaperClient::displayScale() const
+{
+    const QString size = displaySize();
+    return size == QLatin1String("small") ? 0.88 : size == QLatin1String("large") ? 1.12 : 1.0;
+}
+
+void WallpaperClient::setDisplaySize(const QString &size)
+{
+    if (size == displaySize()) return;
+    m_pool.start([this, size] {
+        QString error;
+        GVariant *reply = call("SetDisplaySize", g_variant_new("(s)", size.toUtf8().constData()), &error);
+        const bool saved = reply;
+        if (reply) g_variant_unref(reply);
+        QMetaObject::invokeMethod(this, [this, size, saved] {
+            if (!saved) {
+                emit errorOccurred(QStringLiteral("Could not change the display size."));
+                return;
+            }
+            setProperty("_openwaveDisplaySize", size);
+            emit displaySizeChanged();
+        }, Qt::QueuedConnection);
+    });
 }
 
 void WallpaperClient::setCroppedWallpaper(const QUrl &url, double x, double y,

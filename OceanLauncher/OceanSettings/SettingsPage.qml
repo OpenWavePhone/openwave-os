@@ -15,6 +15,7 @@ Item {
     property var portalClient: null
     property var permissionClient: null
     property var applicationsBackend: null
+    property var displayClient: null
     property Item wallpaper
     property real renderScale: 1
     property real topInset: 0
@@ -47,6 +48,7 @@ Item {
     readonly property var builtinSearchEntries: [
         {title: "Reduce motion", detail: "Launcher and drawer animations", tab: accessibilityTab, key: "motion"},
         {title: "Larger text", detail: "Increase text size in Settings", tab: accessibilityTab, key: "text"},
+        {title: qsTr("Display size"), detail: qsTr("Size of everything on screen"), tab: accessibilityTab, key: "display"},
         {title: qsTr("Appearance"), detail: qsTr("Backgrounds, colors and wallpapers"), tab: appearanceTab, key: "appearance"},
         {title: qsTr("Apps"), detail: qsTr("Installed apps and application permissions"), tab: appsTab, key: "apps"}
     ]
@@ -152,18 +154,22 @@ Item {
         currentTab = index
         searching = false
         searchField.text = ""
-        const item = tabRepeater.itemAt(currentTab)
-        if (item) {
-            if (item.x < tabStrip.contentX)
-                tabStrip.contentX = item.x
-            else if (item.x + item.width > tabStrip.contentX + tabStrip.width)
-                tabStrip.contentX = item.x + item.width - tabStrip.width
-        }
+        revealCurrentTab()
         root.forceActiveFocus()
         const entry = pendingSearchEntry
         pendingSearchEntry = null
         if (entry && entry.tab === index && entry.entryKey)
             moduleHost.openEntry(entry.entryKey)
+    }
+
+    function revealCurrentTab() {
+        const item = tabRepeater.itemAt(currentTab)
+        if (!item)
+            return
+        if (item.x < tabStrip.contentX)
+            tabStrip.contentX = item.x
+        else if (item.x + item.width > tabStrip.contentX + tabStrip.width)
+            tabStrip.contentX = item.x + item.width - tabStrip.width
     }
 
     function openSearchResult(entry) {
@@ -271,6 +277,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.HorizontalFlick
             clip: true
+            onWidthChanged: Qt.callLater(root.revealCurrentTab)
             Row {
                 id: tabRow
                 spacing: 26
@@ -411,6 +418,79 @@ Item {
                         onClicked: {
                             root.backend.setLargeText(checked)
                             checked = Qt.binding(() => root.backend.largeText)
+                        }
+                    }
+                    Item {
+                        id: displaySizeRow
+                        objectName: "settingsDisplaySize"
+                        width: parent.width
+                        height: displayChoices.y + displayChoices.height + 20
+                        enabled: root.displayClient !== null
+                        Column {
+                            id: displayLabels
+                            x: 10; y: 17
+                            width: parent.width - 20
+                            spacing: 7
+                            Text {
+                                width: parent.width
+                                text: qsTr("Display size")
+                                wrapMode: Text.Wrap
+                                color: "white"
+                                font.family: Fonts.family
+                                font.pixelSize: root.largeText ? 38 : 32
+                            }
+                            Text {
+                                width: parent.width
+                                text: qsTr("Size of everything on screen")
+                                wrapMode: Text.Wrap
+                                color: "#d4dadd"
+                                font.family: Fonts.family
+                                font.pixelSize: root.largeText ? 30 : 25
+                            }
+                        }
+                        Row {
+                            id: displayChoices
+                            x: 10; y: displayLabels.y + displayLabels.height + 18
+                            width: parent.width - 20
+                            spacing: 12
+                            Repeater {
+                                model: [{key: "small", label: qsTr("Smaller")}, {key: "default", label: qsTr("Default")},
+                                        {key: "large", label: qsTr("Larger")}]
+                                AbstractButton {
+                                    id: choice
+                                    required property var modelData
+                                    readonly property bool current: root.displayClient !== null
+                                        && root.displayClient.displaySize === modelData.key
+                                    objectName: "settingsDisplaySize_" + modelData.key
+                                    width: (displayChoices.width - 2 * displayChoices.spacing) / 3
+                                    height: 64
+                                    Accessible.name: modelData.label
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.checked: current
+                                    onClicked: if (root.displayClient) root.displayClient.setDisplaySize(modelData.key)
+                                    background: Rectangle {
+                                        radius: height / 2
+                                        color: choice.current ? Theme.accentColor : choice.down ? "#30ffffff" : "#18ffffff"
+                                        border.color: choice.visualFocus ? Theme.focusColor : "#60ffffff"
+                                        border.width: choice.visualFocus ? 2 : 1
+                                    }
+                                    contentItem: Text {
+                                        text: choice.modelData.label
+                                        color: "white"
+                                        font.family: Fonts.family
+                                        font.pixelSize: root.largeText ? 32 : 28
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: "#80ffffff"
                         }
                     }
                 }
@@ -780,7 +860,7 @@ Item {
                         id: zoomSlider
                         objectName: "settingsCropZoom"
                         x: 205; y: cropViewport.y + cropViewport.height + 37
-                        width: 365; height: 44
+                        width: parent.width - 403; height: 44
                         from: 1; to: 3; value: 1
                         enabled: wallpaperCropDialog.cropReady
                         onMoved: wallpaperCropDialog.setZoom(value)
@@ -797,7 +877,7 @@ Item {
                     }
                     AbstractButton {
                         objectName: "settingsCropApply"
-                        x: 614; y: cropViewport.y + cropViewport.height + 31
+                        x: parent.width - 154; y: cropViewport.y + cropViewport.height + 31
                         width: 115; height: 55
                         enabled: wallpaperCropDialog.cropReady && !wallpaperCropDialog.saving
                         onClicked: {
@@ -816,7 +896,7 @@ Item {
                         }
                     }
                     AbstractButton {
-                        x: 191; y: cropViewport.y + cropViewport.height + 80
+                        x: parent.width / 2 - 193; y: cropViewport.y + cropViewport.height + 80
                         width: 46; height: 46
                         enabled: wallpaperCropDialog.cropReady
                         onClicked: wallpaperCropDialog.setZoom(zoomSlider.value - 0.1)
@@ -828,11 +908,11 @@ Item {
                         }
                     }
                     Text {
-                        x: 338; y: cropViewport.y + cropViewport.height + 83
+                        x: parent.width / 2 - 46; y: cropViewport.y + cropViewport.height + 83
                         text: "zoom"; color: "white"; font.family: Fonts.family; font.pixelSize: 34
                     }
                     AbstractButton {
-                        x: 532; y: cropViewport.y + cropViewport.height + 80
+                        x: parent.width / 2 + 148; y: cropViewport.y + cropViewport.height + 80
                         width: 46; height: 46
                         enabled: wallpaperCropDialog.cropReady
                         onClicked: wallpaperCropDialog.setZoom(zoomSlider.value + 0.1)

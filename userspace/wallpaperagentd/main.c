@@ -59,9 +59,6 @@ static gboolean caller_uid(Service *service, const char *sender, guint *uid)
     return TRUE;
 }
 
-/* Ocean is supervised by OpenRC and deliberately absent from appd's app
- * registry. Authenticate its process proof, including calls on another bus
- * connection in that same process. This permits wallpaper reads only. */
 static gboolean supervised_ocean(Service *service, const char *sender, guint uid)
 {
     struct passwd *ocean = getpwnam("ocean");
@@ -230,8 +227,6 @@ static gboolean prepare_directory(Service *service, guint uid, const char *publi
         if (okay && uid != 0) {
             char *users = at_root(service, WALLPAPER_DIR "/users");
             struct stat info;
-            /* Persisted selections belong to the broker, keyed by the
-             * authenticated session UID. Clients receive verified bytes. */
             okay = chown(users, 0, 0) == 0 && chmod(users, 0755) == 0
                 && !lstat(directory, &info) && S_ISDIR(info.st_mode)
                 && info.st_uid == 0 && chmod(directory, 0700) == 0;
@@ -797,6 +792,35 @@ static void store_wallpaper(Service *service, GDBusConnection *connection,
     g_free(normalized);
 }
 
+static gboolean valid_display_size(const char *size)
+{
+    return !g_strcmp0(size, "small") || !g_strcmp0(size, "default") || !g_strcmp0(size, "large");
+}
+
+static char *display_size(Service *service, const char *public_dir)
+{
+    char *directory = at_root(service, public_dir);
+    char *path = g_build_filename(directory, "display-size", NULL);
+    char *value = NULL;
+    if (!g_file_get_contents(path, &value, NULL, NULL) || !valid_display_size(value)) {
+        g_free(value);
+        value = g_strdup("default");
+    }
+    g_free(path); g_free(directory);
+    return value;
+}
+
+static gboolean store_display_size(Service *service, guint uid, const char *public_dir, const char *size)
+{
+    char *directory = at_root(service, public_dir);
+    char *path = g_build_filename(directory, "display-size", NULL);
+    GError *error = NULL;
+    gboolean okay = prepare_directory(service, uid, public_dir) && atomic_write(path, size, strlen(size), &error);
+    g_clear_error(&error);
+    g_free(path); g_free(directory);
+    return okay;
+}
+
 static void method_call(GDBusConnection *connection, const char *sender,
                         const char *object_path, const char *interface_name,
                         const char *method, GVariant *parameters,
@@ -813,9 +837,7 @@ static void method_call(GDBusConnection *connection, const char *sender,
     if (!strcmp(service->root, "/") && uid) {
         gboolean ocean = supervised_ocean(service, sender, uid);
         GVariant *identity = ocean ? NULL : openwave_resolve_caller(service->bus, sender, NULL);
-        if (ocean) {
-            /* Retain the authenticated session UID for its wallpaper. */
-        } else if (!identity || !g_variant_lookup(identity, "userId", "u", &uid)) {
+        if (!ocean && (!identity || !g_variant_lookup(identity, "userId", "u", &uid))) {
             if (identity) g_variant_unref(identity);
             g_dbus_method_invocation_return_dbus_error(invocation, BUS_NAME ".Unauthorized", "Application identity is unavailable"); return;
         }
@@ -824,6 +846,13 @@ static void method_call(GDBusConnection *connection, const char *sender,
                 if (identity) g_variant_unref(identity);
                 g_dbus_method_invocation_return_dbus_error(invocation, BUS_NAME ".Unauthorized",
                     "Only the managed Settings application may change the user's wallpaper"); return;
+            }
+        }
+        if (!strcmp(method, "SetDisplaySize")) {
+            if (!settings_identity(identity)) {
+                if (identity) g_variant_unref(identity);
+                g_dbus_method_invocation_return_dbus_error(invocation, BUS_NAME ".Unauthorized",
+                    "Only the managed Settings application may change the display size"); return;
             }
         }
         if (!strcmp(method, "SaveAppearance") || !strcmp(method, "DeleteAppearance")) {
@@ -843,6 +872,26 @@ static void method_call(GDBusConnection *connection, const char *sender,
         if (identity) g_variant_unref(identity);
     }
     char *public_dir = user_directory(uid);
+    if (!strcmp(method, "GetDisplaySize")) {
+        char *size = display_size(service, public_dir);
+        g_dbus_method_invocation_return_value(invocation, g_variant_new("(s)", size));
+        g_free(size); g_free(public_dir); return;
+    }
+    if (!strcmp(method, "SetDisplaySize")) {
+        const char *size = NULL;
+        g_variant_get(parameters, "(&s)", &size);
+        if (!valid_display_size(size)) {
+            g_dbus_method_invocation_return_dbus_error(invocation, BUS_NAME ".InvalidDisplaySize",
+                "The display size must be small, default or large");
+        } else if (!store_display_size(service, uid, public_dir, size)) {
+            g_dbus_method_invocation_return_dbus_error(invocation, BUS_NAME ".OperationFailed",
+                "Could not save the display size");
+        } else {
+            g_dbus_method_invocation_return_value(invocation, NULL);
+            g_message("wallpaper: display size user=%u size=%s", uid, size);
+        }
+        g_free(public_dir); return;
+    }
     if (!strcmp(method, "GetImage")) {
         char *hash = current_hash(service, public_dir), *path = verified_path(service, public_dir, hash), *bytes = NULL;
         gsize length = 0;
