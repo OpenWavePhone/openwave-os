@@ -61,6 +61,7 @@ struct AndroidState {
     bool settled = false;
     QByteArray remembered;
     QString foreground;
+    QStringList order;
     guint burst[3] = {0, 0, 0};
     QHash<QByteArray, QByteArray> pending;
     gint64 pendingDeadline = 0;
@@ -487,15 +488,21 @@ void applyTasks(Manager *m, const QJsonArray &packages)
     }
     if (started || stopped)
         g_message("appd: Android task list: %d running, %u newly running, %u stopped", int(running.size()), started, stopped);
-    QString foreground;
+    QStringList order;
     for (const auto &value : packages) {
         const QString package = value.toString();
-        const QByteArray id = QByteArrayLiteral(APPD_ANDROID_PREFIX) + package.toUtf8();
-        if (validPackage(package) && g_hash_table_lookup(m->android_apps, id.constData())) { foreground = QString::fromUtf8(id); break; }
+        const QString id = QString::fromUtf8(APPD_ANDROID_PREFIX) + package;
+        if (validPackage(package) && g_hash_table_lookup(m->android_apps, id.toUtf8().constData()) && !order.contains(id))
+            order.append(id);
     }
-    if (foreground != m->android->foreground) {
+    const QString foreground = order.value(0);
+    if (foreground != m->android->foreground || order != m->android->order) {
         m->android->foreground = foreground;
-        appd_emit(m, "AndroidForegroundChanged", g_variant_new("(s)", foreground.toUtf8().constData()));
+        m->android->order = order;
+        GVariantBuilder ids;
+        g_variant_builder_init(&ids, G_VARIANT_TYPE("as"));
+        for (const QString &id : order) g_variant_builder_add(&ids, "s", id.toUtf8().constData());
+        appd_emit(m, "AndroidForegroundChanged", g_variant_new("(sas)", foreground.toUtf8().constData(), &ids));
     }
 }
 
@@ -538,6 +545,7 @@ void watchEvent(Job *job, const QByteArray &line)
             }
         }
         g_message("appd: Android reported idle; %u application(s) marked stopped", stopped);
+        applyTasks(m, QJsonArray());
     } else if (event == QLatin1String("unlocked") || event == QLatin1String("package") || event == QLatin1String("handlers")) {
         g_message("appd: Android reported %s; refreshing the catalogue", event.toUtf8().constData());
         if (event == QLatin1String("unlocked") || event == QLatin1String("package")) job->manager->android->settled = true;

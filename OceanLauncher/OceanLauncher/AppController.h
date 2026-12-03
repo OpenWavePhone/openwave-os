@@ -30,10 +30,15 @@ public:
     Q_INVOKABLE QString androidAppIdForSurface(QObject *client, const QString &toplevelAppId) const;
     Q_INVOKABLE bool isAndroidApp(const QString &appId) const;
     Q_INVOKABLE QStringList runningAndroidApps() const;
+    Q_INVOKABLE QString androidWindowOwner() const;
+    Q_INVOKABLE QString snapshotUrl(const QString &appId) const;
     QString androidForeground() const { return m_androidForeground; }
     bool androidForegroundKnown() const { return m_androidForegroundKnown; }
 private:
     QString m_lastAndroidLaunch;
+    bool m_launchPending = false;
+    QStringList m_androidOrder;
+    void setAndroidLaunch(const QString &id);
     QString m_androidForeground;
     bool m_androidForegroundKnown = false;
     QSet<QString> m_androidRunning;

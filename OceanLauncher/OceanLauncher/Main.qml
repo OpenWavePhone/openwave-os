@@ -229,6 +229,14 @@ ApplicationWindow {
         onTriggered: root.androidSwitchPending = ""
     }
     Timer {
+        id: androidCoverTimer
+        interval: 3000
+        repeat: true
+        running: root.androidItem !== null && root.foregroundSurface === root.androidItem
+                 && root.applicationVisible && !root.transitionBusy
+        onTriggered: root.captureAndroidCover()
+    }
+    Timer {
         id: androidRevealTimer
         interval: 5000
         onTriggered: {
@@ -244,6 +252,7 @@ ApplicationWindow {
                 console.info("Ocean revealing " + root.androidRevealItem.appId + " now that Android shows it")
                 root.revealAndroidWindow(false)
             }
+            root.followAndroidForeground()
         }
     }
     Connections {
@@ -731,6 +740,32 @@ ApplicationWindow {
         Qt.callLater(syncAndroidCards)
     }
 
+    function followAndroidForeground() {
+        if (!appController || !androidItem || !androidItem.appId)
+            return
+        const owner = appController.androidWindowOwner()
+        if (!owner || owner === androidItem.appId)
+            return
+        console.info("Ocean's Android window follows Android from " + androidItem.appId + " to " + owner)
+        adoptAndroidWindow(androidItem)
+    }
+
+    function captureAndroidCover() {
+        const item = androidItem
+        if (!item || !item.appId || !item.surface || !item.surface.hasContent || !appController
+                || foregroundSurface !== item || item.firstPresentationPending)
+            return
+        const appId = item.appId
+        const path = appController.snapshotPath(appId)
+        if (!path)
+            return
+        item.grabToImage(result => {
+            if (!result || appSurfaces[appId] !== item || item.appId !== appId)
+                return
+            result.saveToFile(path)
+        }, Qt.size(384, 683))
+    }
+
     function syncAndroidCards() {
         if (!appController)
             return
@@ -753,7 +788,7 @@ ApplicationWindow {
                 "appId": id,
                 "title": artwork ? artwork[0] : id,
                 "iconSource": artwork ? artwork[1] : "",
-                "previewUrl": "",
+                "previewUrl": appController.snapshotUrl(id),
                 "revealed": true
             })
         }
