@@ -7,6 +7,9 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include "AppController.h"
+#include "DropletInput.h"
+#include "DropletBridge.h"
+#include <QtPlugin>
 #include "LockController.h"
 #include "PowerController.h"
 #include "AppearanceApplier.h"
@@ -34,6 +37,8 @@
 #ifdef OPENWAVE_PERMISSION_TESTS
 #include "../../userspace/permissiond/tests/ShellHarness.h"
 #endif
+
+Q_IMPORT_PLUGIN(DropletInputContextPlugin)
 
 namespace {
 class OceanInputProbe final : public QObject
@@ -63,7 +68,9 @@ protected:
 
 int main(int argc, char *argv[])
 {
+    DropletInput::selectInputMethod();
     QGuiApplication app(argc, argv);
+    DropletInput::restoreEnvironment();
     const bool qaGraphicsDiagnostics = qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1");
     if (qaGraphicsDiagnostics)
         qInfo().noquote() << "OCEAN_QA qpa-platform=" << QGuiApplication::platformName();
@@ -83,6 +90,7 @@ int main(int argc, char *argv[])
     TimeBackend timeBackend;
     WallpaperClient wallpaper;
     AppearanceApplier appearanceApplier;
+    DropletBridge dropletBridge;
     QQmlApplicationEngine engine;
     qmlRegisterType<PageEdgeColor>("OpenWave.Shell", 1, 0, "PageEdgeColor");
     qmlRegisterType<FractionalScaleManagerQuickExtension>("OpenWave.Shell", 1, 0, "FractionalScaleManager");
@@ -97,6 +105,8 @@ int main(int argc, char *argv[])
                                               qaWallpaperOverride);
     engine.setInitialProperties({
         {QStringLiteral("appController"), QVariant::fromValue(&controller)},
+        {QStringLiteral("dropletInput"), QVariant::fromValue(DropletInput::instance())},
+        {QStringLiteral("dropletBridge"), QVariant::fromValue(&dropletBridge)},
         {QStringLiteral("lockController"), QVariant::fromValue(&lockController)},
         {QStringLiteral("powerController"), QVariant::fromValue(&powerController)},
         {QStringLiteral("uninstallController"), QVariant::fromValue(&uninstallController)},
