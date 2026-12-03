@@ -148,6 +148,7 @@ def main():
     parser.add_argument('--files', action='store_true', help='Open Files on Locations, move items to Trash, restore and empty it, with screenshots')
     parser.add_argument('--audio-backend', choices=('none', 'auto', 'pipewire', 'pa'), default='none', help='Host sound backend for the virtual sound card; none discards audio')
     parser.add_argument('--keep-changes', action='store_true', help='Write guest changes into a scratch QA image under out/ instead of discarding them')
+    parser.add_argument('--gallery', action='store_true', help='Browse, favourite, trash and restore test photos in the installed Gallery')
     parser.add_argument('--files-transfer', action='store_true', help='Copy and move between Downloads and Android User Data in the installed Files')
     parser.add_argument('--unarchiver', action='store_true', help='Extract staged zip archives with the windowless Unarchiver through prompts, the chooser and Files-style launches')
     parser.add_argument('--gapless', action='store_true', help='Install the staged Gapless RPM, launch it, add test tracks to its library and capture screenshots')
@@ -185,9 +186,9 @@ def main():
         parser.error('--dns requires --app-launch')
     if args.wifi_associate and not args.usb_wifi:
         parser.error('--wifi-associate requires --usb-wifi')
-    if sum(bool(value) for value in (args.portal, args.app_launch, args.power, args.usb_wifi and not args.wifi_module, args.keyboard, args.wifi_module, args.quickmenu, args.browser_actions, args.browser_ui, args.browser_download, args.android_package, args.files, args.files_transfer, args.gapless, args.unarchiver, args.logger, args.diagnostics, args.diagnostics_off, args.bluetooth, args.android_start, args.waydroid, args.mount_preflight)) > 1:
+    if sum(bool(value) for value in (args.portal, args.app_launch, args.power, args.usb_wifi and not args.wifi_module, args.keyboard, args.wifi_module, args.quickmenu, args.browser_actions, args.browser_ui, args.browser_download, args.android_package, args.files, args.files_transfer, args.gallery, args.gapless, args.unarchiver, args.logger, args.diagnostics, args.diagnostics_off, args.bluetooth, args.android_start, args.waydroid, args.mount_preflight)) > 1:
         parser.error('Run the portal, application, power, Wi-Fi and keyboard suites separately')
-    longest = 1800 if args.waydroid or args.android_package or args.android_start or args.files_transfer else 600
+    longest = 1800 if args.waydroid or args.android_package or args.android_start or args.files_transfer or args.gallery else 600
     if not 10 <= args.seconds <= longest:
         parser.error(f'--seconds must be 10..{longest}')
     debug_allowed = (args.selinux_debug and (args.mount_preflight or args.waydroid)
@@ -197,7 +198,7 @@ def main():
     if args.mount_preflight and args.mode == 'permissive' and not args.selinux_debug:
         parser.error('Permissive mount preflight requires explicit --selinux-debug')
     if (args.app_launch or args.portal or args.power or args.usb_wifi or
-        args.keyboard or args.wifi_module or args.quickmenu or args.browser_actions or args.browser_ui or args.browser_download or args.android_package or args.files or args.files_transfer or args.gapless or args.unarchiver or args.logger or args.diagnostics or args.diagnostics_off or args.bluetooth or args.android_start or args.waydroid or
+        args.keyboard or args.wifi_module or args.quickmenu or args.browser_actions or args.browser_ui or args.browser_download or args.android_package or args.files or args.files_transfer or args.gallery or args.gapless or args.unarchiver or args.logger or args.diagnostics or args.diagnostics_off or args.bluetooth or args.android_start or args.waydroid or
         args.mount_preflight) and args.mode != 'enforcing' and not debug_allowed:
         parser.error('Guest integration suites require enforcing mode')
     if args.keep_changes:
@@ -272,6 +273,8 @@ def main():
         append += ' openwave.qa=quickmenu'
     if args.baseline:
         append += f' openwave.qa=baseline openwave.qa.baseline-warm={max(0, args.baseline_warm)} printk.time=1'
+    if args.gallery:
+        append += ' openwave.qa=gallery printk.devkmsg=on printk.time=1 sysctl.kernel.printk_ratelimit=0'
     if args.files_transfer:
         append += ' openwave.qa=files-transfer printk.devkmsg=on printk.time=1 sysctl.kernel.printk_ratelimit=0'
     if args.files:
@@ -321,10 +324,10 @@ def main():
     if usb and not args.wifi_module:
         append += ' openwave.qa=wifi-associate' if args.wifi_associate else ' openwave.qa=wifi'
     command = ['qemu-system-x86_64', '-name', 'OpenWave boot validation', '-machine', 'q35',
-        *acceleration, '-smp', '4', '-m', '4096' if args.waydroid or args.android_package or args.android_start or args.files_transfer else '2048', '-kernel', str(kernel), '-append', append,
+        *acceleration, '-smp', '4', '-m', '4096' if args.waydroid or args.android_package or args.android_start or args.files_transfer else '3072' if args.gallery else '2048', '-kernel', str(kernel), '-append', append,
         '-drive', f'if=none,id=openwave-root,file={image},format=raw',
         '-device', 'virtio-blk-pci,drive=openwave-root', *([] if args.keep_changes else ['-snapshot']), '-nic',
-        'none' if args.late_network else 'user,model=virtio-net-pci' if fixture or args.waydroid or args.android_package or args.android_start or args.files_transfer else 'none',
+        'none' if args.late_network else 'user,model=virtio-net-pci' if fixture or args.waydroid or args.android_package or args.android_start or args.files_transfer or args.gallery else 'none',
         '-audiodev', audio_backend + ',id=openwave-audio', '-device', 'virtio-sound-pci,audiodev=openwave-audio',
         '-device', 'virtio-vga-gl,xres=544,yres=960', '-display', 'gtk,gl=on,zoom-to-fit=off',
         '-device', 'virtio-keyboard-pci', '-device', 'qemu-xhci,id=openwave-usb',
@@ -371,7 +374,7 @@ def main():
                 import threading
                 threading.Thread(target=plug, daemon=True).start()
             try:
-                if args.browser_actions or args.browser_ui or args.browser_download or args.android_package or args.files or args.files_transfer or args.gapless or args.unarchiver or args.logger or diagnostics or args.bluetooth or args.android_start or args.waydroid or args.mount_preflight or args.wifi_module or args.quickmenu or args.baseline:
+                if args.browser_actions or args.browser_ui or args.browser_download or args.android_package or args.files or args.files_transfer or args.gallery or args.gapless or args.unarchiver or args.logger or diagnostics or args.bluetooth or args.android_start or args.waydroid or args.mount_preflight or args.wifi_module or args.quickmenu or args.baseline:
                     while process.poll() is None and time.monotonic() < deadline:
                         serial_path = output / 'serial.log'
                         progress = serial_path.read_text(errors='replace') if serial_path.exists() else ''
@@ -390,6 +393,7 @@ def main():
                             or (args.android_start and ('ANDROID_START_QA END' in progress))
                             or (args.files and ('FILES_QA END' in progress))
                             or (args.files_transfer and ('TRANSFER_QA END' in progress))
+                            or (args.gallery and ('GALLERY_QA END' in progress))
                             or (args.gapless and ('GAPLESS_QA END' in progress))
                             or (args.unarchiver and ('UNARCHIVER_QA END' in progress))
                             or (args.logger and ('LOGGER_QA END' in progress))
@@ -486,6 +490,8 @@ def main():
               'diagnostics_passed': (diagnostics.finish()
                   and ('DIAG_QA PASS diagnostic bridge checks complete' in serial)
                   and 'DIAG_QA_FAIL' not in serial and 'DIAG_QA END enforcing=1' in serial) if diagnostics else None,
+              'gallery_passed': ('GALLERY_QA SEEN GALLERY_QA DONE' in serial and 'GALLERY_QA SEEN GALLERY_QA FAIL' not in serial
+                  and 'GALLERY_QA_FAIL' not in serial and 'GALLERY_QA END enforcing=1' in serial) if args.gallery else None,
               'files_transfer_passed': ('TRANSFER_QA SEEN TRANSFER_QA DONE' in serial and 'TRANSFER_QA SEEN TRANSFER_QA FAIL' not in serial
                   and 'TRANSFER_QA_FAIL' not in serial and 'TRANSFER_QA END enforcing=1' in serial) if args.files_transfer else None,
               'files_requested': args.files,
@@ -601,6 +607,7 @@ def main():
         or (args.android_start and not report['android_start_passed']) \
         or (args.files and not report['files_passed']) \
         or (args.files_transfer and not report['files_transfer_passed']) \
+        or (args.gallery and not report['gallery_passed']) \
         or (args.gapless and not report['gapless_passed']) \
         or (args.unarchiver and not report['unarchiver_passed']) \
         or (args.logger and not report['logger_passed']) \

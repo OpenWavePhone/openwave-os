@@ -622,6 +622,21 @@ class PolicyTests(unittest.TestCase):
         self.assertNotEqual(mutated.returncode, 0, mutated.stderr)
         self.assertIn('neverallow', mutated.stderr)
 
+    def test_trash_helper_only_moves_media_files_and_only_appd_starts_it(self):
+        domain = 'openwave_trash_t'
+        self.assert_exact_permissions(domain, 'openwave_user_data_t', 'dir', {
+            'search', 'getattr', 'read', 'open', 'write', 'add_name', 'remove_name', 'create'})
+        self.assert_exact_permissions(domain, 'openwave_user_data_t', 'file', {
+            'create', 'read', 'write', 'open', 'getattr', 'setattr', 'unlink', 'rename'})
+        self.assert_exact_permissions(domain, 'openwave_android_share_t', 'dir', {
+            'search', 'getattr', 'read', 'open', 'write', 'add_name', 'remove_name'})
+        self.assert_exact_permissions(domain, 'openwave_android_share_t', 'file', {
+            'create', 'read', 'write', 'open', 'getattr', 'setattr', 'unlink'})
+        self.assert_no_permissions(domain, 'openwave_user_data_t', 'lnk_file', 'sock_file', 'fifo_file')
+        self.assert_no_permissions('openwave_app_t', domain, 'dir', 'file', 'unix_stream_socket', 'fd', 'process')
+        mutated = self.compile('(neverallow openwave_appd_t openwave_trash_t (process (transition)))')
+        self.assertNotEqual(mutated.returncode, 0, mutated.stderr)
+
     def test_unarchiver_only_creates_and_writes_in_the_home(self):
         domain = 'openwave_unarchiver_t'
         self.assert_exact_permissions(domain, 'openwave_user_data_t', 'dir', {
@@ -653,7 +668,9 @@ class PolicyTests(unittest.TestCase):
         self.assert_exact_permissions('openwave_app_t', share, 'dir', {'getattr', 'open', 'read', 'search'})
         self.assert_exact_permissions('openwave_app_t', share, 'file', {'getattr', 'map', 'open', 'read'})
         self.assert_no_permissions('openwave_app_t', share, 'lnk_file')
-        for domain in ('openwave_shell_t', 'openwave_portal_t', 'openwave_appd_t',
+        self.assert_exact_permissions('openwave_appd_t', share, 'dir', {'getattr'})
+        self.assert_no_permissions('openwave_appd_t', share, 'file', 'lnk_file')
+        for domain in ('openwave_shell_t', 'openwave_portal_t',
                        'openwave_settings_t', 'openwave_waydroid_apps_t', 'openwave_waydroid_manager_t',
                        'openwave_lxc_t'):
             with self.subTest(domain=domain):

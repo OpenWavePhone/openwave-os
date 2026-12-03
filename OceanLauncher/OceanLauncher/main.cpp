@@ -23,6 +23,7 @@
 #include "../../userspace/openrc/qa/BrowserActionsShellHarness.h"
 #include "../../userspace/openrc/qa/GaplessPromptHarness.h"
 #include "../../userspace/openrc/qa/UnarchiverHarness.h"
+#include "../../userspace/openrc/qa/GalleryPromptHarness.h"
 #include "../../userspace/openrc/qa/WaydroidShellHarness.h"
 #include "../../userspace/openrc/qa/UninstallTimingHarness.h"
 #include "../../userspace/openrc/qa/QuickMenuHarness.h"
@@ -186,6 +187,7 @@ int main(int argc, char *argv[])
     installQuickMenuHarness(&app, &engine);
     installGaplessPromptHarness(&app, &promptBackend);
     installUnarchiverHarness(&app, &engine, &promptBackend, &portalBackend);
+    installGalleryPromptHarness(&app, &promptBackend);
 #ifdef OPENWAVE_PERMISSION_TESTS
     installPermissionHarness(&app, &controller, &promptBackend, &portalBackend);
 #endif

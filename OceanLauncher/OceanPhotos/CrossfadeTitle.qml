@@ -6,6 +6,7 @@ Item {
     property font font
     property color color: "white"
     property bool animate: true
+    property int horizontalAlignment: Text.AlignHCenter
     property string displayedText: ""
     property string outgoingText: ""
     property real progress: 1
@@ -27,7 +28,7 @@ Item {
         objectName: "outgoingTitle"
         anchors.fill: parent
         text: root.outgoingText; font: root.font; color: root.color
-        horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle
+        horizontalAlignment: root.horizontalAlignment; elide: Text.ElideMiddle
         opacity: 1 - root.progress
         Accessible.ignored: true
     }
@@ -35,7 +36,7 @@ Item {
         objectName: "currentTitle"
         anchors.fill: parent
         text: root.displayedText; font: root.font; color: root.color
-        horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle
+        horizontalAlignment: root.horizontalAlignment; elide: Text.ElideMiddle
         opacity: root.progress
         Accessible.ignored: true
     }

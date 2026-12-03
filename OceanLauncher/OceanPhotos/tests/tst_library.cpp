@@ -132,6 +132,84 @@ private slots:
         QCOMPARE(library.openImage(QUrl::fromLocalFile(folder.filePath("unusual.extension"))), 1);
         QCOMPARE(library.photos().at(1).toMap()["format"].toString(), QString("PNG"));
     }
+    void exifDateAndCameraAreRead() {
+        QTemporaryDir folder;
+        const QString path = folder.filePath("camera.jpg");
+        QImage image(64, 48, QImage::Format_RGB32); image.fill(Qt::gray);
+        QVERIFY(image.save(path, "JPEG"));
+        QByteArray tiff("II\x2a\0\x08\0\0\0", 8);
+        auto u16 = [](quint16 v) { return QByteArray(1, char(v & 255)) + char(v >> 8); };
+        auto u32 = [&u16](quint32 v) { return u16(quint16(v & 0xffff)) + u16(quint16(v >> 16)); };
+        auto entry = [&](quint16 tag, quint16 type, quint32 count, quint32 value) { return u16(tag) + u16(type) + u32(count) + u32(value); };
+        const quint32 ifd0 = 8, ifd0Size = 2 + 2 * 12 + 4, exif = ifd0 + ifd0Size, exifSize = 2 + 2 * 12 + 4;
+        const quint32 model = exif + exifSize, date = model + 8, aperture = date + 20;
+        tiff += u16(2) + entry(0x0110, 2, 8, model) + entry(0x8769, 4, 1, exif) + u32(0);
+        tiff += u16(2) + entry(0x9003, 2, 20, date) + entry(0x829d, 5, 1, aperture) + u32(0);
+        tiff += QByteArray("Pixel 9\0", 8) + QByteArray("2025:06:07 08:09:10\0", 20) + u32(18) + u32(10);
+        QByteArray segment("Exif\0\0", 6); segment += tiff;
+        const int length = segment.size() + 2;
+        QByteArray app1("\xff\xe1", 2); app1 += char(length >> 8); app1 += char(length & 255); app1 += segment;
+        QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly)); QByteArray bytes = file.readAll(); file.close();
+        bytes.insert(2, app1);
+        QVERIFY(file.open(QIODevice::WriteOnly)); file.write(bytes); file.close();
+        const GalleryExif data = GalleryLibrary::readExif(path);
+        QCOMPARE(data.camera, QString("Pixel 9"));
+        QCOMPARE(data.taken, QDateTime(QDate(2025, 6, 7), QTime(8, 9, 10)));
+        QCOMPARE(data.exposure, QString("f/1.8"));
+        GalleryLibrary library;
+        QCOMPARE(library.openImage(QUrl::fromLocalFile(path)), 0);
+        QCOMPARE(library.photos().first().toMap()["yearLabel"].toString(), QString("2025"));
+        for (int size = 0; size < bytes.size(); size += 7) {
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate)); file.write(bytes.left(size)); file.close();
+            GalleryLibrary::readExif(path);
+        }
+    }
+    void scansLibraryFoldersAndSkipsHiddenAndLinks() {
+        QTemporaryDir home, data;
+        QImage image(10, 20, QImage::Format_RGB32); image.fill(Qt::red);
+        for (const char *folder : {"Pictures/Trip", "Downloads", "AndroidData/DCIM/Camera", "AndroidData/Android", "Pictures/.thumbs", "Secret"})
+            QVERIFY(QDir().mkpath(home.filePath(folder)));
+        for (const char *name : {"Pictures/a.png", "Pictures/Trip/b.png", "Downloads/c.png", "AndroidData/DCIM/Camera/d.png",
+                                 "Pictures/.thumbs/hidden.png", "Secret/e.png"})
+            QVERIFY(image.save(home.filePath(name)));
+        QVERIFY(QFile::link(home.filePath("Secret"), home.filePath("Pictures/linked")));
+        GalleryLibrary library(data.path());
+        library.setLibraryRoot(home.path());
+        QVERIFY(library.libraryAvailable());
+        library.scanNow();
+        QStringList titles, albums;
+        for (const auto &photo : library.photos()) titles << photo.toMap()["title"].toString();
+        for (const auto &album : library.albums()) albums << album.toMap()["name"].toString();
+        titles.sort(); albums.sort();
+        QCOMPARE(titles, QStringList({"a.png", "b.png", "c.png", "d.png"}));
+        QCOMPARE(albums, QStringList({"Camera", "Downloads", "Pictures", "Trip"}));
+    }
+    void favoritesAndAlbumsPersist() {
+        QTemporaryDir home, data;
+        QVERIFY(QDir().mkpath(home.filePath("Pictures")));
+        QImage image(10, 10, QImage::Format_RGB32); image.fill(Qt::red);
+        QVERIFY(image.save(home.filePath("Pictures/a.png"))); QVERIFY(image.save(home.filePath("Pictures/b.png")));
+        QString first;
+        {
+            GalleryLibrary library(data.path());
+            library.setLibraryRoot(home.path()); library.scanNow();
+            first = library.photos().first().toMap()["path"].toString();
+            library.toggleFavorite(first);
+            QVERIFY(library.addToAlbum("  Holiday ", {first}));
+            QVERIFY(!library.addToAlbum("   ", {first}));
+            library.toggleFavorite("/not/in/library");
+        }
+        GalleryLibrary library(data.path());
+        library.setLibraryRoot(home.path()); library.scanNow();
+        const auto photo = library.photos().at(library.indexOfPath(first)).toMap();
+        QVERIFY(photo["favorite"].toBool());
+        QVERIFY(photo["albumKeys"].toStringList().contains("user:Holiday"));
+        QCOMPARE(library.userAlbums(), QStringList{"Holiday"});
+        QCOMPARE(library.albums().first().toMap()["key"].toString(), QString("favourites"));
+        library.removePaths({first});
+        QCOMPARE(library.photos().size(), 1);
+        QCOMPARE(library.indexOfPath(first), -1);
+    }
     void sampleAlbumsAndSorting() {
         QTemporaryDir folder;
         QImage image(4, 4, QImage::Format_RGB32); image.fill(Qt::white);

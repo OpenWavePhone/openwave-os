@@ -17,4 +17,4 @@ mime_types = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+x
 profile = "standard"
 
 [permissions]
-request = ["files.read"]
+request = ["files.read", "files.library"]

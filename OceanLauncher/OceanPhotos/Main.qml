@@ -12,6 +12,7 @@ WRApplicationWindow {
     required property var library
     property var portalClient: null
     property var wallpaperClient: null
+    property var trashClient: null
     property bool openImportedPhoto: false
     property bool showStatusBar: false
     property bool captureMode: false
@@ -19,20 +20,40 @@ WRApplicationWindow {
     property string initialView: "photos"
     property int selectedIndex: 0
     property string currentPage: initialView === "albums" ? "albums" : "photos"
-    property bool viewerOpen: initialView === "viewer" && library.photos.length > 0
+    property bool viewerOpen: false
     property bool searching: false
     property bool selecting: false
     property var selected: ({})
-    property var favorites: ({})
+    property var removing: ({})
     property string albumFilter: ""
+    property var albumOrigin: null
+    property bool albumDealt: true
+    property int level: 0
     property real zoom: 1
     property bool slideshow: false
-    property bool infoOpen: false
+    property alias infoOpen: viewer.infoOpen
+    property var viewerOrder: []
+    property var viewerPaths: []
+    property string viewerPath: ""
+    property bool albumPicking: false
+    property string toastText: ""
+    property string undoToken: ""
+    property var pendingTrash: []
     readonly property var photo: library.photos[selectedIndex] || ({})
-    readonly property real uiScale: Math.min(width / 768, height / 1366)
-    readonly property var visiblePhotos: library.photos.map((photo, index) => Object.assign({}, photo, {index: index}))
-        .filter(photo => (!albumFilter.length || photo.album === albumFilter)
-            && (!searching || (photo.title + " " + photo.album).toLowerCase().includes(search.text.toLowerCase())))
+    readonly property real uiScale: Math.min(1, width / 686, height / 1220)
+    readonly property bool hasLibrary: library.libraryAvailable === true
+    readonly property var visiblePhotos: {
+        const query = searching ? search.text.toLowerCase() : ""
+        const result = []
+        const photos = library.photos
+        for (let index = 0; index < photos.length; ++index) {
+            const photo = photos[index]
+            if (albumFilter.length && photo.album !== albumFilter && !(photo.albumKeys || []).includes(albumFilter)) continue
+            if (query.length && !(photo.title + " " + photo.album + " " + (photo.monthLabel || photo.dateLabel || "") + " " + (photo.yearLabel || "")).toLowerCase().includes(query)) continue
+            result.push(Object.assign({}, photo, {index: index, key: photo.path || String(index)}))
+        }
+        return result
+    }
     readonly property var sections: {
         const result = []
         for (const photo of visiblePhotos) {
@@ -42,31 +63,122 @@ WRApplicationWindow {
         }
         return result
     }
+    readonly property var albumEntry: (library.albums || []).find(album => album.key === albumFilter || album.name === albumFilter) || null
+    readonly property var selectedKeys: Object.keys(selected)
     width: 768; height: 1366
     visible: true; title: qsTr("Gallery"); color: "#454e53"
     font.family: Fonts.family
     flags: Qt.Window | Qt.FramelessWindowHint
-    Component.onCompleted: if (library.error.length) imageError.open()
+    Component.onCompleted: {
+        if (library.error.length) showToast(library.error)
+        if (initialView === "viewer" && library.photos.length > 0) openPhoto(0)
+    }
+    onActiveChanged: if (active && hasLibrary) library.refresh()
+
+    function showToast(text, token) {
+        toastText = text
+        undoToken = token || ""
+        toastTimer.interval = undoToken.length ? 6000 : 3500
+        toastTimer.restart()
+    }
     function openPhoto(index) {
         if (index < 0 || index >= library.photos.length) return
-        selectedIndex = index; zoom = 1; infoOpen = false; viewerOpen = true
+        let order = visiblePhotos.map(photo => photo.index)
+        if (!order.includes(index)) order = library.photos.map((photo, position) => position)
+        viewerOrder = order
+        selectedIndex = index; zoom = 1; viewer.infoOpen = false; viewer.albumPicking = false
+        rememberViewer()
+        const wasOpen = viewerOpen
+        viewerOpen = true
+        if (!wasOpen) {
+            const grid = albumFilter.length ? albumGrid : timeline
+            const key = (library.photos[index] || {}).path || String(index)
+            viewer.present(grid.visible ? grid.rectFor(key, viewer) : null)
+        }
+    }
+    function closeViewer() {
+        if (!viewerOpen) return
+        const grid = albumFilter.length ? albumGrid : timeline
+        const key = photo.path || String(selectedIndex)
+        viewer.retreat(grid.rectFor(key, viewer))
+        viewerOpen = false
+        slideshow = false
+        zoom = 1
+    }
+    function showIndex(index) {
+        if (index === undefined || index < 0 || index >= library.photos.length) return
+        selectedIndex = index; zoom = 1
+        rememberViewer()
+    }
+    function rememberViewer() {
+        viewerPaths = viewerOrder.map(position => (library.photos[position] || {}).path || "")
+        viewerPath = (library.photos[selectedIndex] || {}).path || ""
+    }
+    function followViewer() {
+        if (!viewerOpen || !viewerPath.length || !library.indexOfPath) return
+        const index = library.indexOfPath(viewerPath)
+        if (index < 0) return
+        viewerOrder = viewerPaths.map(path => library.indexOfPath(path)).filter(position => position >= 0)
+        selectedIndex = index
+        rememberViewer()
     }
     function step(direction) {
-        if (library.photos.length) openPhoto((selectedIndex + direction + library.photos.length) % library.photos.length)
+        const order = viewerOrder.length ? viewerOrder : library.photos.map((photo, position) => position)
+        if (!order.length) return
+        const position = Math.max(0, order.indexOf(selectedIndex))
+        showIndex(order[(position + direction + order.length) % order.length])
     }
+    function startSlideshow() {
+        const order = viewerOpen ? viewerOrder : visiblePhotos.map(photo => photo.index)
+        if (!order.length) return
+        slideshow = true
+        moments.items = order.map(index => library.photos[index])
+        moments.start(viewerOpen ? Math.max(0, order.indexOf(selectedIndex)) : 0)
+    }
+    function stopSlideshow() {
+        if (viewerOpen && moments.photo.path && library.indexOfPath) showIndex(library.indexOfPath(moments.photo.path))
+        else if (viewerOpen) showIndex(viewerOrder[moments.position])
+        slideshow = false
+    }
+    onSlideshowChanged: if (!slideshow) moments.open = false
     function back() {
         if (menu.opened) { menu.close(); return }
-        if (infoOpen) { infoOpen = false; return }
-        if (viewerOpen) { viewerOpen = false; slideshow = false; return }
+        if (slideshow) { stopSlideshow(); return }
+        if (viewer.albumPicking) { viewer.albumPicking = false; return }
+        if (albumPicking) { albumPicking = false; return }
+        if (viewer.infoOpen) { viewer.infoOpen = false; return }
+        if (viewerOpen) { closeViewer(); return }
         if (selecting) { selecting = false; selected = ({}); return }
         if (searching) { searching = false; return }
-        if (albumFilter.length) { albumFilter = ""; currentPage = "albums"; return }
+        if (albumFilter.length) { closeAlbum(); return }
+        if (currentPage === "albums") { currentPage = "photos"; return }
         root.showMinimized()
     }
-    function toggleSelection(index) {
+    function toggleSelection(key) {
         const changed = Object.assign({}, selected)
-        if (changed[index]) delete changed[index]; else changed[index] = true
+        if (changed[key]) delete changed[key]; else changed[key] = true
         selected = changed
+    }
+    function tileTapped(key) {
+        if (selecting) { toggleSelection(key); return }
+        const entry = visiblePhotos.find(photo => photo.key === key)
+        if (entry) openPhoto(entry.index)
+    }
+    function tileHeld(key) {
+        if (!selecting) { selecting = true; selected = ({}) }
+        toggleSelection(key)
+    }
+    function openAlbum(key, origin) {
+        albumOrigin = origin
+        albumDealt = origin === null || captureMode || reducedMotion
+        albumFilter = key
+        currentPage = "albums"
+        if (!albumDealt) dealTimer.restart()
+    }
+    function closeAlbum() {
+        selecting = false; selected = ({})
+        albumFilter = ""
+        currentPage = "albums"
     }
     function choosePhotos(single) {
         if (!portalClient) { if (single) imageDialog.open(); else folderDialog.open(); return }
@@ -75,39 +187,55 @@ WRApplicationWindow {
         const options = {title: qsTr("Choose photos"), mimeTypes: library.supportedMimeTypes, requestIdentifier: "gallery-photos"}
         if (single) portalClient.openFile(options); else portalClient.openFiles(options)
     }
+    function pathsOf(keys) {
+        const wanted = {}
+        for (const key of keys) wanted[key] = true
+        return library.photos.filter((photo, index) => wanted[photo.path || String(index)]).map(photo => photo.path).filter(Boolean)
+    }
+    function favoriteSelected() {
+        const paths = pathsOf(selectedKeys)
+        if (!paths.length) return
+        const all = library.photos.filter(photo => paths.includes(photo.path)).every(photo => photo.favorite)
+        library.setFavorites(paths, !all)
+        showToast(all ? qsTr("Removed from favourites") : qsTr("Added to favourites"))
+        selecting = false; selected = ({})
+    }
+    function addSelectedToAlbum(name) {
+        const paths = pathsOf(selectedKeys)
+        if (paths.length && library.addToAlbum(name, paths)) showToast(qsTr("Added to “%1”").arg(name))
+        selecting = false; selected = ({})
+    }
+    function trashPaths(paths) {
+        if (!trashClient) { showToast(qsTr("Moving to Trash is not available here.")); return }
+        const owned = library.photos.filter(photo => paths.includes(photo.path) && !photo.imported).map(photo => photo.path)
+        if (!owned.length) { showToast(qsTr("Imported copies cannot be moved to the Trash.")); return }
+        if (owned.length > 200) { showToast(qsTr("Move at most 200 photos at a time.")); return }
+        trashClient.trash(owned)
+    }
+    function finishTrash() {
+        const moved = pendingTrash
+        pendingTrash = []
+        const current = photo.path
+        const order = viewerOrder.map(index => (library.photos[index] || {}).path)
+        const position = Math.max(0, order.indexOf(current))
+        library.removePaths(moved)
+        removing = ({})
+        if (viewerOpen) {
+            const remaining = order.filter(path => !moved.includes(path))
+            viewerOrder = remaining.map(path => library.indexOfPath(path)).filter(index => index >= 0)
+            if (!viewerOrder.length) { viewerOpen = false; viewer.retreat(null) }
+            else selectedIndex = viewerOrder[Math.min(position, viewerOrder.length - 1)]
+            rememberViewer()
+        }
+    }
+
+    Timer { id: dealTimer; interval: 30; onTriggered: root.albumDealt = true }
+    Timer { id: toastTimer; onTriggered: { root.toastText = ""; root.undoToken = "" } }
+    Timer { id: removeTimer; interval: root.reducedMotion || root.captureMode ? 0 : 180; onTriggered: root.finishTrash() }
     Shortcut { sequences: ["Escape", "Back"]; onActivated: root.back() }
-    Shortcut { sequence: "Right"; enabled: root.viewerOpen; onActivated: root.step(1) }
-    Shortcut { sequence: "Left"; enabled: root.viewerOpen; onActivated: root.step(-1) }
-    QtObject {
-        id: theme
-        readonly property color accent: Theme.accentColor
-        readonly property color muted: "#a6ffffff"
-        readonly property color surface: "#bd9a9e9f"
-        readonly property color viewerBackground: "#161d21"
-    }
-    component GlyphButton: AbstractButton {
-        id: control
-        property string kind: "menu"
-        property color glyphColor: "white"
-        width: 72; height: 72
-        background: Rectangle { radius: 36; color: control.down ? "#20ffffff" : "transparent" }
-        contentItem: Item {
-            GalleryGlyph { anchors.centerIn: parent; width: 40; height: 40; kind: control.kind; color: control.glyphColor }
-        }
-    }
-    component TextAction: WRButton {
-        id: control
-        surfaceColor: "transparent"
-        pressedSurfaceColor: "#20ffffff"
-        fontPixelSize: 32
-        fontWeight: Font.Light
-        contentItem: Text {
-            text: control.text; color: control.enabled ? control.textColor : "#90ffffff"; font.family: Fonts.family
-            font.pixelSize: Math.round(control.fontPixelSize * WaterRouge.textScale); font.weight: control.fontWeight
-            verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
-        }
-        background: Rectangle { radius: 28; color: control.down ? "#20ffffff" : "transparent" }
-    }
+    Shortcut { sequence: "Right"; enabled: root.viewerOpen && !root.slideshow; onActivated: root.step(1) }
+    Shortcut { sequence: "Left"; enabled: root.viewerOpen && !root.slideshow; onActivated: root.step(-1) }
+
     Item {
         id: screen
         width: root.width / root.uiScale; height: root.height / root.uiScale
@@ -123,203 +251,271 @@ WRApplicationWindow {
             asynchronous: true
         }
         MultiEffect { anchors.fill: parent; visible: GraphicsInfo.api !== GraphicsInfo.Software; source: backdrop; blurEnabled: true; blurMax: 64; blur: 1; autoPaddingEnabled: false }
-        Rectangle { anchors.fill: parent; color: "#dd454e53" }
+        Rectangle { anchors.fill: parent; color: "#aa283035" }
 
         Item {
             id: status
             visible: root.showStatusBar; height: root.showStatusBar || root.portalClient ? 70 : 0; width: parent.width; z: 20
             Rectangle { x: 22; y: 23; width: 48; height: 25; radius: 2; color: "white" }
-            Rectangle { x: 70; y: 30; width: 5; height: 11; color: "white" }
             Text { x: 94; y: 10; text: Qt.formatTime(new Date(), "h:mm AP"); color: "white"; font.pixelSize: 36 }
-            GalleryGlyph { x: 365; y: 19; width: 36; height: 36; kind: "down" }
-            GalleryGlyph { x: 710; y: 14; width: 44; height: 44; kind: "wifi" }
-            Row {
-                x: 626; y: 29; spacing: 3
-                Repeater { model: 5; Rectangle { width: 12; height: 12; radius: 6; color: "white" } }
-            }
         }
+
         Item {
             id: collection
             x: 0; y: status.height; width: parent.width; height: parent.height - y
-            visible: !root.viewerOpen
-            Text {
-                x: 48; y: 22
-                text: root.albumFilter.length ? root.albumFilter : qsTr("Gallery")
-                color: "white"; font.pixelSize: 64; font.weight: Font.ExtraLight
-                width: 490; elide: Text.ElideRight
+            visible: !root.viewerOpen || !viewer.settled
+            readonly property string heading: root.selecting ? (root.selectedKeys.length === 1 ? qsTr("1 selected") : qsTr("%1 selected").arg(root.selectedKeys.length))
+                : root.albumFilter.length ? (root.albumEntry ? root.albumEntry.name : root.albumFilter)
+                : root.currentPage === "albums" ? qsTr("Albums") : qsTr("Gallery")
+
+            GlyphButton { x: 12; y: 28; visible: root.albumFilter.length > 0 && !root.selecting; kind: "back"; Accessible.name: qsTr("Back to albums"); onClicked: root.closeAlbum() }
+            CrossfadeTitle {
+                x: root.albumFilter.length && !root.selecting ? 96 : 40; y: 30; width: 440; height: 80
+                text: collection.heading
+                color: "white"; font: Qt.font({family: Fonts.family, pixelSize: 64, weight: Font.ExtraLight})
+                animate: !root.captureMode && !root.reducedMotion
+                horizontalAlignment: Text.AlignLeft
             }
             Text {
-                x: 50; y: 101
-                text: qsTr("%1 photos · %2 albums").arg(root.visiblePhotos.length).arg(root.library.albums.length)
-                color: theme.muted; font.pixelSize: 27; font.weight: Font.Light
+                x: 42; y: 112; visible: !root.selecting
+                text: root.library.scanning === true && !root.library.photos.length ? qsTr("Looking for photos…")
+                    : root.currentPage === "albums" && !root.albumFilter.length
+                        ? ((root.library.albums || []).length === 1 ? qsTr("1 album") : qsTr("%1 albums").arg((root.library.albums || []).length))
+                    : root.visiblePhotos.length === 1 ? qsTr("1 photo") : qsTr("%1 photos").arg(root.visiblePhotos.length)
+                color: "#e4e9eb"; font.pixelSize: 26; font.weight: Font.Light
             }
             GlyphButton {
-                x: 566; y: 41; kind: "search"; Accessible.name: qsTr("Search photos")
-                onClicked: { root.searching = !root.searching; if (root.searching) search.forceActiveFocus() }
+                x: parent.width - 180; y: 36; visible: !root.selecting; kind: "search"; Accessible.name: qsTr("Search photos")
+                onClicked: { root.searching = !root.searching; if (root.searching) { root.currentPage = "photos"; root.albumFilter = ""; search.forceActiveFocus() } }
             }
             GlyphButton {
-                id: menuButton
-                x: 654; y: 41; kind: "menu"; Accessible.name: qsTr("Gallery menu")
+                x: parent.width - 100; y: 36; visible: !root.selecting; kind: "menu"; Accessible.name: qsTr("Gallery menu")
                 onClicked: menu.open()
             }
-            Rectangle { x: 40; y: 158; width: parent.width - 80; height: 1; color: "#80ffffff" }
+            GlyphButton { x: parent.width - 100; y: 36; visible: root.selecting; kind: "close"; Accessible.name: qsTr("Stop selecting"); onClicked: root.back() }
             WRTextField {
                 id: search
                 objectName: "gallerySearch"
-                x: 48; y: 178; width: parent.width - 96; height: 65
+                x: 40; y: 150; width: parent.width - 80; height: 66
                 visible: root.searching
-                placeholderText: qsTr("Search photos or albums"); color: "white"
+                placeholderText: qsTr("Search names, albums, months"); color: "white"
                 fontPixelSize: 32; fontWeight: Font.Light
-                background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.muted } }
+                background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: "#a6ffffff" } }
             }
-            ListView {
+
+            TileGrid {
                 id: timeline
                 objectName: "galleryTimeline"
-                x: 44; y: root.searching ? 264 : 194; width: parent.width - 88
-                height: parent.height - y - 156
-                visible: root.currentPage === "photos"
-                model: root.sections
-                spacing: 30; clip: true; boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
-                delegate: Column {
-                    id: section
-                    required property var modelData
-                    width: timeline.width; spacing: 16
-                    Row {
-                        width: parent.width; spacing: 16
-                        Text { text: section.modelData.label; color: "white"; font.pixelSize: 34; font.weight: Font.Light }
-                        Text { text: section.modelData.photos.length; color: theme.muted; font.pixelSize: 25; anchors.baseline: parent.children[0].baseline }
+                x: 36; y: root.searching ? 234 : 158; width: parent.width - 72
+                height: parent.height - y - 148
+                visible: root.currentPage === "photos" && !root.albumFilter.length
+                photos: visible || root.currentPage === "photos" ? root.visiblePhotos : []
+                level: root.level
+                selecting: root.selecting; selected: root.selected; removing: root.removing
+                reducedMotion: root.reducedMotion || root.captureMode
+                onTapped: key => root.tileTapped(key)
+                onHeld: key => root.tileHeld(key)
+                PinchHandler {
+                    target: null
+                    onActiveChanged: if (!active) {
+                        if (activeScale > 1.25 && root.level > 0) --root.level
+                        else if (activeScale < 0.8 && root.level < 2) ++root.level
                     }
-                    Grid {
-                        width: parent.width; columns: 3; spacing: 12
+                }
+            }
+            TileGrid {
+                id: albumGrid
+                objectName: "galleryAlbumGrid"
+                x: 36; y: 158; width: parent.width - 72
+                height: parent.height - y - 36
+                visible: root.albumFilter.length > 0
+                flat: true
+                origin: root.albumOrigin
+                dealt: root.albumDealt
+                photos: root.albumFilter.length ? root.visiblePhotos : []
+                selecting: root.selecting; selected: root.selected; removing: root.removing
+                reducedMotion: root.reducedMotion || root.captureMode
+                onTapped: key => root.tileTapped(key)
+                onHeld: key => root.tileHeld(key)
+            }
+            GridView {
+                id: albums
+                objectName: "galleryAlbums"
+                x: 36; y: 158; width: parent.width - 72; height: parent.height - y - 148
+                visible: root.currentPage === "albums" && !root.albumFilter.length
+                cellWidth: width / 2; cellHeight: cellWidth + 96
+                model: root.library.albums || []; clip: true; boundsBehavior: Flickable.StopAtBounds
+                delegate: AbstractButton {
+                    id: stack
+                    required property var modelData
+                    objectName: "galleryAlbumStack"
+                    width: albums.cellWidth; height: albums.cellHeight
+                    Accessible.name: qsTr("Open %1").arg(modelData.name)
+                    background: null
+                    onClicked: {
+                        const point = cover.mapToItem(albumGrid.contentItem, 0, 0)
+                        root.openAlbum(modelData.key || modelData.name, {x: point.x, y: point.y, w: cover.width, h: cover.height})
+                    }
+                    contentItem: Item {
                         Repeater {
-                            model: section.modelData.photos
+                            model: Math.min(3, (stack.modelData.covers || [stack.modelData.cover]).length)
                             PhotoTile {
-                                required property var modelData
-                                width: (timeline.width - 24) / 3; height: width
-                                photoSource: modelData.url; label: modelData.title
-                                selecting: root.selecting; selected: !!root.selected[modelData.index]
-                                renderScale: root.uiScale
-                                onClicked: root.selecting ? root.toggleSelection(modelData.index) : root.openPhoto(modelData.index)
-                                onPressAndHold: { root.selecting = true; root.toggleSelection(modelData.index) }
+                                required property int index
+                                readonly property int depth: Math.min(3, (stack.modelData.covers || [stack.modelData.cover]).length) - 1 - index
+                                x: 30; y: 18; width: stack.width - 60; height: width
+                                z: -depth
+                                rotation: [0, -7, 6][depth] * (stack.down ? 1.5 : 1)
+                                Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                photoSource: (stack.modelData.covers || [stack.modelData.cover])[depth]
+                                radius: 20; enabled: false
+                            }
+                        }
+                        Item { id: cover; x: 30; y: 18; width: stack.width - 60; height: width }
+                        Text {
+                            x: 30; anchors.top: cover.bottom; anchors.topMargin: 22; width: cover.width; elide: Text.ElideRight
+                            text: stack.modelData.name; color: "white"; font.family: Fonts.family; font.pixelSize: 34; font.weight: Font.Light
+                        }
+                        Text {
+                            x: 30; anchors.top: cover.bottom; anchors.topMargin: 64
+                            text: stack.modelData.count === 1 ? qsTr("1 photo") : qsTr("%1 photos").arg(stack.modelData.count)
+                            color: "#dfe5e8"; font.family: Fonts.family; font.pixelSize: 25; font.weight: Font.Light
+                        }
+                    }
+                }
+            }
+
+            Column {
+                x: 70; y: 420; width: parent.width - 140; spacing: 28
+                visible: root.visiblePhotos.length === 0 && root.currentPage === "photos" && root.library.scanning !== true
+                Image { width: 160; height: 160; source: "assets/icon.svg"; anchors.horizontalCenter: parent.horizontalCenter }
+                Text { width: parent.width; text: root.searching ? qsTr("No matching photos") : qsTr("Your photos, in one place"); color: "white"; font.pixelSize: 42; font.weight: Font.ExtraLight; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
+                Text {
+                    width: parent.width; visible: !root.searching && !root.hasLibrary && root.portalClient !== null
+                    text: qsTr("To see your folders here, allow Gallery to read your library in Settings.")
+                    color: "#dfe5e8"; font.pixelSize: 28; font.weight: Font.Light; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                }
+                PillButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !root.searching && !root.hasLibrary; text: root.portalClient ? qsTr("Add photos") : qsTr("Choose a folder"); onClicked: root.choosePhotos(false) }
+            }
+
+            Rectangle {
+                id: levels
+                objectName: "galleryLevels"
+                x: 40; width: parent.width - 80; height: 96; radius: 48; color: "#6ba0a8ac"
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 40
+                visible: opacity > 0
+                opacity: !root.selecting && !root.albumFilter.length && !root.searching ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: root.captureMode ? 0 : 220 } }
+                readonly property int choice: root.currentPage === "albums" ? 3 : root.level
+                Rectangle {
+                    x: 10 + levels.choice * ((levels.width - 20) / 4); y: 10
+                    width: (levels.width - 20) / 4; height: 76; radius: 38; color: "#33ffffff"
+                    Behavior on x { NumberAnimation { duration: root.captureMode || root.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    x: 10; y: 10
+                    Repeater {
+                        model: [qsTr("Days"), qsTr("Months"), qsTr("Years"), qsTr("Albums")]
+                        AbstractButton {
+                            required property int index
+                            required property string modelData
+                            objectName: "galleryLevel_" + index
+                            width: (levels.width - 20) / 4; height: 76
+                            Accessible.name: modelData
+                            background: null
+                            onClicked: {
+                                if (index === 3) { root.currentPage = "albums"; root.albumFilter = "" }
+                                else { root.currentPage = "photos"; root.albumFilter = ""; root.level = index }
+                            }
+                            contentItem: Text {
+                                text: parent.modelData; color: "white"; font.family: Fonts.family; font.pixelSize: 32; font.weight: Font.Light
+                                opacity: parent.index === levels.choice ? 1 : 0.75
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                             }
                         }
                     }
                 }
             }
-            GridView {
-                id: albums
-                objectName: "galleryAlbums"
-                x: 44; y: 194; width: parent.width - 88; height: parent.height - y - 156
-                visible: root.currentPage === "albums"
-                cellWidth: width / 2; cellHeight: cellWidth + 100
-                model: root.library.albums; clip: true; boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
-                delegate: Column {
-                    required property var modelData
-                    width: albums.cellWidth - 20; spacing: 8
-                    PhotoTile {
-                        width: parent.width; height: width; photoSource: parent.modelData.cover
-                        label: parent.modelData.name; renderScale: root.uiScale
-                        onClicked: { root.albumFilter = parent.modelData.name; root.currentPage = "photos" }
-                    }
-                    Text { text: parent.modelData.name; width: parent.width; elide: Text.ElideRight; color: "white"; font.pixelSize: 32; font.weight: Font.Light }
-                    Text { text: qsTr("%1 photos").arg(parent.modelData.count); color: theme.muted; font.pixelSize: 26 }
-                }
-            }
-            Column {
-                x: 70; y: 420; width: parent.width - 140; spacing: 28
-                visible: root.visiblePhotos.length === 0
-                Image { width: 160; height: 160; source: "assets/icon.svg"; anchors.horizontalCenter: parent.horizontalCenter }
-                Text { width: parent.width; text: root.searching ? qsTr("No matching photos") : qsTr("Your photos, in one place"); color: "white"; font.pixelSize: 42; font.weight: Font.ExtraLight; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
-                TextAction { width: parent.width; height: 70; text: root.portalClient ? qsTr("Add photos") : qsTr("Choose a folder"); onClicked: root.choosePhotos(false) }
-            }
+
             Rectangle {
-                x: 100; anchors.bottom: parent.bottom; anchors.bottomMargin: 44
-                width: parent.width - 200; height: 88; radius: 44; color: theme.surface
+                id: selectionBar
+                objectName: "gallerySelectionBar"
+                x: 60; width: parent.width - 120; height: 116; radius: 58; color: "#70a0a8ac"
+                y: root.selecting ? parent.height - height - 40 : parent.height + 20
+                visible: y < parent.height
+                Behavior on y { NumberAnimation { duration: root.captureMode || root.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic } }
                 Row {
-                    anchors.fill: parent; anchors.margins: 8
-                    TextAction {
-                        width: parent.width / 2; height: parent.height
-                        text: root.selecting ? qsTr("%1 selected").arg(Object.keys(root.selected).length) : qsTr("Photos")
-                        enabled: !root.selecting
-                        onClicked: { root.currentPage = "photos"; root.albumFilter = "" }
-                        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; width: 70; height: 2; color: theme.accent; visible: !root.selecting && root.currentPage === "photos" }
-                    }
-                    TextAction {
-                        width: parent.width / 2; height: parent.height
-                        text: root.selecting ? qsTr("Cancel") : qsTr("Albums")
-                        onClicked: { if (root.selecting) { root.selecting = false; root.selected = ({}) } else { root.currentPage = "albums"; root.albumFilter = "" } }
-                        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; width: 70; height: 2; color: theme.accent; visible: !root.selecting && root.currentPage === "albums" }
-                    }
+                    anchors.centerIn: parent; spacing: 40
+                    GlyphButton { kind: "heart"; caption: qsTr("Favourite"); width: 130; height: 100; enabled: root.selectedKeys.length > 0; onClicked: root.favoriteSelected() }
+                    GlyphButton { kind: "album"; caption: qsTr("Add to"); width: 130; height: 100; enabled: root.selectedKeys.length > 0; onClicked: root.albumPicking = true }
+                    GlyphButton { objectName: "gallerySelectionTrash"; kind: "trash"; caption: qsTr("Trash"); width: 130; height: 100; visible: root.trashClient !== null; enabled: root.selectedKeys.length > 0; onClicked: root.trashPaths(root.pathsOf(root.selectedKeys)) }
                 }
             }
         }
-        Rectangle {
-            objectName: "galleryViewerBackground"
-            anchors.fill: parent
-            color: theme.viewerBackground
-            opacity: viewer.opacity
-            visible: viewer.visible
-        }
-        Item {
+
+        PhotoViewer {
             id: viewer
             objectName: "galleryViewer"
             x: 0; y: status.height; width: parent.width; height: parent.height - y
-            opacity: root.viewerOpen ? 1 : 0; visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: root.captureMode ? 0 : 220; easing.type: Easing.InOutQuad } }
-            GlyphButton { x: 24; y: 16; kind: "back"; Accessible.name: qsTr("Back to photos"); onClicked: root.back() }
-            CrossfadeTitle {
-                objectName: "galleryPhotoTitle"
-                x: 110; y: 20; width: parent.width - 220; height: 40
-                text: root.photo.title || ""
-                color: "white"; font: Qt.font({family: root.font.family, pixelSize: 30})
-                animate: root.viewerOpen && !root.captureMode && !root.reducedMotion
+            insetTop: status.height
+            photos: root.library.photos
+            order: root.viewerOrder
+            current: root.selectedIndex
+            zoom: root.zoom
+            open: root.viewerOpen
+            captureMode: root.captureMode; reducedMotion: root.reducedMotion
+            canTrash: root.trashClient !== null && !root.photo.imported
+            albumNames: root.library.userAlbums ? root.library.userAlbums() : []
+            onCloseRequested: root.closeViewer()
+            onCurrentRequested: index => root.showIndex(index)
+            onZoomRequested: value => root.zoom = value
+            onFavoriteRequested: root.library.toggleFavorite(root.photo.path)
+            onTrashRequested: root.trashPaths([root.photo.path])
+            onSlideshowRequested: root.startSlideshow()
+            onAlbumRequested: name => { if (root.library.addToAlbum(name, [root.photo.path])) root.showToast(qsTr("Added to “%1”").arg(name)) }
+        }
+
+        AlbumPicker {
+            anchors.fill: parent
+            shown: root.albumPicking
+            names: root.albumPicking && root.library.userAlbums ? root.library.userAlbums() : []
+            reducedMotion: root.reducedMotion || root.captureMode
+            onPicked: name => { root.albumPicking = false; root.addSelectedToAlbum(name) }
+            onDismissed: root.albumPicking = false
+        }
+
+        Moments {
+            id: moments
+            objectName: "galleryMoments"
+            x: 0; y: status.height; width: parent.width; height: parent.height - y
+            reducedMotion: root.reducedMotion || root.captureMode
+            onCloseRequested: root.stopSlideshow()
+        }
+
+        Rectangle {
+            objectName: "galleryToast"
+            x: 56; width: parent.width - 112; height: 96; radius: 48; color: "#f0283035"
+            y: parent.height - (root.viewerOpen ? 330 : root.selecting ? 300 : 280) + (shown ? 0 : 36)
+            readonly property bool shown: root.toastText.length > 0
+            opacity: shown ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: root.captureMode ? 0 : 220 } }
+            Behavior on y { NumberAnimation { duration: root.captureMode || root.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic } }
+            Text {
+                x: 40; anchors.verticalCenter: parent.verticalCenter; width: parent.width - (undo.visible ? 190 : 80); elide: Text.ElideRight
+                text: root.toastText; color: "white"; font.family: Fonts.family; font.pixelSize: 30; font.weight: Font.Light
             }
-            Text { x: 110; y: 64; width: parent.width - 220; text: root.library.photos.length ? (root.selectedIndex + 1) + " / " + root.library.photos.length : ""; color: theme.muted; font.pixelSize: 23; horizontalAlignment: Text.AlignHCenter }
-            GlyphButton { x: parent.width - 96; y: 16; kind: "info"; Accessible.name: qsTr("Photo information"); onClicked: root.infoOpen = !root.infoOpen }
-            PhotoPager {
-                id: pager
-                objectName: "galleryPhotoPager"
-                x: 0; y: 116; width: parent.width; height: parent.height - y - 172
-                photo: root.photo
-                previousPhoto: root.library.photos[(root.selectedIndex - 1 + root.library.photos.length) % root.library.photos.length] || ({})
-                nextPhoto: root.library.photos[(root.selectedIndex + 1) % root.library.photos.length] || ({})
-                active: root.viewerOpen && root.visible
-                canNavigate: root.library.photos.length > 1
-                captureMode: root.captureMode; reducedMotion: root.reducedMotion
-                zoom: root.zoom
-                onZoomRequested: value => root.zoom = value
-                onStepRequested: direction => root.step(direction)
-            }
-            Rectangle {
-                x: 64; width: parent.width - 128; height: 90; radius: 45
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 48; color: theme.surface
-                Row {
-                    anchors.centerIn: parent; spacing: 30
-                    GlyphButton { kind: "back"; Accessible.name: qsTr("Previous photo"); onClicked: root.step(-1) }
-                    GlyphButton {
-                        kind: "heart"; glyphColor: root.favorites[root.selectedIndex] ? "#ff9dbb" : "white"
-                        Accessible.name: qsTr("Favorite photo")
-                        onClicked: { const next = Object.assign({}, root.favorites); next[root.selectedIndex] = !next[root.selectedIndex]; root.favorites = next }
-                    }
-                    GlyphButton { kind: root.slideshow ? "pause" : "play"; Accessible.name: qsTr("Toggle slideshow"); onClicked: root.slideshow = !root.slideshow }
-                    GlyphButton { kind: "next"; Accessible.name: qsTr("Next photo"); onClicked: root.step(1) }
-                }
-            }
-            Rectangle {
-                x: 48; width: parent.width - 96; height: information.implicitHeight + 52; radius: 22
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 158
-                visible: root.infoOpen; color: theme.surface
-                Column {
-                    id: information
-                    x: 26; y: 26; width: parent.width - 52; spacing: 12
-                    Text { text: root.photo.title || ""; color: "white"; font.pixelSize: 32; width: parent.width; wrapMode: Text.Wrap }
-                    Text { text: [root.photo.format, root.photo.dimensions, root.photo.size].filter(Boolean).join(" · "); color: "white"; font.pixelSize: 25; width: parent.width; wrapMode: Text.Wrap }
-                    Text { text: root.photo.timestamp || ""; color: "white"; font.pixelSize: 25; width: parent.width; wrapMode: Text.Wrap }
-                }
+            AbstractButton {
+                id: undo
+                objectName: "galleryUndo"
+                anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter
+                width: 120; height: 76; visible: root.undoToken.length > 0
+                Accessible.name: qsTr("Undo")
+                background: null
+                onClicked: { root.trashClient.restore(root.undoToken); root.undoToken = ""; root.toastText = "" }
+                contentItem: Text { text: qsTr("Undo"); color: Theme.accentColor; font.family: Fonts.family; font.pixelSize: 32; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
             }
         }
+
         Rectangle {
             visible: root.showStatusBar; width: 232; height: 8; radius: 4
             anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 9
@@ -328,51 +524,60 @@ WRApplicationWindow {
         Popup {
             id: menu
             scale: root.uiScale
-            x: 390; y: status.height + 116; width: 330; padding: 18
+            x: screen.width - 378; y: status.height + 116; width: 340; padding: 18
             transformOrigin: Item.TopRight
-            background: Rectangle { radius: 30; color: "#ed9a9e9f"; border.color: "#40ffffff" }
+            background: Rectangle { radius: 36; color: "#f09aa2a6"; border.color: "#40ffffff" }
             contentItem: Column {
                 Repeater {
-                    model: [qsTr("Open image"), root.portalClient ? qsTr("Add photos") : qsTr("Choose folder"), qsTr("Select photos"), qsTr("Supported formats"), qsTr("About Gallery")]
-                    TextAction {
-                        required property int index
-                        required property string modelData
-                        width: parent.width; height: 66; text: modelData
+                    model: [{label: qsTr("Select"), action: "select"}, {label: qsTr("Slideshow"), action: "slideshow"}]
+                        .concat(root.hasLibrary ? [{label: qsTr("Refresh"), action: "refresh"}]
+                            : [{label: qsTr("Open image"), action: "open"}, {label: root.portalClient ? qsTr("Add photos") : qsTr("Choose folder"), action: "add"}])
+                    AbstractButton {
+                        required property var modelData
+                        objectName: "galleryMenu_" + modelData.action
+                        width: parent.width; height: 76
+                        Accessible.name: modelData.label
+                        background: Rectangle { radius: 26; color: parent.down ? "#20ffffff" : "transparent" }
+                        contentItem: Text { text: parent.modelData.label; color: "white"; font.family: Fonts.family; font.pixelSize: 34; font.weight: Font.Light; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
                         onClicked: {
                             menu.close()
-                            if (index === 0) root.choosePhotos(true)
-                            if (index === 1) root.choosePhotos(false)
-                            if (index === 2) { root.currentPage = "photos"; root.selecting = true }
-                            if (index === 3) formatsDialog.open()
-                            if (index === 4) aboutDialog.open()
+                            const action = modelData.action
+                            if (action === "select") { if (!root.albumFilter.length) root.currentPage = "photos"; root.selected = ({}); root.selecting = true }
+                            if (action === "slideshow") root.startSlideshow()
+                            if (action === "refresh") root.library.refresh()
+                            if (action === "open") root.choosePhotos(true)
+                            if (action === "add") root.choosePhotos(false)
                         }
                     }
                 }
             }
-            enter: Transition { NumberAnimation { property: "scale"; from: 0.02; to: 1; duration: 180; easing.type: Easing.OutCubic } }
+            enter: Transition { NumberAnimation { property: "scale"; from: 0.02; to: root.uiScale; duration: 180; easing.type: Easing.OutCubic } }
             exit: Transition { NumberAnimation { property: "scale"; to: 0.02; duration: 140; easing.type: Easing.InCubic } }
         }
     }
-    Timer { interval: 4000; running: root.slideshow && root.viewerOpen && root.visible; repeat: true; onTriggered: root.step(1) }
     FileDialog { id: imageDialog; title: qsTr("Open image"); onAccepted: { const index = root.library.openImage(selectedFile); if (index >= 0) root.openPhoto(index) } }
     FolderDialog { id: folderDialog; title: qsTr("Choose photo folder"); onAccepted: { root.library.loadFolder(selectedFolder); root.albumFilter = ""; root.currentPage = "photos" } }
-    Dialog {
-        id: formatsDialog
-        anchors.centerIn: parent; width: Math.min(root.width - 60, 640)
-        title: qsTr("Supported image formats"); standardButtons: Dialog.Ok; modal: true
-        contentItem: Text { text: root.library.supportedFormats.join(" · "); wrapMode: Text.Wrap; font.pixelSize: 24; color: "white" }
-        background: Rectangle { color: "#ee727d82"; radius: 22 }
-    }
-    Dialog {
-        id: aboutDialog
-        anchors.centerIn: parent; width: Math.min(root.width - 60, 640)
-        title: qsTr("Gallery"); standardButtons: Dialog.Ok; modal: true
-        contentItem: Text { text: qsTr("OpenWave photo viewer\ncom.openwave.photos\nQt Quick concept · 0.1"); wrapMode: Text.Wrap; font.pixelSize: 24; color: "white" }
-        background: Rectangle { color: "#ee727d82"; radius: 22 }
-    }
     Connections {
         target: root.library
-        function onChanged() { if (root.library.error.length) imageError.open() }
+        function onChanged() { if (root.library.error.length) root.showToast(root.library.error); root.followViewer() }
+    }
+    Connections {
+        target: root.trashClient
+        function onTrashed(token, moved) {
+            if (!moved.length) { root.showToast(qsTr("Nothing was moved to the Trash.")); return }
+            const keys = {}
+            for (const path of moved) keys[path] = true
+            root.removing = keys
+            root.pendingTrash = moved
+            root.selecting = false; root.selected = ({})
+            removeTimer.restart()
+            root.showToast(moved.length === 1 ? qsTr("1 photo moved to Trash") : qsTr("%1 photos moved to Trash").arg(moved.length), token)
+        }
+        function onRestored(count) {
+            root.library.refresh()
+            root.showToast(count === 1 ? qsTr("1 photo restored") : qsTr("%1 photos restored").arg(count))
+        }
+        function onFailed(message) { if (message !== "Cancelled") root.showToast(message) }
     }
     Connections {
         target: root.portalClient
@@ -387,21 +592,6 @@ WRApplicationWindow {
             root.openImportedPhoto = false
         }
         function onCancelled() { root.openImportedPhoto = false }
-        function onErrorOccurred(message) { root.openImportedPhoto = false; portalErrorMessage.text = message; portalError.open() }
-    }
-    Dialog {
-        id: portalError
-        anchors.centerIn: parent; width: Math.min(root.width - 60, 640)
-        title: qsTr("Unable to open photos"); standardButtons: Dialog.Ok; modal: true
-        contentItem: Text { id: portalErrorMessage; wrapMode: Text.Wrap; font.pixelSize: 24; color: "white" }
-        background: Rectangle { color: "#ee727d82"; radius: 22 }
-    }
-    Dialog {
-        id: imageError
-        objectName: "galleryImageError"
-        anchors.centerIn: parent; width: Math.min(root.width - 60, 640)
-        title: qsTr("Unable to open image"); standardButtons: Dialog.Ok; modal: true
-        contentItem: Text { text: root.library.error; wrapMode: Text.Wrap; font.pixelSize: 24; color: "white" }
-        background: Rectangle { color: "#ee727d82"; radius: 22 }
+        function onErrorOccurred(message) { root.openImportedPhoto = false; root.showToast(message) }
     }
 }

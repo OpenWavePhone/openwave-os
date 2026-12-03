@@ -158,6 +158,9 @@ void appd_recover(Manager *manager);
 gboolean appd_watch_children(Manager *manager, GError **error);
 gboolean appd_deploy_child_exited(Manager *manager, GPid pid, int status);
 void appd_deploy_peer_gone(Manager *manager, const char *name);
+void appd_trash_dispatch(Manager *manager, Instance *caller, const char *sender, const char *member, GVariant *parameters,
+    GDBusMethodInvocation *call);
+void appd_trash_peer_gone(const char *sender);
 gboolean appd_register_bus(Manager *manager, GError **error);
 gboolean appd_credentials(Manager *manager, const char *sender, guint *uid, guint *pid);
 Instance *appd_caller(Manager *manager, guint uid, guint pid);
