@@ -44,7 +44,7 @@ signals:
     void applicationCrashed(const QString &appId, int status);
     void applicationStateChanged(const QString &appId, const QString &state, quint32 pid, const QString &error);
     void activationRequested(const QString &appId, quint32 pid);
-    void androidForegroundChanged(const QString &appId);
+    void androidForegroundChanged(const QString &appId, const QStringList &order);
     void launchRequested(const QString &ticket, const QString &appId, const QStringList &arguments);
     void operationFailed(const QString &appId, const QString &error);
     void registryChanged();

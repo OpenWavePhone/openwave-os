@@ -144,6 +144,78 @@ while [ "$tries" -lt 600 ]; do
     $B sleep 5; tries=$((tries + 5))
 done
 [ "$apps" -gt 0 ] && say "PASS Android applications listed count=$apps at $(now)" || fail "no Android applications appeared"
+case " $(cat /proc/cmdline) " in *' openwave.qa.android-switch=1 '*) SWITCH=1 ;; *) SWITCH=0 ;; esac
+if [ "$SWITCH" = 1 ] && [ "$booted" = 1 ] && [ "$apps" -gt 0 ]; then
+    android() { "$ROOT/bin/lxc-attach" -P /var/lib/waydroid/lxc -n waydroid --clear-env -- "$@" </dev/null 2>&1; }
+    top() { android /system/bin/sh -c 'dumpsys activity activities | grep -m 1 topResumedActivity' | $B cut -c1-150; }
+    owner_log() { $B grep -E "Android window (follows|now belongs)|waiting for Android|revealing|surface-associated" "$log" | $B tail -n "$1"; }
+    A=org.openwave.android.com.android.calculator2
+    B_PKG=com.android.settings
+    B_ID=org.openwave.android.com.android.settings
+    tries=0
+    while [ "$tries" -lt 180 ]; do
+        listing=$(/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+            --method org.openwave.Applications1.ListApplications 2>/dev/null)
+        case "$listing" in *"$A"*) case "$listing" in *"$B_ID"*) break ;; esac ;; esac
+        $B sleep 5; tries=$((tries + 5))
+    done
+    say "SWITCH catalogue ready after ${tries}s: $(printf '%s' "$listing" | $B grep -o 'org\.openwave\.android\.[A-Za-z0-9_.]*' | $B sort -u | $B tr '\n' ' ')"
+    /usr/bin/gdbus call --system --timeout 10 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1.Launch "$A" '@as []' >/dev/null 2>&1
+    $B sleep 14
+    say "SWITCH step1 A launched by OpenWave: top=$(top)"
+    shot sw01-A
+    case "$(top)" in
+    *com.android.calculator2*)
+        $B sleep 4
+        say "SWITCH covers after A in front: $($B ls /tmp/openwave/process/preview 2>&1 | $B tr '\n' ' ')"
+        say "SWITCH step2 B opens inside Android (am start, not OpenWave)"
+        android /system/bin/am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$B_PKG" >/dev/null
+        $B sleep 8
+        say "SWITCH after B: top=$(top)"
+        shot sw02-B
+        say "SWITCH ocean log after B: $(owner_log 6 | $B tr '\n' '|')"
+        case "$(top)" in
+        *"$B_PKG"*)
+            $B grep -q "follows Android from $A to $B_ID" "$log" \
+                && say "PASS SWITCH Ocean's window followed Android from A to B" \
+                || fail "SWITCH Ocean's window did not follow Android from A to B" ;;
+        *) say "SWITCH A to B not exercised: Android did not bring B to the front (top=$(top))" ;;
+        esac
+        say "SWITCH covers after switch: $($B ls /tmp/openwave/process/preview 2>&1 | $B tr '\n' ' ')"
+        android /system/bin/am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.calculator2 >/dev/null
+        $B sleep 8
+        say "SWITCH after returning to A: top=$(top)"
+        shot sw03-A-again
+        say "SWITCH ocean log after A again: $(owner_log 6 | $B tr '\n' '|')"
+        case "$(top)" in
+        *com.android.calculator2*)
+            $B grep -q "follows Android from $B_ID to $A" "$log" \
+                && say "PASS SWITCH Ocean's window followed Android from B back to A" \
+                || fail "SWITCH Ocean's window did not follow Android from B back to A" ;;
+        *) say "SWITCH return to A not exercised: Android did not bring A to the front (top=$(top))" ;;
+        esac
+        case "$(top)" in
+        *"$B_PKG"*)
+            mark=$($B wc -l < "$log")
+            /usr/bin/gdbus call --system --timeout 10 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+                --method org.openwave.Applications1.Launch "$A" '@as []' >/dev/null 2>&1
+            $B sleep 10
+            say "SWITCH after OpenWave launches A: top=$(top)"
+            shot sw04-A-by-openwave
+            say "SWITCH ocean log after OpenWave launch: $($B tail -n +$((mark + 1)) "$log" | $B grep -E 'Android window|waiting for Android|revealing|switching Android' | $B tr '\n' '|')"
+            case "$(top)" in
+            *com.android.calculator2*)
+                $B tail -n +$((mark + 1)) "$log" | $B grep -q -E "belongs to $A|follows Android from $B_ID to $A" \
+                    && say "PASS SWITCH Ocean's window returned to A after OpenWave launched it" \
+                    || fail "SWITCH Ocean's window did not return to A after OpenWave launched it" ;;
+            *) say "SWITCH OpenWave launch of A not exercised: Android did not bring A to the front" ;;
+            esac ;;
+        esac
+        ;;
+    *) fail "SWITCH step skipped: application A never reached the front (top=$(top))" ;;
+    esac
+fi
 settings_shot s02-installed
 
 agent Stop >/dev/null

@@ -143,7 +143,7 @@ struct ApplicationsClient::Transport {
             else if (signal == "ApplicationCrashed") emit client->applicationCrashed(id, values.value(1).toInt());
             else if (signal == "ApplicationStateChanged") emit client->applicationStateChanged(id, values.value(1).toString(), values.value(2).toUInt(), values.value(3).toString());
             else if (signal == "ActivationRequested") emit client->activationRequested(id, values.value(1).toUInt());
-            else if (signal == "AndroidForegroundChanged") emit client->androidForegroundChanged(id);
+            else if (signal == "AndroidForegroundChanged") emit client->androidForegroundChanged(id, values.value(1).toStringList());
             else if (signal == "LaunchRequested") emit client->launchRequested(id, values.value(1).toString(), values.value(2).toStringList());
             else if (signal == "OperationFailed") emit client->operationFailed(id, values.value(1).toString());
             else if (signal == "RegistryChanged") emit client->registryChanged();
