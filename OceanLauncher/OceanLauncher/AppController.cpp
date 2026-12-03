@@ -153,6 +153,15 @@ void AppController::announceSessionReady()
     });
 }
 
+void AppController::setKeyboardColour(int hue, int saturation)
+{
+    if (!m_registered) return;
+    m_client.call("SetKeyboardColour", {QString::number(qBound(0, hue, 1000)), QString::number(qBound(0, saturation, 1000))},
+        [](const QVariantList &, const QString &error) {
+            if (!error.isEmpty()) qWarning() << "Ocean keyboard colour was not accepted:" << error;
+        });
+}
+
 void AppController::registerShell()
 {
     if (m_registering || m_registered) return;

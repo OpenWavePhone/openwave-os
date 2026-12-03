@@ -22,8 +22,8 @@ android {
         applicationId = "com.openwave.tinh"
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.4"
+        versionCode = 10
+        versionName = "1.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

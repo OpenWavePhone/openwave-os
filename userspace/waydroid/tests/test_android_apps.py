@@ -350,6 +350,25 @@ class WindowModeTests(unittest.TestCase):
         self.assertIn((apps.TRANSACTION_LAUNCH_INTENT, 'android.settings.SETTINGS', ''), platform.sent)
 
 
+class KeyboardColourTests(unittest.TestCase):
+    def test_only_permille_values_are_accepted(self):
+        for value in ('0', '7', '17', '700', '1000'):
+            self.assertTrue(apps.PERMILLE.fullmatch(value), value)
+        for value in ('', '-1', '007', '1001', '0.5', '5;reboot', '10000'):
+            self.assertFalse(apps.PERMILLE.fullmatch(value), value)
+
+    def test_colour_is_one_fixed_global_setting(self):
+        calls = []
+
+        class Fake:
+            def call(self, code, *strings, **options):
+                calls.append((code, strings, options))
+
+        apps.Platform.keyboard_colour(Fake(), 17, 700)
+        self.assertEqual(calls, [(apps.TRANSACTION_SETTINGS_PUT_STRING, ('openwave_keyboard_colour', '17,700'),
+                                  {'integer': apps.SETTINGS_GLOBAL})])
+
+
 if __name__ == '__main__':
     unittest.main()
 

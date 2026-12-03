@@ -11,6 +11,7 @@ SETUP_WIZARDS = ('com.google.android.setupwizard', 'org.lineageos.setupwizard')
 DISABLED_PACKAGES = SETUP_WIZARDS
 HOME_PACKAGE = 'com.openwave.tinh'
 HOME_ACTIVITY = HOME_PACKAGE + '/.MainActivity'
+KEYBOARD = HOME_PACKAGE + '/.DropletService'
 NAVBAR_OVERLAY = 'com.android.shell:OpenWaveNavBackV2'
 NAVBAR_FABRICATE = ('/system/bin/cmd', 'overlay', 'fabricate', '--target', 'com.android.systemui',
                     '--name', 'OpenWaveNavBackV2', 'com.android.systemui:string/config_navBarLayout',
@@ -82,6 +83,16 @@ def install_home():
     print('set-home-activity', HOME_ACTIVITY, '->', outcome if outcome is not None else 'failed')
 
 
+def install_keyboard():
+    installed = android('/system/bin/ime', 'list', '-a', '-s') or ''
+    if KEYBOARD not in installed.split():
+        print('android-first-run:', KEYBOARD, 'is not installed; Android keeps its own keyboard')
+        return
+    for command in (('/system/bin/ime', 'enable', KEYBOARD), ('/system/bin/ime', 'set', KEYBOARD)):
+        outcome = android(*command)
+        print(' '.join(command), '->', 'ok' if outcome is not None else 'failed')
+
+
 def main():
     if len(sys.argv) != 1 or os.getuid() or os.geteuid():
         print('android-first-run: requires root and no arguments', file=sys.stderr)
@@ -97,6 +108,7 @@ def main():
                 outcome = android(*command)
                 print(' '.join(command), '->', 'ok' if outcome is not None else 'failed')
             install_home()
+            install_keyboard()
             overlays = android('/system/bin/cmd', 'overlay', 'list') or ''
             if '[x] ' + NAVBAR_OVERLAY not in overlays:
                 for old in OLD_NAVBAR_OVERLAYS:

@@ -49,6 +49,8 @@ USER_MONITOR_INTERFACES = ['id.waydro.waydroid.IUserMonitor', 'lineageos.waydroi
 TRANSACTION_USER_UNLOCKED = 1
 TRANSACTION_PACKAGE_STATE_CHANGED = 2
 PACKAGE_MODES = {0: 'added', 1: 'removed', 2: 'updated'}
+KEYBOARD_SETTING = 'openwave_keyboard_colour'
+PERMILLE = re.compile(r'0|[1-9][0-9]{0,2}|1000')
 IDLE_SETTING = 'openwave_android_idle'
 IDLE_POLL_MS = 1000
 TASKS_POLL_MS = 250
@@ -407,6 +409,9 @@ class Platform:
         self.call(TRANSACTION_SETTINGS_PUT_STRING, 'policy_control', immersive_policy(multi),
                   integer=SETTINGS_GLOBAL)
 
+    def keyboard_colour(self, hue, saturation):
+        self.call(TRANSACTION_SETTINGS_PUT_STRING, KEYBOARD_SETTING, f'{hue},{saturation}', integer=SETTINGS_GLOBAL)
+
     def launch(self, package):
         multi = self.multi_window()
         self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', package if multi else 'Waydroid')
@@ -598,6 +603,10 @@ def main(argv):
             if outcome['removed']:
                 return 0
             return EXIT_CANCELLED if outcome.get('cancelled') else 1
+        if len(argv) == 3 and argv[0] == 'keyboard' and all(PERMILLE.fullmatch(value) for value in argv[1:]):
+            Platform().keyboard_colour(int(argv[1]), int(argv[2]))
+            print(json.dumps({'keyboard': 'coloured'}))
+            return 0
         if argv == ['screen', 'settings']:
             Platform().screen(SETTINGS_ACTION)
             print(json.dumps({'opened': 'settings'}))
@@ -628,7 +637,7 @@ def main(argv):
             close_all(Platform())
             print(json.dumps({'closed': 'all'}))
             return 0
-        print('android-apps: usage: list | launch PACKAGE | view PACKAGE URL | remove PACKAGE | close PACKAGE | close-all | watch', file=sys.stderr)
+        print('android-apps: usage: list | launch PACKAGE | view PACKAGE URL | remove PACKAGE | close PACKAGE | close-all | keyboard HUE SATURATION | watch', file=sys.stderr)
         return 2
     except (Failure, OSError) as error:
         print(f'android-apps: {error}', file=sys.stderr)

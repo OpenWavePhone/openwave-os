@@ -32,7 +32,7 @@ constexpr int MaxIconBytes = 256 * 1024;
 constexpr int MaxEventLine = 16384;
 constexpr gint64 StateHoldUs = 6 * G_USEC_PER_SEC;
 
-enum class Operation { List, Launch, Watch, Close, Remove };
+enum class Operation { List, Launch, Watch, Close, Remove, Colour };
 
 struct Job {
     Manager *manager = nullptr;
@@ -57,6 +57,9 @@ struct AndroidState {
     Job *watch = nullptr;
     Job *close = nullptr;
     QStringList closeQueue;
+    Job *colour = nullptr;
+    QString wantedColour;
+    QString appliedColour;
     GHashTable *launches = nullptr;
     bool settled = false;
     QByteArray remembered;
@@ -114,6 +117,7 @@ void childSetup(gpointer)
 void finishJob(Job *job);
 void startList(Manager *m);
 void startClose(Manager *m, const QString &package);
+void applyColour(Manager *m);
 void watchEvent(Job *job, const QByteArray &line);
 
 gboolean readOutput(gint fd, GIOCondition, gpointer data)
@@ -324,7 +328,10 @@ void setSession(Manager *m, const QString &session)
     if (m->android->session == session) return;
     const bool before = available(m->android);
     m->android->session = session;
-    if (!available(m->android)) m->android->settled = false;
+    if (!available(m->android)) {
+        m->android->settled = false;
+        m->android->appliedColour.clear();
+    }
     g_message("appd: Android session %s", session.toUtf8().constData());
     if (before != available(m->android) && g_hash_table_size(m->android_apps))
         appd_emit(m, "RegistryChanged", nullptr);
@@ -345,6 +352,14 @@ void finishJob(Job *job)
         g_message("appd: Android close %s result=%s", job->appId.isEmpty() ? "all" : job->appId.toUtf8().constData(),
                   success ? "requested" : "failed");
         if (!m->android->closeQueue.isEmpty()) startClose(m, m->android->closeQueue.takeFirst());
+    } else if (job->operation == Operation::Colour) {
+        m->android->colour = nullptr;
+        if (success) {
+            m->android->appliedColour = job->appId;
+            applyColour(m);
+        } else {
+            g_message("appd: Android keyboard colour was not applied (status %d)", job->status);
+        }
     } else if (job->operation == Operation::List) {
         m->android->list = nullptr;
         if (success) applyCatalogue(m, job->output, false, job->settled);
@@ -459,6 +474,21 @@ void startClose(Manager *m, const QString &package)
     m->android->close = job;
 }
 
+void applyColour(Manager *m)
+{
+    AndroidState *state = m->android;
+    if (m->quitting || state->colour || state->wantedColour.isEmpty() || state->wantedColour == state->appliedColour
+        || state->session != QLatin1String("RUNNING")) return;
+    Job *job = new Job;
+    job->operation = Operation::Colour;
+    job->appId = state->wantedColour;
+    if (!spawn(m, job, QStringList{QStringLiteral("keyboard")} + state->wantedColour.split(QLatin1Char(',')))) {
+        delete job;
+        return;
+    }
+    state->colour = job;
+}
+
 struct CloseRequest { QString package; };
 
 void closeAfterSession(Manager *m, const QString &state, gpointer data)
@@ -522,6 +552,10 @@ void watchEvent(Job *job, const QByteArray &line)
     const QString event = document.object().value(QStringLiteral("event")).toString();
     if (event == QLatin1String("registered")) {
         g_message("appd: Android user monitor registered");
+        job->manager->android->appliedColour.clear();
+        applyColour(job->manager);
+    } else if (event == QLatin1String("unlocked")) {
+        applyColour(job->manager);
     } else if (event == QLatin1String("error")) {
         const QString message = document.object().value(QStringLiteral("message")).toString().left(300);
         QString printable; for (const QChar ch : message) if (ch.isPrint()) printable.append(ch);
@@ -703,6 +737,13 @@ extern "C" void appd_android_start(Manager *m)
     }
     refreshTimer(m);
     g_timeout_add_seconds(RefreshSeconds, refreshTimer, m);
+}
+
+extern "C" void appd_android_keyboard_colour(Manager *m, guint hue, guint saturation)
+{
+    if (!m->android) return;
+    m->android->wantedColour = QStringLiteral("%1,%2").arg(hue).arg(saturation);
+    applyColour(m);
 }
 
 extern "C" App *appd_lookup(Manager *m, const char *id)
@@ -937,6 +978,7 @@ extern "C" gboolean appd_android_child_exited(Manager *m, GPid pid, int status)
     if (m->android->list && m->android->list->pid == pid) job = m->android->list;
     if (!job && m->android->watch && m->android->watch->pid == pid) job = m->android->watch;
     if (!job && m->android->close && m->android->close->pid == pid) job = m->android->close;
+    if (!job && m->android->colour && m->android->colour->pid == pid) job = m->android->colour;
     GHashTableIter iterator; gpointer value;
     g_hash_table_iter_init(&iterator, m->android->launches);
     while (!job && g_hash_table_iter_next(&iterator, nullptr, &value))

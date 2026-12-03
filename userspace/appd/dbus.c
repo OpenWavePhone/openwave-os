@@ -380,6 +380,18 @@ static void method(GDBusConnection *connection, const char *sender, const char *
         g_message("appd: renderer authenticated sender=%s uid=%u pid=%u", sender, uid, pid);
         g_dbus_method_invocation_return_value(call, NULL); return;
     }
+    if (!strcmp(member, "SetKeyboardColour")) {
+        if (!renderer) { failure(call, "Only the registered compositor can set the keyboard colour"); return; }
+        const char *hue_text, *saturation_text;
+        g_variant_get(parameters, "(&s&s)", &hue_text, &saturation_text);
+        guint64 hue = 0, saturation = 0;
+        if (!g_ascii_string_to_unsigned(hue_text, 10, 0, 1000, &hue, NULL)
+            || !g_ascii_string_to_unsigned(saturation_text, 10, 0, 1000, &saturation, NULL)) {
+            failure(call, "Colour values must be between 0 and 1000"); return;
+        }
+        appd_android_keyboard_colour(m, (guint)hue, (guint)saturation);
+        g_dbus_method_invocation_return_value(call, NULL); return;
+    }
     if (!strcmp(member, "ShowApplicationDetails")) {
         if (!renderer) { failure(call, "Only the registered compositor can ask Settings to show an application"); return; }
         const char *id; g_variant_get(parameters, "(&s)", &id);

@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- See MainActivity.returnToRunningApp. REAL_GET_TASKS is granted only
-         to privileged apps: OpenWave installs TINH under /system/priv-app
-         with a matching privapp-permissions entry. -->
     <uses-permission
         android:name="android.permission.REAL_GET_TASKS"
         tools:ignore="ProtectedPermissions" />
@@ -15,20 +12,13 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- See CloseAppsActivity. Privileged; listed in OpenWave's
-         privapp-permissions file. -->
     <uses-permission
         android:name="android.permission.FORCE_STOP_PACKAGES"
         tools:ignore="ProtectedPermissions" />
-    <!-- See MainActivity.reportIdle: one Settings.Global value tells OpenWave
-         that no Android app is in front. Privileged; listed in OpenWave's
-         privapp-permissions file. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- persistent: TinhApplication reports the running apps to OpenWave for
-         as long as Android runs (honoured for system apps only). -->
     <application
         android:name=".TinhApplication"
         android:persistent="true"
@@ -48,11 +38,6 @@
             android:theme="@style/Theme.TINH"
             android:windowSoftInputMode="adjustResize">
 
-            <!-- Register as the system Home launcher. The priority (honoured
-                 for privileged apps) makes Android pick TINH over Trebuchet
-                 at first boot instead of opening its "select a home app"
-                 chooser, which otherwise stays behind as a task that Back
-                 can reach (run 8zm). -->
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -61,10 +46,6 @@
 
         </activity>
 
-        <!-- Closing the Android card in Ocean: OpenWave asks Android's
-             Waydroid platform service to start this. Only callers that hold
-             FORCE_STOP_PACKAGES (Android's system) can start it; other apps
-             cannot use it to close each other. -->
         <activity
             android:name=".CloseAppsActivity"
             android:exported="true"
@@ -77,7 +58,6 @@
                 <action android:name="com.openwave.tinh.action.CLOSE_APPS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- One app: data is "package:<name>" (closing its card in Ocean). -->
             <intent-filter>
                 <action android:name="com.openwave.tinh.action.CLOSE_APPS" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -102,6 +82,19 @@
                 <data android:scheme="package" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".DropletService"
+            android:exported="true"
+            android:label="@string/droplet_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/droplet_method" />
+        </service>
 
         <activity
             android:name=".ViewInActivity"
