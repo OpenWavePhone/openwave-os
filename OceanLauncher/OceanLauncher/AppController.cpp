@@ -60,7 +60,7 @@ AppController::AppController(QObject *parent)
                 const bool requested = m_terminating.remove(id);
                 m_androidRunning.remove(id);
                 removeSnapshot(id);
-                if (id == m_lastAndroidLaunch) m_lastAndroidLaunch.clear();
+                if (id == m_lastAndroidLaunch) { m_lastAndroidLaunch.clear(); m_launchPending = false; }
                 if (previous) emit appProcessExited(id);
                 if (state == "Stopped" && !requested && error.isEmpty() && openwaveAndroidApplicationIdPrefix(id))
                     emit androidAppStopped(id);
@@ -71,12 +71,14 @@ AppController::AppController(QObject *parent)
         });
     connect(&m_client, &ApplicationsClient::activationRequested, this, [this](const QString &id, quint32 pid) {
         if (pid) { m_processIds.insert(id, pid); m_pidApps.insert(pid, id); }
-        else if (openwaveAndroidApplicationIdPrefix(id)) m_lastAndroidLaunch = id;
+        else if (openwaveAndroidApplicationIdPrefix(id)) setAndroidLaunch(id);
         emit runningAppsChanged(); emit showExistingApp(id);
     });
-    connect(&m_client, &ApplicationsClient::androidForegroundChanged, this, [this](const QString &id) {
-        if (m_androidForegroundKnown && m_androidForeground == id) return;
-        m_androidForeground = id; m_androidForegroundKnown = true;
+    connect(&m_client, &ApplicationsClient::androidForegroundChanged, this,
+        [this](const QString &id, const QStringList &order) {
+        if (m_androidForegroundKnown && m_androidForeground == id && m_androidOrder == order) return;
+        m_androidForeground = id; m_androidOrder = order; m_androidForegroundKnown = true;
+        if (!id.isEmpty() && id == m_lastAndroidLaunch) m_launchPending = false;
         emit androidForegroundChanged();
     });
     connect(&m_client, &ApplicationsClient::operationFailed, this, &AppController::launchFinished);
@@ -325,13 +327,17 @@ bool AppController::reduceMotion() const
 
 QString AppController::snapshotPath(const QString &appId)
 {
+    const bool android = openwaveAndroidApplicationIdPrefix(appId);
     const qint64 pid = processId(appId);
-    if (pid <= 0 || !m_installedApps.contains(appId)) return {};
+    if ((!android && pid <= 0) || !m_installedApps.contains(appId)) return {};
     const QDir directory(QStringLiteral("/tmp/openwave/process/preview"));
     if (!directory.exists() && !QDir().mkpath(directory.path())) return {};
     QString appName = m_appArtwork.value(appId).toStringList().value(0, appId).left(80);
     appName.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]")), QStringLiteral("_"));
-    const QString path = directory.filePath(QStringLiteral("%1-%2.jpg").arg(pid).arg(appName));
+    QString androidKey = appId;
+    androidKey.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]")), QStringLiteral("_"));
+    const QString path = directory.filePath(android ? QStringLiteral("android-%1.jpg").arg(androidKey.left(120))
+                                                    : QStringLiteral("%1-%2.jpg").arg(pid).arg(appName));
     const QString previous = m_snapshotPaths.value(appId);
     if (!previous.isEmpty() && previous != path) QFile::remove(previous);
     m_snapshotPaths.insert(appId, path);
@@ -354,18 +360,36 @@ QString AppController::androidAppIdForSurface(QObject *clientObject, const QStri
     const int fd = wl_client_get_fd(client->client());
     if (fd < 0 || getsockopt(fd, SOL_SOCKET, SO_PEERSEC, label, &size) != 0) return {};
     if (fullUi)
-        return openwaveAndroidPeer(QByteArray(label, int(size))) && m_installedApps.contains(m_lastAndroidLaunch)
-            ? m_lastAndroidLaunch : QString();
+        return openwaveAndroidPeer(QByteArray(label, int(size))) ? androidWindowOwner() : QString();
     const QString id = openwaveAndroidApplicationId(QByteArray(label, int(size)), toplevelAppId);
     return !id.isEmpty() && m_installedApps.contains(id) ? id : QString();
 }
 bool AppController::isAndroidApp(const QString &appId) const { return openwaveAndroidApplicationIdPrefix(appId); }
 QStringList AppController::runningAndroidApps() const
 {
-    QStringList apps;
-    for (const QString &id : m_androidRunning) if (m_installedApps.contains(id)) apps.append(id);
-    apps.sort();
-    return apps;
+    return openwaveAndroidRecencyOrder(m_androidOrder, m_androidRunning, m_installedApps);
+}
+QString AppController::androidWindowOwner() const
+{
+    return openwaveAndroidWindowOwner(m_lastAndroidLaunch, m_launchPending, m_androidForeground,
+                                      m_androidForegroundKnown, m_androidRunning, m_installedApps);
+}
+void AppController::setAndroidLaunch(const QString &id)
+{
+    m_lastAndroidLaunch = id;
+    m_launchPending = true;
+    QTimer::singleShot(5000, this, [this, id] {
+        if (m_lastAndroidLaunch != id || !m_launchPending) return;
+        m_launchPending = false;
+        emit androidForegroundChanged();
+    });
+}
+QString AppController::snapshotUrl(const QString &appId) const
+{
+    const QString path = m_snapshotPaths.value(appId);
+    if (path.isEmpty() || !QFile::exists(path)) return {};
+    return QStringLiteral("file://") + path + QStringLiteral("?v=")
+        + QString::number(QFileInfo(path).lastModified().toMSecsSinceEpoch());
 }
 QString AppController::launchTarget(const QString &id) const
 {
@@ -377,7 +401,7 @@ void AppController::prepareLaunchAlias(const QString &target, const QString &ali
 }
 void AppController::launch(const QString &id)
 {
-    if (openwaveAndroidApplicationIdPrefix(id)) m_lastAndroidLaunch = id;
+    if (openwaveAndroidApplicationIdPrefix(id)) setAndroidLaunch(id);
     const QString alias = m_launchAliases.take(id);
     if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))
         qInfo().noquote() << "OCEAN_QA AppController launch-request appId=" << id << "via=" << (alias.isEmpty() ? id : alias);
@@ -396,7 +420,7 @@ void AppController::launch(const QString &id)
 void AppController::launchExternalApp(const QString &id)
 {
     if (id != m_externalAppId || m_externalTicket.isEmpty()) return;
-    if (openwaveAndroidApplicationIdPrefix(id)) m_lastAndroidLaunch = id;
+    if (openwaveAndroidApplicationIdPrefix(id)) setAndroidLaunch(id);
     const QString ticket = m_externalTicket; m_externalAppId.clear(); m_externalTicket.clear();
     m_client.call("CommitLaunch", {ticket}, [this, id](const QVariantList &values, const QString &error) {
         if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))

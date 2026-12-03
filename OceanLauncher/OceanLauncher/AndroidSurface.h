@@ -16,7 +16,9 @@
 // applications, not the Android home screen, status bar or navigation bar.
 #include <QByteArray>
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 
 inline constexpr char OpenWaveAndroidPayloadLabel[] = "system_u:system_r:openwave_android_t:s0";
 inline constexpr char OpenWaveAndroidIdPrefix[] = "org.openwave.android.";
@@ -53,4 +55,31 @@ inline QString openwaveAndroidApplicationId(QByteArray peerLabel, const QString 
 inline bool openwaveAndroidApplicationIdPrefix(const QString &appId)
 {
     return appId.startsWith(QLatin1String(OpenWaveAndroidIdPrefix));
+}
+
+inline QString openwaveAndroidWindowOwner(const QString &lastLaunch, bool launchPending,
+                                          const QString &foreground, bool foregroundKnown,
+                                          const QSet<QString> &running, const QStringList &installed)
+{
+    const bool launchOk = !lastLaunch.isEmpty() && installed.contains(lastLaunch);
+    if (launchPending && launchOk)
+        return lastLaunch;
+    if (foregroundKnown && !foreground.isEmpty() && running.contains(foreground) && installed.contains(foreground))
+        return foreground;
+    return launchOk ? lastLaunch : QString();
+}
+
+inline QStringList openwaveAndroidRecencyOrder(const QStringList &order, const QSet<QString> &running,
+                                               const QStringList &installed)
+{
+    QStringList result;
+    for (const QString &id : order)
+        if (running.contains(id) && installed.contains(id) && !result.contains(id))
+            result.append(id);
+    QStringList rest;
+    for (const QString &id : running)
+        if (installed.contains(id) && !result.contains(id))
+            rest.append(id);
+    rest.sort();
+    return result + rest;
 }

@@ -158,6 +158,7 @@ def main():
     parser.add_argument('--diagnostics', action='store_true', help='Check the read-only diagnostic bridge over a host-only telnet virtio port')
     parser.add_argument('--diagnostics-off', action='store_true', help='Check that the diagnostic bridge stays off without openwave.diagnostics=1')
     parser.add_argument('--android-package', action='store_true', help='Install, start, stop and remove the staged org.openwave.androidsupport package')
+    parser.add_argument('--android-switch', action='store_true', help='With --android-package: let one Android application open another from inside Android and check that Ocean\'s Android window follows')
     parser.add_argument('--browser-download', action='store_true', help='Click download links in the Browser and capture the download pill and popup')
     parser.add_argument('--browser-actions', action='store_true', help='Exercise Browser downloads and web-app installation using a local HTTP fixture')
     parser.add_argument('--baseline', action='store_true', help='Record OW-106 boot milestones, idle memory and native launch timings')
@@ -293,6 +294,8 @@ def main():
         append += ' openwave.qa=android-start printk.devkmsg=on printk.time=1 sysctl.kernel.printk_ratelimit=0'
     if args.android_package:
         append += ' openwave.qa=android-package printk.devkmsg=on printk.time=1 sysctl.kernel.printk_ratelimit=0'
+        if args.android_switch:
+            append += ' openwave.qa.android-switch=1'
     if args.waydroid:
         append += ' openwave.qa=waydroid printk.devkmsg=on printk.time=1'
         append += ' sysctl.kernel.printk_ratelimit=0'
