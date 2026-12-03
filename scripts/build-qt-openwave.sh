@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Cross-build Qt 6.10.3 host tools and target runtime for OpenWave.
-# Does not assemble rootfs or disk images.
 set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# When installed as ROOT/scripts/build-qt.sh, resolve the repository root.
 if [[ ! -f "$ROOT/env.sh" ]]; then
     ROOT="$(cd -- "$ROOT/.." && pwd)"
 fi
@@ -44,6 +41,16 @@ verify_source() {
       echo "Run '$0 fetch' or set OPENWAVE_QT_SOURCE to a complete Qt checkout." >&2
       exit 1
     }
+    apply_patches
+}
+
+apply_patches() {
+    local patch_file
+    for patch_file in "$ROOT"/patches/qt/*.patch; do
+        if ! patch -d "$SOURCE" -p1 -R -f -s --dry-run <"$patch_file" >/dev/null 2>&1; then
+            patch -d "$SOURCE" -p1 -f -s <"$patch_file"
+        fi
+    done
 }
 
 fetch_source() {
@@ -63,7 +70,6 @@ fetch_source() {
     echo "Qt source ready: $SOURCE"
 }
 
-# Protect native host tools from any OpenWave cross variables.
 native() {
     env -u CC -u CXX -u AR -u AS -u LD -u NM -u RANLIB -u STRIP \
         -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u CPATH \
@@ -91,7 +97,6 @@ build_host() {
     native cmake --build "$HOST_BUILD" --parallel "$JOBS"
     native cmake --install "$HOST_BUILD"
 
-    # OpenWave's env.sh expects certain host tools in toolchain/bin.
     mkdir -p "$SDK/bin"
     for name in moc rcc uic qmlcachegen qsb; do
         if [[ ! -e "$SDK/bin/$name" && -x "$SDK/libexec/$name" ]]; then
@@ -118,7 +123,6 @@ build_target() {
     [[ -d "$SYSROOT/usr/include" ]] || { echo "Incomplete sysroot: $SYSROOT" >&2; exit 1; }
     mkdir -p "$OUT" "$TARGET_BUILD"
 
-    # Avoid accidentally finding host Qt libraries as target dependencies.
     cat > "$TARGET_TOOLCHAIN" <<EOF
 include("$SDK/cmake/openwave-${TARGET%%-*}.cmake")
 set(CMAKE_FIND_ROOT_PATH "\${CMAKE_SYSROOT}")

@@ -1,0 +1,8 @@
+# OpenWave Qt patches
+
+`qtbase-multimap-remove.patch` makes `QMultiMap::remove(key, value)` start at the first entry for a key.
+Qt 6.10.3 uses `std::multimap::find` for that, and the toolchain's libc++ 23 can return a later entry,
+so removal silently fails and the Wayland compositor keeps pointers to destroyed windows.
+Qt 6.11.1 fixes the same function (QTBUG-145621).
+
+`scripts/build-qt-openwave.sh` applies it to the Qt source before building.
