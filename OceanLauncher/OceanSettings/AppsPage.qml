@@ -29,7 +29,26 @@ Item {
         }
         if (backend) backend.refresh()
     }
+    readonly property bool android: selectedApplication.kind === "android"
+    readonly property bool manageable: !!applicationId && selectedApplication.kind !== "linux"
+        && !selectedApplication.launchTarget
+        && applicationId !== "com.openwave.settings" && applicationId !== "com.openwave.shell"
+    readonly property var action: backend && backend.appAction && backend.appAction.appId === applicationId
+        ? backend.appAction : ({})
+    readonly property bool actionsReady: !!backend && !backend.uninstallBusy && action.state !== "working"
+    property int actionResultDuration: 4000
+    Timer {
+        interval: page.actionResultDuration
+        running: page.action.state === "done"
+        onTriggered: page.backend.resetAppAction()
+    }
+    function actionDetail(name, idle, working, done) {
+        if (action.name !== name) return idle
+        return action.state === "working" ? working : done
+    }
     function openApplication(application) {
+        if (backend && backend.resetAppAction) backend.resetAppAction()
+        detailsFlick.contentY = 0
         selectedApplication = application
         depth = 1
         if (backend) { backend.loadDetails(application.appId); backend.refreshFileTypes() }
@@ -126,121 +145,171 @@ Item {
             }
         }
     }
-    Flickable {
-        objectName: "settingsAppDetails"
+    Item {
         x: page.depth === 1 ? 0 : page.depth > 1 ? -page.width : page.width
         width: page.width; height: page.height
         enabled: page.depth === 1
-        contentHeight: details.implicitHeight
-        boundsBehavior: Flickable.StopAtBounds
         clip: true
         Behavior on x { NumberAnimation { duration: page.reducedMotion ? 0 : 240; easing.type: Easing.OutCubic } }
-        Column {
-            id: details
+        SettingsRow {
+            id: detailsBack
+            objectName: "settingsAppDetailsBack"
             width: parent.width
-            SettingsRow {
-                objectName: "settingsAppDetailsBack"
-                heading: "‹ " + (page.selectedApplication.name || qsTr("Apps"))
-                onClicked: page.back()
-            }
-            Item {
-                objectName: "settingsAppHeader"
+            heading: "‹ " + (page.selectedApplication.name || qsTr("Apps"))
+            onClicked: page.back()
+        }
+        Flickable {
+            id: detailsFlick
+            objectName: "settingsAppDetails"
+            y: detailsBack.height
+            width: parent.width; height: Math.max(0, parent.height - detailsBack.height)
+            contentHeight: details.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Column {
+                id: details
                 width: parent.width
-                height: 50 + 205 + 25
-                readonly property real textScale: page.largeText ? 1.12 : 1
-                Image {
-                    objectName: "settingsAppHeaderIcon"
-                    x: 0; y: 50; width: 205; height: 205
-                    source: page.selectedApplication.icon || ""
-                    fillMode: Image.PreserveAspectFit
-                    sourceSize.width: 410; sourceSize.height: 410
+                Item {
+                    objectName: "settingsAppHeader"
+                    width: parent.width
+                    height: 50 + 205 + 25
+                    readonly property real textScale: page.largeText ? 1.12 : 1
+                    Image {
+                        objectName: "settingsAppHeaderIcon"
+                        x: 0; y: 50; width: 205; height: 205
+                        source: page.selectedApplication.icon || ""
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.width: 410; sourceSize.height: 410
+                    }
+                    Column {
+                        x: 237; y: 50
+                        width: parent.width - 237 - 10
+                        spacing: 6
+                        Text {
+                            objectName: "settingsAppHeaderName"
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                            text: page.selectedApplication.name || ""
+                            color: "white"; font.family: Fonts.family; font.weight: Font.Normal
+                            font.pixelSize: 42 * parent.parent.textScale
+                        }
+                        Text {
+                            objectName: "settingsAppHeaderId"
+                            width: parent.width; elide: Text.ElideMiddle; textFormat: Text.PlainText
+                            text: page.selectedApplication.androidPackage || page.applicationId
+                            color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
+                            font.pixelSize: 36 * parent.parent.textScale
+                        }
+                        Text {
+                            objectName: "settingsAppHeaderVersion"
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                            visible: text.length > 0
+                            text: page.selectedApplication.version ? qsTr("Version %1").arg(page.selectedApplication.version)
+                                : page.selectedApplication.kind === "android" ? qsTr("Android app")
+                                : page.selectedApplication.kind === "linux" ? qsTr("Linux app") : ""
+                            color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
+                            font.pixelSize: 36 * parent.parent.textScale
+                        }
+                        Text {
+                            objectName: "settingsAppHeaderStorage"
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                            readonly property string usage: page.backend ? page.backend.storageUsage : ""
+                            visible: usage.length > 0 && usage.indexOf(qsTr("Unavailable")) !== 0
+                            text: usage
+                            color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
+                            font.pixelSize: 36 * parent.parent.textScale
+                        }
+                    }
                 }
-                Column {
-                    x: 237; y: 50
-                    width: parent.width - 237 - 10
-                    spacing: 6
-                    Text {
-                        objectName: "settingsAppHeaderName"
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        text: page.selectedApplication.name || ""
-                        color: "white"; font.family: Fonts.family; font.weight: Font.Normal
-                        font.pixelSize: 42 * parent.parent.textScale
-                    }
-                    Text {
-                        objectName: "settingsAppHeaderId"
-                        width: parent.width; elide: Text.ElideMiddle; textFormat: Text.PlainText
-                        text: page.selectedApplication.androidPackage || page.applicationId
-                        color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
-                        font.pixelSize: 36 * parent.parent.textScale
-                    }
-                    Text {
-                        objectName: "settingsAppHeaderVersion"
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        visible: text.length > 0
-                        text: page.selectedApplication.version ? qsTr("Version %1").arg(page.selectedApplication.version)
-                            : page.selectedApplication.kind === "android" ? qsTr("Android app")
-                            : page.selectedApplication.kind === "linux" ? qsTr("Linux app") : ""
-                        color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
-                        font.pixelSize: 36 * parent.parent.textScale
-                    }
-                    Text {
-                        objectName: "settingsAppHeaderStorage"
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        readonly property string usage: page.backend ? page.backend.storageUsage : ""
-                        visible: usage.length > 0 && usage.indexOf(qsTr("Unavailable")) !== 0
-                        text: usage
-                        color: "#d4dadd"; font.family: Fonts.family; font.weight: Font.ExtraLight
-                        font.pixelSize: 36 * parent.parent.textScale
+                Text {
+                    objectName: "settingsAppSettingsHeading"
+                    text: qsTr("App settings"); color: "#e6eaec"; font.family: Fonts.family; font.weight: Font.ExtraLight
+                    font.pixelSize: page.largeText ? 40 : 36
+                    width: parent.width; topPadding: 20; bottomPadding: 16; leftPadding: 16
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        x: -20; width: parent.width + 40; height: 1; color: "#80ffffff"
                     }
                 }
-            }
-            Text {
-                objectName: "settingsAppSettingsHeading"
-                text: qsTr("App settings"); color: "#e6eaec"; font.family: Fonts.family; font.weight: Font.ExtraLight
-                font.pixelSize: page.largeText ? 40 : 36
-                width: parent.width; topPadding: 20; bottomPadding: 16; leftPadding: 16
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    x: -20; width: parent.width + 40; height: 1; color: "#80ffffff"
+                SettingsRow {
+                    objectName: "settingsAppDefaults"
+                    heading: qsTr("Open by default")
+                    detail: qsTr("Choose which app opens each type of file")
+                    largeText: page.largeText
+                    onClicked: { page.depth = 3; if (page.backend) page.backend.refreshFileTypes() }
                 }
-            }
-            SettingsRow {
-                objectName: "settingsAppDefaults"
-                heading: qsTr("Open by default")
-                detail: qsTr("Choose which app opens each type of file")
-                largeText: page.largeText
-                onClicked: { page.depth = 3; if (page.backend) page.backend.refreshFileTypes() }
-            }
-            SettingsRow {
-                objectName: "settingsAppPermissions"
-                heading: qsTr("Permissions")
-                detail: page.permissions && page.permissions.error ? page.permissions.error : qsTr("Change declared or requested permissions")
-                largeText: page.largeText
-                onClicked: { page.depth = 2; if (page.permissions) page.permissions.refreshApplications() }
-            }
-            SettingsRow {
-                objectName: "settingsAppUninstall"
-                visible: !!page.selectedApplication.canUninstall
-                enabled: !!page.backend && !page.backend.uninstallBusy
-                heading: page.backend && page.backend.uninstallBusy ? qsTr("Uninstalling…") : qsTr("Uninstall")
-                detail: qsTr("Remove this app and its saved data")
-                largeText: page.largeText
-                onClicked: page.backend.requestUninstall(page.applicationId)
-            }
-            Text {
-                objectName: "settingsAppLaunchNote"
-                width: parent.width; wrapMode: Text.Wrap; color: "#d4dadd"; font.family: Fonts.family
-                font.pixelSize: page.largeText ? 30 : 25; topPadding: 16; leftPadding: 10
-                visible: !!page.selectedApplication.launchUnavailable
-                text: page.selectedApplication.launchUnavailable || ""
-                textFormat: Text.PlainText
-            }
-            Text {
-                width: parent.width; wrapMode: Text.Wrap; color: "#ffd1d1"; font.family: Fonts.family
-                font.pixelSize: page.largeText ? 30 : 25
-                visible: !!page.backend && page.backend.error.length > 0
-                text: page.backend ? page.backend.error : ""
-                textFormat: Text.PlainText
+                SettingsRow {
+                    objectName: "settingsAppAndroidSettings"
+                    visible: page.android
+                    heading: qsTr("Open Android settings")
+                    detail: qsTr("Open Android Settings to adjust your preferences.")
+                    largeText: page.largeText
+                    onClicked: page.backend.openAndroidSettings(page.applicationId, "settings")
+                }
+                SettingsRow {
+                    objectName: "settingsAppPermissions"
+                    heading: qsTr("Permissions")
+                    detail: !page.android && page.permissions && page.permissions.error ? page.permissions.error
+                        : qsTr("Change declared or requested permissions")
+                    largeText: page.largeText
+                    onClicked: {
+                        if (page.android) page.backend.openAndroidSettings(page.applicationId, "permissions")
+                        else { page.depth = 2; if (page.permissions) page.permissions.refreshApplications() }
+                    }
+                }
+                SettingsRow {
+                    objectName: "settingsAppClearCache"
+                    visible: page.manageable
+                    enabled: page.actionsReady
+                    heading: qsTr("Clear cache")
+                    detail: page.actionDetail("cache", qsTr("This clears the temporary cache used by the app."),
+                        qsTr("Clearing cache…"), qsTr("Cache cleared"))
+                    largeText: page.largeText
+                    onClicked: page.backend.clearCache(page.applicationId)
+                }
+                SettingsRow {
+                    objectName: "settingsAppClearData"
+                    visible: page.manageable
+                    enabled: page.actionsReady
+                    heading: qsTr("Clear data")
+                    detail: page.actionDetail("data", qsTr("This removes the user data to a clean state."),
+                        qsTr("Clearing data…"), qsTr("Data cleared"))
+                    largeText: page.largeText
+                    onClicked: page.backend.requestClearData(page.applicationId)
+                }
+                SettingsRow {
+                    objectName: "settingsAppForceStop"
+                    visible: page.manageable
+                    enabled: page.actionsReady
+                    heading: qsTr("Force stop")
+                    detail: page.actionDetail("stop", qsTr("Force stopping an app may cause misbehavior."),
+                        qsTr("Stopping…"), qsTr("App stopped"))
+                    largeText: page.largeText
+                    onClicked: page.backend.requestForceStop(page.applicationId)
+                }
+                SettingsRow {
+                    objectName: "settingsAppUninstall"
+                    visible: !!page.selectedApplication.canUninstall
+                    enabled: !!page.backend && !page.backend.uninstallBusy
+                    heading: page.backend && page.backend.uninstalling ? qsTr("Uninstalling…") : qsTr("Uninstall")
+                    detail: qsTr("Remove this app and its saved data")
+                    largeText: page.largeText
+                    onClicked: page.backend.requestUninstall(page.applicationId)
+                }
+                Text {
+                    objectName: "settingsAppLaunchNote"
+                    width: parent.width; wrapMode: Text.Wrap; color: "#d4dadd"; font.family: Fonts.family
+                    font.pixelSize: page.largeText ? 30 : 25; topPadding: 16; leftPadding: 10
+                    visible: !!page.selectedApplication.launchUnavailable
+                    text: page.selectedApplication.launchUnavailable || ""
+                    textFormat: Text.PlainText
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap; color: "#ffd1d1"; font.family: Fonts.family
+                    font.pixelSize: page.largeText ? 30 : 25
+                    visible: !!page.backend && page.backend.error.length > 0
+                    text: page.backend ? page.backend.error : ""
+                    textFormat: Text.PlainText
+                }
             }
         }
     }

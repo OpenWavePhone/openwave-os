@@ -66,6 +66,9 @@ EXIT_CANCELLED = 4
 MAX_HANDLERS_TEXT = 65536
 HANDLER_TOKENS = frozenset({'http', 'https', 'mailto', 'tel', 'sms'})
 VIEW_ACTION = 'com.openwave.tinh.action.VIEW_IN'
+SETTINGS_PACKAGE = 'com.android.settings'
+SETTINGS_ACTION = 'android.settings.SETTINGS'
+APP_INFO_ACTION = 'android.settings.APPLICATION_DETAILS_SETTINGS'
 VIEW_SCHEME = 'openwave-view'
 MAX_LINK = 2048
 REMOVE_WAIT_SECONDS = 110
@@ -395,6 +398,15 @@ class Platform:
         self.call(TRANSACTION_SETTINGS_PUT_STRING, 'policy_control', immersive_policy(multi),
                   integer=SETTINGS_GLOBAL)
 
+    def screen(self, action, data=''):
+        multi = self.multi_window()
+        self.prepare(None if multi else 'Waydroid')
+        self.call(TRANSACTION_LAUNCH_INTENT, action, data)
+        if multi:
+            self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', SETTINGS_PACKAGE)
+        self.call(TRANSACTION_SETTINGS_PUT_STRING, 'policy_control', immersive_policy(multi),
+                  integer=SETTINGS_GLOBAL)
+
     def launch(self, package):
         multi = self.multi_window()
         self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', package if multi else 'Waydroid')
@@ -586,6 +598,14 @@ def main(argv):
             if outcome['removed']:
                 return 0
             return EXIT_CANCELLED if outcome.get('cancelled') else 1
+        if argv == ['screen', 'settings']:
+            Platform().screen(SETTINGS_ACTION)
+            print(json.dumps({'opened': 'settings'}))
+            return 0
+        if len(argv) == 3 and argv[:2] == ['screen', 'app'] and valid_package(argv[2]) and argv[2] not in HIDDEN:
+            Platform().screen(APP_INFO_ACTION, 'package:' + argv[2])
+            print(json.dumps({'opened': argv[2]}))
+            return 0
         if len(argv) == 3 and argv[0] == 'view' and valid_package(argv[1]) and argv[1] not in HIDDEN:
             token = link_token(argv[2])
             platform = Platform()

@@ -8,6 +8,7 @@ class ApplicationsBackend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList applications READ applications NOTIFY changed)
     Q_PROPERTY(bool uninstallBusy READ uninstallBusy NOTIFY changed)
+    Q_PROPERTY(bool uninstalling READ uninstalling NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList fileTypes READ fileTypes NOTIFY fileTypesChanged)
@@ -34,6 +35,14 @@ public:
     Q_INVOKABLE void setCategoryDefault(const QString &category, const QString &appId);
     Q_INVOKABLE void setFileDefault(const QString &extension, const QString &appId);
     bool uninstallBusy() const { return m_uninstalling || m_prompt.busy(); }
+    bool uninstalling() const { return m_uninstalling; }
+    Q_PROPERTY(QVariantMap appAction READ appAction NOTIFY changed)
+    QVariantMap appAction() const { return m_action; }
+    Q_INVOKABLE void clearCache(const QString &appId);
+    Q_INVOKABLE void requestClearData(const QString &appId);
+    Q_INVOKABLE void requestForceStop(const QString &appId);
+    Q_INVOKABLE void openAndroidSettings(const QString &appId, const QString &page);
+    Q_INVOKABLE void resetAppAction();
     Q_INVOKABLE void requestUninstall(const QString &appId);
     Q_INVOKABLE void cancelUninstallPrompt() { if (m_prompt.busy()) m_prompt.cancel(); }
 signals:
@@ -58,6 +67,12 @@ private:
     QVariantList m_associationValues;
     bool m_associationsLoaded = false;
     void rebuildFileTypes();
+    void confirmAction(const QString &appId, const QString &name, const QString &title, const QString &body, const QString &accept);
+    void runAction(const QString &appId, const QString &name);
+    QString applicationName(const QString &appId) const;
+    QString m_pendingAction;
+    QString m_pendingActionApp;
+    QVariantMap m_action;
     QString m_error;
     QString m_uninstallError;
     bool m_busy = false, m_again = false;
