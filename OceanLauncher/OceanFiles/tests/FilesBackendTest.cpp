@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include <sys/stat.h>
+#include <fcntl.h>
 
 static bool selectItem(FilesBackend &files, const QString &name)
 {
@@ -41,6 +42,7 @@ private slots:
     void copyingAndMovingSelection();
     void transferRejectsStaleSourceAndCleansFailedCopy();
     void sharedFolderKeepsGroupAccess();
+    void movingAcrossMounts();
     void trashLifecycle();
 };
 
@@ -382,6 +384,54 @@ void FilesBackendTest::sharedFolderKeepsGroupAccess()
 }
 
 QTEST_GUILESS_MAIN(FilesBackendTest)
+void FilesBackendTest::movingAcrossMounts()
+{
+    const QString mount = qEnvironmentVariable("FILES_TEST_MOUNT");
+    if (mount.isEmpty()) QSKIP("Set FILES_TEST_MOUNT to the AndroidData folder of a root with its own mount there.");
+    FilesBackend files("root", QFileInfo(QFileInfo(mount).absolutePath()).absolutePath());
+    const QString root = files.rootPath(), target = root + "/AndroidData";
+    QCOMPARE(target, mount);
+    struct stat home{}, other{};
+    QVERIFY(!::stat(QFile::encodeName(root).constData(), &home));
+    QVERIFY(!::stat(QFile::encodeName(target).constData(), &other));
+    QVERIFY(home.st_dev != other.st_dev);
+    QVERIFY(writeFile(root + "/moved.txt", "payload"));
+    QVERIFY(QDir().mkpath(root + "/Folder/deeper"));
+    QVERIFY(writeFile(root + "/Folder/deeper/inner.txt", "inside"));
+    const struct timespec times[2] = {{1000000000, 0}, {1000000000, 0}};
+    QVERIFY(!::utimensat(AT_FDCWD, QFile::encodeName(root + "/moved.txt").constData(), times, 0));
+
+    files.refresh(); files.setSelectionMode(true);
+    QVERIFY(selectItem(files, "moved.txt")); QVERIFY(selectItem(files, "Folder"));
+    QVERIFY(files.prepareTransfer("move")); QVERIFY(files.goToDirectory(target));
+    QVERIFY2(files.transferSelection(files.currentPath()), qPrintable(files.error()));
+    QVERIFY(files.transferMode().isEmpty());
+    QVERIFY(!QFileInfo::exists(root + "/moved.txt"));
+    QVERIFY(!QFileInfo::exists(root + "/Folder"));
+    QCOMPARE(readFile(target + "/moved.txt"), QByteArray("payload"));
+    QCOMPARE(readFile(target + "/Folder/deeper/inner.txt"), QByteArray("inside"));
+    QCOMPARE(QFileInfo(target + "/moved.txt").lastModified().toSecsSinceEpoch(), qint64(1000000000));
+
+    QVERIFY(writeFile(root + "/moved.txt", "already here"));
+    files.setSelectionMode(true);
+    QVERIFY(selectItem(files, "moved.txt")); QVERIFY(files.prepareTransfer("move"));
+    QVERIFY(files.goToDirectory(target));
+    QVERIFY(!files.transferSelection(files.currentPath()));
+    QCOMPARE(readFile(target + "/moved.txt"), QByteArray("payload"));
+    QCOMPARE(readFile(root + "/moved.txt"), QByteArray("already here"));
+    files.cancelTransfer();
+
+    QVERIFY(QDir().mkpath(root + "/Unreadable"));
+    QVERIFY(writeFile(root + "/Unreadable/kept.txt", "kept"));
+    QVERIFY(!::mkfifo(QFile::encodeName(root + "/Unreadable/fifo").constData(), 0600));
+    files.goToRoot(); files.setSelectionMode(true);
+    QVERIFY(selectItem(files, "Unreadable")); QVERIFY(files.prepareTransfer("move"));
+    QVERIFY(files.goToDirectory(target));
+    QVERIFY(!files.transferSelection(files.currentPath()));
+    QCOMPARE(readFile(root + "/Unreadable/kept.txt"), QByteArray("kept"));
+    QVERIFY(!QFileInfo::exists(target + "/Unreadable"));
+}
+
 void FilesBackendTest::trashLifecycle()
 {
     QTemporaryDir storage;

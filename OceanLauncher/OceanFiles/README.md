@@ -11,7 +11,9 @@ toggle their selection; holding an already selected item keeps it selected.
   folder contents, and starts only after choosing Delete in the confirmation.
 - **Move** or **Copy** captures the selected items and exits selection mode.
   Browse to the destination, then choose **Move here** or **Copy here** in
-  the bottom bar. **Cancel** discards the pending operation.
+  the bottom bar. The pending operation is kept while changing locations
+  through the Locations page, which offers only **Cancel**. **Cancel** discards
+  the pending operation.
 
 New Folder and New File are available outside selection mode. Selection enables
 Delete, Move, Copy and Cancel. Deselecting every item keeps selection mode active
@@ -30,7 +32,11 @@ Recursive operations include hidden contents and use directory handles without
 following symbolic links. Copy preserves links as links. Delete removes links
 inside a selected folder without deleting their targets. Mounted subtrees are
 not traversed. File content and ordinary permission bits are preserved on copy;
-move uses an atomic rename that refuses an existing destination.
+move uses an atomic rename that refuses an existing destination. Between two
+mounts, such as the home folder and Android User Data, a rename is impossible:
+Files copies the item (keeping its modification time), flushes the destination
+and only then removes the original. A failed copy leaves the original in place
+and removes what was partly written.
 
 Backend tests are in `tests/FilesBackendTest.cpp`; dropdown, confirmation and
 destination workflows are tested in `tests/tst_menu.qml`.

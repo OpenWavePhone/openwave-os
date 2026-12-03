@@ -11,6 +11,7 @@
 #include "../OceanSettings/ApplicationsBackend.h"
 #include "../../userspace/openrc/qa/AssociationHarness.h"
 #include "../../userspace/openrc/qa/FilesTrashHarness.h"
+#include "../../userspace/openrc/qa/FilesTransferHarness.h"
 #include <OpenWave/WallpaperClient.h>
 #include <OpenWave/ApplicationChannel.h>
 #include <OpenWave/OpenWavePromptClient.h>
@@ -49,6 +50,7 @@ int main(int argc, char *argv[])
     engine.loadFromModule("OceanFiles", "Main");
     installFilesAssociationHarness(&app, &defaults, &opener, files.rootPath());
     installFilesTrashHarness(&app, &engine, &files);
+    installFilesTransferHarness(&app, &engine, &files);
     const auto openPath = [&files, &engine](const QString &path) {
         const QFileInfo info(path);
         if (info.isSymbolicLink() || !info.exists()) return QStringLiteral("The file is unavailable.");
