@@ -1,0 +1,7 @@
+--- a/qtbase/src/corelib/tools/qmap.h
++++ b/qtbase/src/corelib/tools/qmap.h
+@@ -1015,3 +1015,3 @@
+ 
+-        auto i = d->m.find(keyCopy);
++        auto i = d->m.lower_bound(keyCopy);
+         const auto e = d->m.end();
