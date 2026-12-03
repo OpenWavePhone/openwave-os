@@ -165,7 +165,7 @@ void shareEntry(int parent, const QByteArray &name, int depth = 0)
 }
 
 bool copyEntry(int source, int destination, const QByteArray &name, const struct stat &expected,
-               int depth = 0, int shared = -1)
+               int depth = 0, int shared = -1, bool keepTimes = false)
 {
     if (depth >= 256) return false;
     if (shared < 0) shared = sharedDirectory(destination);
@@ -206,7 +206,7 @@ bool copyEntry(int source, int destination, const QByteArray &name, const struct
                 if (child == "." || child == "..") continue;
                 struct stat info;
                 if (::fstatat(input, child.constData(), &info, AT_SYMLINK_NOFOLLOW)
-                    || info.st_dev != current.st_dev || !copyEntry(input, output, child, info, depth + 1, shared)) {
+                    || info.st_dev != current.st_dev || !copyEntry(input, output, child, info, depth + 1, shared, keepTimes)) {
                     ok = false; break;
                 }
             }
@@ -232,6 +232,10 @@ bool copyEntry(int source, int destination, const QByteArray &name, const struct
         mode_t mode = current.st_mode & 0777;
         if (shared) mode |= S_ISDIR(current.st_mode) ? (0070 | S_ISGID) : 0060;
         ok = ::fchmod(output, mode) == 0;
+    }
+    if (ok && keepTimes) {
+        const struct timespec times[2] = {current.st_atim, current.st_mtim};
+        ::futimens(output, times);
     }
     if (::close(output)) ok = false;
     if (!ok) removeEntry(destination, name, created);
@@ -1036,15 +1040,25 @@ bool FilesBackend::transferSelection(const QString &expectedDirectory)
     }
     const bool moving = m_transferMode == QLatin1String("move");
     bool ok = true;
+    bool originalsLeft = false;
     QVector<DeleteEntry> remaining;
     for (const DeleteEntry &entry : std::as_const(m_transferEntries)) {
         const QByteArray name = QFile::encodeName(entry.name);
         struct stat info;
         const bool unchanged = !::fstatat(m_transferDirectory, name.constData(), &info, AT_SYMLINK_NOFOLLOW)
             && quint64(info.st_dev) == entry.device && quint64(info.st_ino) == entry.inode;
-        const bool completed = ok && unchanged && (moving
-            ? ::syscall(SYS_renameat2, m_transferDirectory, name.constData(), destination, name.constData(), RENAME_NOREPLACE) == 0
-            : copyEntry(m_transferDirectory, destination, name, info));
+        bool completed = false;
+        if (ok && unchanged && !moving) {
+            completed = copyEntry(m_transferDirectory, destination, name, info);
+        } else if (ok && unchanged) {
+            completed = ::syscall(SYS_renameat2, m_transferDirectory, name.constData(), destination, name.constData(),
+                                  RENAME_NOREPLACE) == 0;
+            if (!completed && errno == EXDEV && !isMountRoot(m_transferDirectory, name)
+                    && copyEntry(m_transferDirectory, destination, name, info, 0, -1, true)) {
+                completed = true;
+                if (::syncfs(destination) || !removeEntry(m_transferDirectory, name, info)) originalsLeft = true;
+            }
+        }
         if (completed && moving && sharedDirectory(destination)) shareEntry(destination, name);
         if (!completed) { ok = false; remaining.append(entry); }
     }
@@ -1052,8 +1066,9 @@ bool FilesBackend::transferSelection(const QString &expectedDirectory)
     m_transferEntries = remaining;
     if (ok) { cancelTransfer(); clearError(); }
     else setError(QStringLiteral("Some items could not be transferred. Completed items are kept; retry the remaining items."));
+    if (ok && originalsLeft) setError(QStringLiteral("The items were copied, but some originals could not be removed."));
     refresh();
-    return ok;
+    return ok && !originalsLeft;
 }
 
 void FilesBackend::closePreview()

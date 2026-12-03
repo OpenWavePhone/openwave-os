@@ -628,6 +628,44 @@ Item {
             verify(findChild(findChild(files, "filesLocations"), "filesLocation_android") === null)
         }
 
+        function test_pending_transfer_survives_changing_locations_data() {
+            return [{tag: "copy", mode: "copy"}, {tag: "move", mode: "move"}]
+        }
+        function test_pending_transfer_survives_changing_locations(data) {
+            files.openLocation({key: "downloads", title: "Downloads", path: backend.rootPath + "/Downloads"})
+            backend.setSelectionMode(true)
+            backend.activate(1)
+            files.performOperation(data.mode)
+            compare(backend.transferMode, data.mode)
+            files.back()
+            compare(files.showingLocations, true)
+            compare(backend.transferMode, data.mode)
+            verify(files.operationAvailable("cancel"))
+            for (const key of ["move", "copy", "delete", "rename", "create_folder", "create_file"])
+                verify(!files.operationAvailable(key), key)
+            tryVerify(() => findChild(files, "filesOperationsBar").visible)
+            verify(findChild(files, "filesLocationsFooter").text.indexOf("choose a location") > 0)
+            files.openLocation({key: "documents", title: "Documents", path: backend.rootPath + "/Documents"})
+            compare(backend.transferMode, data.mode)
+            verify(files.operationAvailable(data.mode))
+            files.performOperation(data.mode)
+            compare(backend.transfers, 1)
+            compare(backend.transferDestination, backend.rootPath + "/Documents")
+            compare(backend.transferMode, "")
+        }
+
+        function test_pending_transfer_can_be_cancelled_from_locations() {
+            backend.setSelectionMode(true)
+            backend.activate(1)
+            files.performOperation("copy")
+            files.showLocations()
+            compare(backend.transferMode, "copy")
+            files.performOperation("cancel")
+            compare(backend.transferMode, "")
+            compare(findChild(files, "filesLocationsFooter").text, "Locations")
+            verify(!findChild(files, "filesOperationsBar").visible)
+        }
+
         function test_opening_locations_and_network_placeholder() {
             files.showLocations()
             files.openLocation(files.locations[1])
