@@ -1,0 +1,59 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=gallery '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+APP=com.openwave.photos
+APPD_LOG=/run/openwave/appd.stderr.log
+say() { printf 'GALLERY_QA %s\n' "$*"; }
+fail() { printf 'GALLERY_QA_FAIL %s\n' "$*"; }
+apps() {
+    /usr/bin/gdbus call --system --timeout 10 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1."$@" 2>&1
+}
+lines() { $B sed 's/\\n/\n/g' "$APPD_LOG" 2>/dev/null | $B grep -a -o 'GALLERY_QA [^"\\]*'; }
+ocean() { $B grep -a 'GALLERY_QA prompt' /run/user/1000/openwave-logs/ocean.stderr.log 2>/dev/null; }
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+tries=0
+until $B grep -q ' /Data/Users/ocean/AndroidData ' /proc/mounts; do
+    tries=$((tries + 1)); [ "$tries" -lt 300 ] || { fail "AndroidData never mounted"; break; }
+    $B sleep 1
+done
+say "mount: $($B grep ' /Data/Users/ocean/AndroidData ' /proc/mounts | $B cut -c1-160)"
+android_state() {
+    /usr/bin/gdbus call --system --timeout 10 --dest org.openwave.Android --object-path /org/openwave/Android \
+        --method org.openwave.Android1.GetState 2>&1 | $B sed -n "s/.*'state': <'\([a-z]*\)'>.*/\1/p"
+}
+tries=0
+until [ "$(android_state)" = running ]; do
+    tries=$((tries + 1)); [ "$tries" -lt 150 ] || { fail "Android never reported running: $(android_state)"; break; }
+    $B sleep 2
+done
+say "android $(android_state) at $($B cut -d' ' -f1 /proc/uptime)"
+$B sleep 45
+tries=0
+while :; do
+    result=$(apps Launch "$APP" "@as []")
+    case "$result" in *rror*) ;; *) break ;; esac
+    tries=$((tries + 1)); [ "$tries" -lt 60 ] || { fail "launch refused: $result"; break; }
+    $B sleep 2
+done
+say "launched: $result"
+say "host camera: $($B stat -c '%n %u:%g %a' /var/lib/waydroid-user/data/media/0/DCIM /var/lib/waydroid-user/data/media/0/DCIM/Camera /var/lib/waydroid-user/data/media/0/DCIM/Camera/qa-android.jpg 2>&1 | $B tr '\n' ' ')"
+say "host sees: $($B stat -c '%u:%g %a %i' /Data/Users/ocean/AndroidData 2>&1) media0=$($B stat -c '%u:%g %a %i' /var/lib/waydroid-user/data/media/0 2>&1)"
+say "waydroid: $($B pidof waydroidd lxc-start 2>&1 | $B tr '\n' ' ')"
+tries=0
+until lines | $B grep -q 'GALLERY_QA DONE'; do
+    tries=$((tries + 1)); [ "$tries" -lt 100 ] || { fail "harness never finished"; apps Terminate "$APP" >/dev/null; $B sleep 5; break; }
+    $B sleep 2
+done
+lines | $B cut -c1-300 | $B sed 's/^/GALLERY_QA SEEN /'
+say "running: $(apps GetRunningApplications | $B head -c 600)"
+/System/Services/loggerctl --app com.openwave.photos 2>/dev/null | $B tail -n 20 | $B cut -c1-260 | $B sed 's/^/GALLERY_QA LOG /'
+$B sed 's/\\n/\n/g' "$APPD_LOG" 2>/dev/null | $B grep -a -i -E 'photos|qml|library|bwrap|cannot|denied|error' | $B tail -n 30 | $B cut -c1-260 | $B sed 's/^/GALLERY_QA APPDLOG /'
+ocean | $B sed 's/.*GALLERY_QA /GALLERY_QA SEEN OCEAN /' | $B cut -c1-300
+$B grep -a -i 'trash' "$APPD_LOG" 2>/dev/null | $B sed 's/\\n/\n/g' | $B tail -n 12 | $B cut -c1-260 | $B sed 's/^/GALLERY_QA APPD /'
+dmesg | $B grep -a 'avc:' | $B grep -a -E 'openwave_trash_t|openwave-trash' | $B sed 's/^\[[^]]*\] //; s/audit([^)]*)//; s/pid=[0-9]* //; s/ ino=[0-9]*//' | $B sort | $B uniq -c | $B sed 's/^/GALLERY_QA AVC /'
+/System/Services/loggerctl --source kernel --code selinux.denied 2>/dev/null | $B grep -a -E 'photos|\[app\]|trash' | $B tail -n 25 | $B cut -c1-300 | $B sed 's/^/GALLERY_QA DENIED /'
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

@@ -83,6 +83,42 @@ Item {
                 PathLine { x: 32; y: 41 }
             }
             ShapePath {
+                strokeColor: glyph.kind === "trash" ? glyph.color : "transparent"
+                strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                startX: 9; startY: 13
+                PathLine { x: 39; y: 13 }
+                PathMove { x: 18; y: 13 }
+                PathLine { x: 18; y: 8 }
+                PathLine { x: 30; y: 8 }
+                PathLine { x: 30; y: 13 }
+                PathMove { x: 13; y: 13 }
+                PathLine { x: 15; y: 41 }
+                PathLine { x: 33; y: 41 }
+                PathLine { x: 35; y: 13 }
+            }
+            ShapePath {
+                strokeColor: glyph.kind === "album" ? glyph.color : "transparent"
+                strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                startX: 6; startY: 12
+                PathLine { x: 19; y: 12 }
+                PathLine { x: 24; y: 17 }
+                PathLine { x: 42; y: 17 }
+                PathLine { x: 42; y: 39 }
+                PathLine { x: 6; y: 39 }
+                PathLine { x: 6; y: 12 }
+                PathMove { x: 30; y: 24 }
+                PathLine { x: 30; y: 34 }
+                PathMove { x: 25; y: 29 }
+                PathLine { x: 35; y: 29 }
+            }
+            ShapePath {
+                strokeColor: glyph.kind === "check" ? glyph.color : "transparent"
+                strokeWidth: 3; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                startX: 11; startY: 25
+                PathLine { x: 20; y: 34 }
+                PathLine { x: 37; y: 15 }
+            }
+            ShapePath {
                 strokeColor: glyph.kind === "close" ? glyph.color : "transparent"
                 strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                 startX: 9; startY: 9

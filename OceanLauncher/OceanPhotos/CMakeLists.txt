@@ -5,9 +5,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 QuickDialogs2 Svg Network)
 qt_standard_project_setup(REQUIRES 6.10)
 qt_add_executable(appOceanPhotos main.cpp GalleryLibrary.cpp GalleryLibrary.h)
+if(CMAKE_CROSSCOMPILING)
+    target_sources(appOceanPhotos PRIVATE GalleryTrash.cpp GalleryTrash.h)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GALLERY_GIO REQUIRED IMPORTED_TARGET gio-2.0)
+    target_link_libraries(appOceanPhotos PRIVATE PkgConfig::GALLERY_GIO)
+endif()
 qt_add_qml_module(appOceanPhotos
     URI OceanPhotos VERSION 1.0
-    QML_FILES Main.qml GalleryGlyph.qml PhotoTile.qml PhotoPager.qml CrossfadeTitle.qml
+    QML_FILES Main.qml GalleryGlyph.qml GlyphButton.qml PillButton.qml PhotoTile.qml PhotoPager.qml CrossfadeTitle.qml
+        TileGrid.qml PhotoViewer.qml AlbumPicker.qml Moments.qml
     RESOURCES assets/icon.svg)
 if(NOT CMAKE_CROSSCOMPILING)
 set(font_files)
@@ -20,8 +27,8 @@ qt_add_resources(appOceanPhotos gallery_fonts PREFIX /Gallery FILES ${font_files
 endif()
 target_link_libraries(appOceanPhotos PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Svg Qt6::Network)
 if(CMAKE_CROSSCOMPILING)
-    find_package(OpenWaveSDK REQUIRED COMPONENTS Fonts Theme Controls Application FileChooser Applications Wallpaper)
-    target_link_libraries(appOceanPhotos PRIVATE OpenWave::Fonts OpenWave::Theme OpenWave::Controls OpenWave::Application OpenWave::FileChooser OpenWave::Applications OpenWave::Wallpaper)
+    find_package(OpenWaveSDK REQUIRED COMPONENTS Fonts Theme Controls Application FileChooser Applications Wallpaper Identity)
+    target_link_libraries(appOceanPhotos PRIVATE OpenWave::Fonts OpenWave::Theme OpenWave::Controls OpenWave::Application OpenWave::FileChooser OpenWave::Applications OpenWave::Wallpaper OpenWave::Identity)
     target_compile_definitions(appOceanPhotos PRIVATE OPENWAVE_PHOTOS_SYSTEM_FONTS)
 endif()
 if(CMAKE_CROSSCOMPILING)
