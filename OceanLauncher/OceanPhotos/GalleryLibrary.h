@@ -1,4 +1,5 @@
 #pragma once
+#include "AlbumDb.h"
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
@@ -42,7 +43,11 @@ public:
     Q_INVOKABLE int importImage(const QUrl &image, const QString &name);
     Q_INVOKABLE void toggleFavorite(const QString &path);
     Q_INVOKABLE void setFavorites(const QStringList &paths, bool favorite);
+    Q_INVOKABLE bool createAlbum(const QString &name, const QStringList &paths);
     Q_INVOKABLE bool addToAlbum(const QString &name, const QStringList &paths);
+    Q_INVOKABLE bool removeFromAlbum(const QString &name, const QStringList &paths);
+    Q_INVOKABLE bool renameAlbum(const QString &from, const QString &to);
+    Q_INVOKABLE bool deleteAlbum(const QString &name);
     Q_INVOKABLE QStringList userAlbums() const;
     Q_INVOKABLE void removePaths(const QStringList &paths);
     Q_INVOKABLE int indexOfPath(const QString &path) const;
@@ -60,13 +65,17 @@ private:
     void decorate(QVariantMap &photo) const;
     void redecorate();
     void loadState();
-    void saveState();
+    bool reloadState();
+    void exportState() const;
+    bool stored(bool saved);
+    QStringList knownPaths(const QStringList &paths) const;
     int appendImage(const QString &path, const QString &album = {}, const QString &date = {});
     QVariantList m_photos;
     QString m_error;
     QTemporaryDir m_imports;
     QString m_storage;
     QString m_root;
+    AlbumDb m_db;
     QSet<QString> m_favorites;
     QHash<QString, QStringList> m_albums;
     QStringList m_albumOrder;

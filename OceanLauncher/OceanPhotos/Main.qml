@@ -36,6 +36,10 @@ WRApplicationWindow {
     property var viewerPaths: []
     property string viewerPath: ""
     property bool albumPicking: false
+    property string choosingFor: ""
+    property bool choosingNew: false
+    property string albumPrompt: ""
+    property string albumPromptError: ""
     property string toastText: ""
     property string undoToken: ""
     property var pendingTrash: []
@@ -49,6 +53,7 @@ WRApplicationWindow {
         for (let index = 0; index < photos.length; ++index) {
             const photo = photos[index]
             if (albumFilter.length && photo.album !== albumFilter && !(photo.albumKeys || []).includes(albumFilter)) continue
+            if (choosingFor.length && !choosingNew && (photo.albumKeys || []).includes("user:" + choosingFor)) continue
             if (query.length && !(photo.title + " " + photo.album + " " + (photo.monthLabel || photo.dateLabel || "") + " " + (photo.yearLabel || "")).toLowerCase().includes(query)) continue
             result.push(Object.assign({}, photo, {index: index, key: photo.path || String(index)}))
         }
@@ -65,6 +70,7 @@ WRApplicationWindow {
     }
     readonly property var albumEntry: (library.albums || []).find(album => album.key === albumFilter || album.name === albumFilter) || null
     readonly property var selectedKeys: Object.keys(selected)
+    readonly property string userAlbumName: albumFilter.startsWith("user:") ? albumFilter.slice(5) : ""
     width: 768; height: 1366
     visible: true; title: qsTr("Gallery"); color: "#454e53"
     font.family: Fonts.family
@@ -144,6 +150,8 @@ WRApplicationWindow {
     function back() {
         if (menu.opened) { menu.close(); return }
         if (slideshow) { stopSlideshow(); return }
+        if (albumPrompt.length) { albumPrompt = ""; return }
+        if (choosingFor.length) { cancelChoosing(); return }
         if (viewer.albumPicking) { viewer.albumPicking = false; return }
         if (albumPicking) { albumPicking = false; return }
         if (viewer.infoOpen) { viewer.infoOpen = false; return }
@@ -179,6 +187,57 @@ WRApplicationWindow {
         selecting = false; selected = ({})
         albumFilter = ""
         currentPage = "albums"
+    }
+    function askAlbum(mode) {
+        albumPromptError = ""
+        albumPrompt = mode
+    }
+    function confirmAlbum(name) {
+        const mode = albumPrompt
+        const current = userAlbumName
+        if (mode === "delete") {
+            albumPrompt = ""
+            closeAlbum()
+            if (library.deleteAlbum(current)) showToast(qsTr("Album deleted"))
+            else showToast(qsTr("The album could not be deleted."))
+            return
+        }
+        if (mode === "rename" && name === current) { albumPrompt = ""; return }
+        if (library.userAlbums().includes(name)) { albumPromptError = qsTr("There is already an album with this name."); return }
+        albumPrompt = ""
+        if (mode === "new") beginChoosing(name, true)
+        else if (library.renameAlbum(current, name)) albumFilter = "user:" + name
+        else showToast(qsTr("The album could not be renamed."))
+    }
+    function beginChoosing(name, isNew) {
+        choosingFor = name; choosingNew = isNew
+        searching = false; albumFilter = ""; currentPage = "photos"
+        selected = ({}); selecting = true
+    }
+    function endChoosing() {
+        selecting = false; selected = ({})
+        choosingFor = ""; choosingNew = false
+    }
+    function cancelChoosing() {
+        const back = choosingNew ? "" : "user:" + choosingFor
+        endChoosing()
+        if (back.length) openAlbum(back, null)
+        else currentPage = "albums"
+    }
+    function finishChoosing() {
+        const name = choosingFor
+        const paths = pathsOf(selectedKeys)
+        const done = choosingNew ? library.createAlbum(name, paths) : library.addToAlbum(name, paths)
+        if (!done) { showToast(qsTr("The album could not be saved.")); return }
+        endChoosing()
+        openAlbum("user:" + name, null)
+    }
+    function removeSelectedFromAlbum() {
+        const paths = pathsOf(selectedKeys)
+        if (!paths.length) return
+        if (!library.removeFromAlbum(userAlbumName, paths)) { showToast(qsTr("The album could not be saved.")); return }
+        selecting = false; selected = ({})
+        showToast(paths.length === 1 ? qsTr("1 photo removed from the album") : qsTr("%1 photos removed from the album").arg(paths.length))
     }
     function choosePhotos(single) {
         if (!portalClient) { if (single) imageDialog.open(); else folderDialog.open(); return }
@@ -264,32 +323,45 @@ WRApplicationWindow {
             id: collection
             x: 0; y: status.height; width: parent.width; height: parent.height - y
             visible: !root.viewerOpen || !viewer.settled
-            readonly property string heading: root.selecting ? (root.selectedKeys.length === 1 ? qsTr("1 selected") : qsTr("%1 selected").arg(root.selectedKeys.length))
+            readonly property string heading: root.choosingFor.length && !root.selectedKeys.length ? qsTr("Add photos")
+                : root.selecting ? (root.selectedKeys.length === 1 ? qsTr("1 selected") : qsTr("%1 selected").arg(root.selectedKeys.length))
                 : root.albumFilter.length ? (root.albumEntry ? root.albumEntry.name : root.albumFilter)
                 : root.currentPage === "albums" ? qsTr("Albums") : qsTr("Gallery")
 
             GlyphButton { x: 12; y: 28; visible: root.albumFilter.length > 0 && !root.selecting; kind: "back"; Accessible.name: qsTr("Back to albums"); onClicked: root.closeAlbum() }
             CrossfadeTitle {
-                x: root.albumFilter.length && !root.selecting ? 96 : 40; y: 30; width: 440; height: 80
+                x: root.albumFilter.length && !root.selecting ? 96 : 40; y: 30; height: 80
+                width: Math.min(440, (addButton.visible ? addButton.x : parent.width - 180) - x - 12)
                 text: collection.heading
                 color: "white"; font: Qt.font({family: Fonts.family, pixelSize: 64, weight: Font.ExtraLight})
                 animate: !root.captureMode && !root.reducedMotion
                 horizontalAlignment: Text.AlignLeft
             }
             Text {
-                x: 42; y: 112; visible: !root.selecting
-                text: root.library.scanning === true && !root.library.photos.length ? qsTr("Looking for photos…")
+                objectName: "gallerySubtitle"
+                x: 42; y: 112; width: parent.width - 84; elide: Text.ElideRight
+                visible: !root.selecting || root.choosingFor.length > 0
+                text: root.choosingFor.length ? qsTr("to “%1”").arg(root.choosingFor)
+                    : root.library.scanning === true && !root.library.photos.length ? qsTr("Looking for photos…")
                     : root.currentPage === "albums" && !root.albumFilter.length
                         ? ((root.library.albums || []).length === 1 ? qsTr("1 album") : qsTr("%1 albums").arg((root.library.albums || []).length))
                     : root.visiblePhotos.length === 1 ? qsTr("1 photo") : qsTr("%1 photos").arg(root.visiblePhotos.length)
                 color: "#e4e9eb"; font.pixelSize: 26; font.weight: Font.Light
             }
             GlyphButton {
+                id: addButton
+                objectName: "galleryAlbumAdd"
+                x: parent.width - 260; y: 36; kind: "plus"
+                visible: !root.selecting && (root.userAlbumName.length > 0 || (root.currentPage === "albums" && !root.albumFilter.length))
+                Accessible.name: root.userAlbumName.length ? qsTr("Add photos to this album") : qsTr("New album")
+                onClicked: root.userAlbumName.length ? root.beginChoosing(root.userAlbumName, false) : root.askAlbum("new")
+            }
+            GlyphButton {
                 x: parent.width - 180; y: 36; visible: !root.selecting; kind: "search"; Accessible.name: qsTr("Search photos")
                 onClicked: { root.searching = !root.searching; if (root.searching) { root.currentPage = "photos"; root.albumFilter = ""; search.forceActiveFocus() } }
             }
             GlyphButton {
-                x: parent.width - 100; y: 36; visible: !root.selecting; kind: "menu"; Accessible.name: qsTr("Gallery menu")
+                objectName: "galleryMenuButton"; x: parent.width - 100; y: 36; visible: !root.selecting; kind: "menu"; Accessible.name: qsTr("Gallery menu")
                 onClicked: menu.open()
             }
             GlyphButton { x: parent.width - 100; y: 36; visible: root.selecting; kind: "close"; Accessible.name: qsTr("Stop selecting"); onClicked: root.back() }
@@ -371,6 +443,13 @@ WRApplicationWindow {
                             }
                         }
                         Item { id: cover; x: 30; y: 18; width: stack.width - 60; height: width }
+                        Rectangle {
+                            objectName: "galleryAlbumEmpty"
+                            anchors.fill: cover; radius: 20
+                            visible: stack.modelData.count === 0
+                            color: stack.down ? "#20ffffff" : "transparent"
+                            border.color: "#a6ffffff"; border.width: 2
+                        }
                         Text {
                             x: 30; anchors.top: cover.bottom; anchors.topMargin: 22; width: cover.width; elide: Text.ElideRight
                             text: stack.modelData.name; color: "white"; font.family: Fonts.family; font.pixelSize: 34; font.weight: Font.Light
@@ -386,7 +465,7 @@ WRApplicationWindow {
 
             Column {
                 x: 70; y: 420; width: parent.width - 140; spacing: 28
-                visible: root.visiblePhotos.length === 0 && root.currentPage === "photos" && root.library.scanning !== true
+                visible: root.visiblePhotos.length === 0 && root.currentPage === "photos" && !root.choosingFor.length && root.library.scanning !== true
                 Image { width: 160; height: 160; source: "assets/icon.svg"; anchors.horizontalCenter: parent.horizontalCenter }
                 Text { width: parent.width; text: root.searching ? qsTr("No matching photos") : qsTr("Your photos, in one place"); color: "white"; font.pixelSize: 42; font.weight: Font.ExtraLight; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
                 Text {
@@ -395,6 +474,22 @@ WRApplicationWindow {
                     color: "#dfe5e8"; font.pixelSize: 28; font.weight: Font.Light; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                 }
                 PillButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !root.searching && !root.hasLibrary; text: root.portalClient ? qsTr("Add photos") : qsTr("Choose a folder"); onClicked: root.choosePhotos(false) }
+            }
+
+            Column {
+                objectName: "galleryAlbumNothing"
+                x: 70; y: 420; width: parent.width - 140; spacing: 28
+                visible: root.visiblePhotos.length === 0 && (root.choosingFor.length > 0 || (root.userAlbumName.length > 0 && !root.selecting))
+                Text {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                    text: root.choosingFor.length ? qsTr("No other photos to add") : qsTr("No photos in this album yet")
+                    color: "white"; font.family: Fonts.family; font.pixelSize: 42; font.weight: Font.ExtraLight
+                }
+                PillButton {
+                    objectName: "galleryAlbumFill"
+                    anchors.horizontalCenter: parent.horizontalCenter; visible: !root.choosingFor.length; text: qsTr("Add photos")
+                    onClicked: root.beginChoosing(root.userAlbumName, false)
+                }
             }
 
             Rectangle {
@@ -444,7 +539,21 @@ WRApplicationWindow {
                 visible: y < parent.height
                 Behavior on y { NumberAnimation { duration: root.captureMode || root.reducedMotion ? 0 : 220; easing.type: Easing.OutCubic } }
                 Row {
-                    anchors.centerIn: parent; spacing: 40
+                    anchors.centerIn: parent; spacing: 20
+                    visible: root.choosingFor.length > 0
+                    PillButton { objectName: "galleryChooseCancel"; text: qsTr("Cancel"); onClicked: root.cancelChoosing() }
+                    PillButton {
+                        objectName: "galleryChooseDone"
+                        strong: true
+                        enabled: root.choosingNew || root.selectedKeys.length > 0
+                        text: root.choosingNew ? qsTr("Create album") : qsTr("Add to album")
+                        onClicked: root.finishChoosing()
+                    }
+                }
+                Row {
+                    anchors.centerIn: parent; spacing: root.userAlbumName.length ? 16 : 40
+                    visible: !root.choosingFor.length
+                    GlyphButton { objectName: "gallerySelectionRemove"; kind: "remove"; caption: qsTr("Remove"); width: 130; height: 100; visible: root.userAlbumName.length > 0; enabled: root.selectedKeys.length > 0; onClicked: root.removeSelectedFromAlbum() }
                     GlyphButton { kind: "heart"; caption: qsTr("Favourite"); width: 130; height: 100; enabled: root.selectedKeys.length > 0; onClicked: root.favoriteSelected() }
                     GlyphButton { kind: "album"; caption: qsTr("Add to"); width: 130; height: 100; enabled: root.selectedKeys.length > 0; onClicked: root.albumPicking = true }
                     GlyphButton { objectName: "gallerySelectionTrash"; kind: "trash"; caption: qsTr("Trash"); width: 130; height: 100; visible: root.trashClient !== null; enabled: root.selectedKeys.length > 0; onClicked: root.trashPaths(root.pathsOf(root.selectedKeys)) }
@@ -481,6 +590,18 @@ WRApplicationWindow {
             reducedMotion: root.reducedMotion || root.captureMode
             onPicked: name => { root.albumPicking = false; root.addSelectedToAlbum(name) }
             onDismissed: root.albumPicking = false
+        }
+
+        AlbumPrompt {
+            objectName: "galleryAlbumDialog"
+            anchors.fill: parent
+            mode: root.albumPrompt
+            albumName: root.userAlbumName
+            error: root.albumPromptError
+            reducedMotion: root.reducedMotion || root.captureMode
+            onConfirmed: name => root.confirmAlbum(name)
+            onDismissed: root.albumPrompt = ""
+            onEdited: root.albumPromptError = ""
         }
 
         Moments {
@@ -523,6 +644,7 @@ WRApplicationWindow {
         }
         Popup {
             id: menu
+            objectName: "galleryMenu"
             scale: root.uiScale
             x: screen.width - 378; y: status.height + 116; width: 340; padding: 18
             transformOrigin: Item.TopRight
@@ -530,12 +652,14 @@ WRApplicationWindow {
             contentItem: Column {
                 Repeater {
                     model: [{label: qsTr("Select"), action: "select"}, {label: qsTr("Slideshow"), action: "slideshow"}]
+                        .concat(root.userAlbumName.length ? [{label: qsTr("Rename album"), action: "rename"}, {label: qsTr("Delete album"), action: "delete"}] : [])
                         .concat(root.hasLibrary ? [{label: qsTr("Refresh"), action: "refresh"}]
                             : [{label: qsTr("Open image"), action: "open"}, {label: root.portalClient ? qsTr("Add photos") : qsTr("Choose folder"), action: "add"}])
                     AbstractButton {
                         required property var modelData
                         objectName: "galleryMenu_" + modelData.action
                         width: parent.width; height: 76
+                        focusPolicy: Qt.NoFocus
                         Accessible.name: modelData.label
                         background: Rectangle { radius: 26; color: parent.down ? "#20ffffff" : "transparent" }
                         contentItem: Text { text: parent.modelData.label; color: "white"; font.family: Fonts.family; font.pixelSize: 34; font.weight: Font.Light; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
@@ -544,6 +668,7 @@ WRApplicationWindow {
                             const action = modelData.action
                             if (action === "select") { if (!root.albumFilter.length) root.currentPage = "photos"; root.selected = ({}); root.selecting = true }
                             if (action === "slideshow") root.startSlideshow()
+                            if (action === "rename" || action === "delete") root.askAlbum(action)
                             if (action === "refresh") root.library.refresh()
                             if (action === "open") root.choosePhotos(true)
                             if (action === "add") root.choosePhotos(false)

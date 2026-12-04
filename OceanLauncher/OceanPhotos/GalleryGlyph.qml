@@ -112,6 +112,27 @@ Item {
                 PathLine { x: 35; y: 29 }
             }
             ShapePath {
+                strokeColor: glyph.kind === "plus" ? glyph.color : "transparent"
+                strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                startX: 24; startY: 6
+                PathLine { x: 24; y: 42 }
+                PathMove { x: 6; y: 24 }
+                PathLine { x: 42; y: 24 }
+            }
+            ShapePath {
+                strokeColor: glyph.kind === "remove" ? glyph.color : "transparent"
+                strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                startX: 6; startY: 12
+                PathLine { x: 19; y: 12 }
+                PathLine { x: 24; y: 17 }
+                PathLine { x: 42; y: 17 }
+                PathLine { x: 42; y: 39 }
+                PathLine { x: 6; y: 39 }
+                PathLine { x: 6; y: 12 }
+                PathMove { x: 18; y: 28 }
+                PathLine { x: 30; y: 28 }
+            }
+            ShapePath {
                 strokeColor: glyph.kind === "check" ? glyph.color : "transparent"
                 strokeWidth: 3; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                 startX: 11; startY: 25

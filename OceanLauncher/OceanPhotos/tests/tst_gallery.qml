@@ -18,7 +18,13 @@ Item {
         property var favorited: []
         property var albumAdds: []
         signal changed()
-        function userAlbums() { return ["Trips"] }
+        property var names: ["Trips"]
+        property var calls: []
+        function userAlbums() { return names }
+        function createAlbum(name, paths) { calls = ["create", name, paths.join(",")]; return true }
+        function removeFromAlbum(name, paths) { calls = ["remove", name, paths.join(",")]; return true }
+        function renameAlbum(from, to) { calls = ["rename", from, to]; return true }
+        function deleteAlbum(name) { calls = ["delete", name]; return true }
         function refresh() {}
         function toggleFavorite(path) { favorited = favorited.concat([path]) }
         function setFavorites(paths, value) { favorited = paths }
@@ -64,6 +70,8 @@ Item {
             gallery.albumFilter = ""; gallery.slideshow = false; gallery.infoOpen = false
             gallery.portalClient = null; portal.kind = ""; portal.busy = false
             gallery.trashClient = null; gallery.toastText = ""; gallery.undoToken = ""; gallery.level = 0
+            gallery.choosingFor = ""; gallery.choosingNew = false; gallery.albumPrompt = ""; gallery.albumPromptError = ""
+            library.calls = []; library.albumAdds = []
             wait(20)
         }
         function swipePhoto(dx, dy, touchInput) {
@@ -356,6 +364,143 @@ Item {
             compare(portal.kind, "multiple")
             portal.completed([{name: "photo.png", temporaryCopy: () => "file:///tmp/test.png"}])
             compare(gallery.viewerOpen, false); compare(gallery.currentPage, "photos")
+        }
+        function withAlbum(body) {
+            const photos = library.photos, albums = library.albums
+            library.photos = photos.map((photo, i) => Object.assign({}, photo, {path: "/home/p" + i, albumKeys: i === 0 ? ["user:Trips"] : []}))
+            library.albums = [{key: "user:Trips", name: "Trips", user: true, count: 1, covers: [""], cover: ""}]
+            body()
+            library.photos = photos
+            library.albums = albums
+        }
+        function dialog(name) { return findChild(gallery, name) }
+        function test_plusOnAlbumsCreatesAnAlbumFromChosenPhotos() {
+            withAlbum(() => {
+                const plus = dialog("galleryAlbumAdd")
+                verify(!plus.visible)
+                gallery.currentPage = "albums"
+                verify(plus.visible)
+                mouseClick(plus)
+                compare(gallery.albumPrompt, "new")
+                const field = dialog("galleryAlbumName")
+                tryVerify(() => field.focus)
+                verify(!dialog("galleryAlbumPromptConfirm").enabled)
+                field.text = "Trips"
+                mouseClick(dialog("galleryAlbumPromptConfirm"))
+                compare(gallery.albumPrompt, "new")
+                verify(dialog("galleryAlbumPromptError").visible)
+                verify(field.focus)
+                field.text = "  Winter  "
+                compare(gallery.albumPromptError, "")
+                mouseClick(dialog("galleryAlbumPromptConfirm"))
+                compare(gallery.albumPrompt, "")
+                compare(gallery.choosingFor, "Winter")
+                verify(gallery.selecting)
+                compare(gallery.visiblePhotos.length, 2)
+                compare(dialog("gallerySubtitle").text, "to “Winter”")
+                gallery.tileTapped("/home/p1")
+                tryVerify(() => dialog("galleryChooseDone").visible)
+                tryCompare(dialog("gallerySelectionBar"), "y", dialog("gallerySelectionBar").parent.height - 156)
+                mouseClick(dialog("galleryChooseDone"))
+                compare(library.calls.join("|"), "create|Winter|/home/p1")
+                compare(gallery.choosingFor, "")
+                compare(gallery.albumFilter, "user:Winter")
+                verify(!gallery.selecting)
+            })
+        }
+        function test_cancellingTheChoiceCreatesNothing() {
+            withAlbum(() => {
+                gallery.currentPage = "albums"
+                gallery.beginChoosing("Winter", true)
+                gallery.back()
+                compare(library.calls.length, 0)
+                compare(gallery.choosingFor, "")
+                compare(gallery.currentPage, "albums")
+                verify(!gallery.selecting)
+            })
+        }
+        function test_albumPlusOffersOnlyPhotosNotAlreadyInIt() {
+            withAlbum(() => {
+                gallery.openAlbum("user:Trips", null)
+                compare(gallery.visiblePhotos.length, 1)
+                mouseClick(dialog("galleryAlbumAdd"))
+                compare(gallery.choosingFor, "Trips")
+                compare(gallery.visiblePhotos.length, 1)
+                compare(gallery.visiblePhotos[0].path, "/home/p1")
+                verify(!dialog("galleryChooseDone").enabled)
+                gallery.tileTapped("/home/p1")
+                gallery.finishChoosing()
+                compare(library.albumAdds.join("|"), "Trips|1")
+                compare(gallery.albumFilter, "user:Trips")
+            })
+        }
+        function test_selectedPhotosCanBeRemovedFromYourAlbumOnly() {
+            withAlbum(() => {
+                gallery.openAlbum("user:Trips", null)
+                gallery.tileHeld("/home/p0")
+                const remove = dialog("gallerySelectionRemove")
+                tryVerify(() => remove.visible)
+                gallery.removeSelectedFromAlbum()
+                compare(library.calls.join("|"), "remove|Trips|/home/p0")
+                verify(!gallery.selecting)
+                gallery.albumFilter = "folder:Landscapes"; gallery.selecting = true
+                verify(!remove.visible)
+                verify(!dialog("galleryAlbumAdd").visible)
+            })
+        }
+        function test_renameFromTheMenuKeepsTheKeyboardOnTheName() {
+            withAlbum(() => {
+                gallery.requestActivate()
+                tryVerify(() => gallery.active)
+                gallery.openAlbum("user:Trips", null)
+                const header = dialog("galleryMenuButton")
+                verify(header.visible)
+                mouseClick(header)
+                const menu = dialog("galleryMenu")
+                tryVerify(() => menu.opened)
+                const entry = findChild(menu.contentItem, "galleryMenu_rename")
+                mouseClick(entry)
+                compare(gallery.albumPrompt, "rename")
+                tryVerify(() => !menu.visible)
+                verify(dialog("galleryAlbumName").activeFocus)
+                gallery.back()
+            })
+        }
+        function test_renameAndDeleteAskFirst() {
+            withAlbum(() => {
+                gallery.openAlbum("user:Trips", null)
+                gallery.askAlbum("rename")
+                compare(dialog("galleryAlbumName").text, "Trips")
+                dialog("galleryAlbumName").text = "Journeys"
+                mouseClick(dialog("galleryAlbumPromptConfirm"))
+                compare(library.calls.join("|"), "rename|Trips|Journeys")
+                compare(gallery.albumFilter, "user:Journeys")
+                library.calls = []
+                gallery.albumFilter = "user:Trips"
+                gallery.askAlbum("delete")
+                compare(dialog("galleryAlbumPromptTitle").text, "Delete “Trips”?")
+                verify(!dialog("galleryAlbumName").visible)
+                gallery.back()
+                compare(library.calls.length, 0)
+                gallery.askAlbum("delete")
+                mouseClick(dialog("galleryAlbumPromptConfirm"))
+                compare(library.calls.join("|"), "delete|Trips")
+                compare(gallery.albumFilter, "")
+                compare(gallery.currentPage, "albums")
+            })
+        }
+        function test_emptyAlbumShowsAnOutlineAndAWayToFillIt() {
+            const albums = library.albums
+            library.albums = [{key: "user:Trips", name: "Trips", user: true, count: 0, covers: [], cover: ""}]
+            gallery.currentPage = "albums"
+            const grid = dialog("galleryAlbums")
+            tryVerify(() => grid.itemAtIndex(0) !== null)
+            verify(findChild(grid.itemAtIndex(0), "galleryAlbumEmpty").visible)
+            gallery.openAlbum("user:Trips", null)
+            verify(dialog("galleryAlbumNothing").visible)
+            mouseClick(dialog("galleryAlbumFill"))
+            compare(gallery.choosingFor, "Trips")
+            library.albums = albums
         }
     }
 }
