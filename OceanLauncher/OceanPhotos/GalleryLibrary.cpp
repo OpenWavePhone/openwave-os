@@ -21,6 +21,12 @@
 namespace {
 constexpr int MaximumPhotos = 20000;
 constexpr int MaximumDepth = 6;
+constexpr int MaximumAlbumName = 64;
+
+bool validAlbumName(const QString &name)
+{
+    return !name.isEmpty() && name.size() <= MaximumAlbumName;
+}
 
 bool newestFirst(const QVariant &a, const QVariant &b)
 {
@@ -278,27 +284,29 @@ void GalleryLibrary::redecorate()
 
 void GalleryLibrary::loadState()
 {
-    QFile file(m_storage + "/library.json");
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 4 * 1024 * 1024) return;
-    const QJsonObject state = QJsonDocument::fromJson(file.readAll()).object();
-    for (const auto &value : state.value("favourites").toArray())
-        if (value.isString()) m_favorites.insert(value.toString());
-    for (const auto &value : state.value("albums").toArray()) {
-        const QJsonObject album = value.toObject();
-        const QString name = album.value("name").toString();
-        if (name.isEmpty() || m_albums.contains(name)) continue;
-        QStringList paths;
-        for (const auto &path : album.value("photos").toArray()) paths << path.toString();
-        m_albumOrder << name;
-        m_albums.insert(name, paths);
-    }
+    if (m_db.open(m_storage) && reloadState()) exportState();
+    else m_error = tr("Could not open your albums.");
 }
 
-void GalleryLibrary::saveState()
+bool GalleryLibrary::reloadState()
 {
-    if (m_storage.isEmpty()) return;
+    QSet<QString> favorites;
+    QList<AlbumDb::Album> albums;
+    if (!m_db.read(favorites, albums)) return false;
+    m_favorites = favorites;
+    m_albums.clear();
+    m_albumOrder.clear();
+    for (const auto &album : std::as_const(albums)) {
+        m_albumOrder << album.name;
+        m_albums.insert(album.name, album.paths);
+    }
+    return true;
+}
+
+void GalleryLibrary::exportState() const
+{
     QJsonArray albums;
-    for (const QString &name : std::as_const(m_albumOrder))
+    for (const QString &name : m_albumOrder)
         albums.append(QJsonObject{{"name", name}, {"photos", QJsonArray::fromStringList(m_albums.value(name))}});
     QStringList favourites(m_favorites.begin(), m_favorites.end());
     favourites.sort();
@@ -309,6 +317,28 @@ void GalleryLibrary::saveState()
     file.commit();
 }
 
+bool GalleryLibrary::stored(bool saved)
+{
+    if (!saved || !reloadState()) {
+        m_error = tr("Could not save your albums.");
+        emit changed();
+        return false;
+    }
+    m_error.clear();
+    exportState();
+    redecorate();
+    emit changed();
+    return true;
+}
+
+QStringList GalleryLibrary::knownPaths(const QStringList &paths) const
+{
+    QStringList known;
+    for (const QString &path : paths)
+        if (indexOfPath(path) >= 0) known << path;
+    return known;
+}
+
 void GalleryLibrary::toggleFavorite(const QString &path)
 {
     setFavorites({path}, !m_favorites.contains(path));
@@ -316,28 +346,40 @@ void GalleryLibrary::toggleFavorite(const QString &path)
 
 void GalleryLibrary::setFavorites(const QStringList &paths, bool favorite)
 {
-    for (const QString &path : paths) {
-        if (indexOfPath(path) < 0) continue;
-        if (favorite) m_favorites.insert(path);
-        else m_favorites.remove(path);
-    }
-    saveState();
-    redecorate();
-    emit changed();
+    const QStringList known = knownPaths(paths);
+    if (!known.isEmpty()) stored(m_db.setFavourites(known, favorite));
+}
+
+bool GalleryLibrary::createAlbum(const QString &name, const QStringList &paths)
+{
+    const QString trimmed = name.trimmed();
+    if (!validAlbumName(trimmed) || m_albums.contains(trimmed)) return false;
+    return stored(m_db.create(trimmed, knownPaths(paths)));
 }
 
 bool GalleryLibrary::addToAlbum(const QString &name, const QStringList &paths)
 {
     const QString trimmed = name.trimmed();
-    if (trimmed.isEmpty() || trimmed.size() > 64 || paths.isEmpty()) return false;
-    if (!m_albums.contains(trimmed)) m_albumOrder << trimmed;
-    QStringList &album = m_albums[trimmed];
-    for (const QString &path : paths)
-        if (indexOfPath(path) >= 0 && !album.contains(path)) album << path;
-    saveState();
-    redecorate();
-    emit changed();
-    return true;
+    if (!validAlbumName(trimmed) || paths.isEmpty()) return false;
+    return stored(m_db.add(trimmed, knownPaths(paths)));
+}
+
+bool GalleryLibrary::removeFromAlbum(const QString &name, const QStringList &paths)
+{
+    if (!m_albums.contains(name) || paths.isEmpty()) return false;
+    return stored(m_db.removePhotos(name, paths));
+}
+
+bool GalleryLibrary::renameAlbum(const QString &from, const QString &to)
+{
+    const QString trimmed = to.trimmed();
+    if (!m_albums.contains(from) || !validAlbumName(trimmed) || m_albums.contains(trimmed)) return false;
+    return stored(m_db.rename(from, trimmed));
+}
+
+bool GalleryLibrary::deleteAlbum(const QString &name)
+{
+    return m_albums.contains(name) && stored(m_db.remove(name));
 }
 
 QStringList GalleryLibrary::userAlbums() const { return m_albumOrder; }
@@ -386,30 +428,39 @@ int GalleryLibrary::appendImage(const QString &path, const QString &album, const
 QVariantList GalleryLibrary::albums() const
 {
     QVariantList result;
-    auto add = [&result](const QString &key, const QString &name, const QVariantMap &photo) {
-        for (QVariant &item : result) {
-            QVariantMap entry = item.toMap();
-            if (entry.value("key").toString() != key) continue;
-            entry["count"] = entry["count"].toInt() + 1;
-            QVariantList covers = entry["covers"].toList();
-            if (covers.size() < 6) covers << photo.value("url");
-            entry["covers"] = covers;
-            item = entry;
-            return;
+    QHash<QString, int> positions;
+    auto entry = [&result, &positions](const QString &key, const QString &name, bool user) {
+        if (!positions.contains(key)) {
+            positions.insert(key, result.size());
+            result.append(QVariantMap{{"key", key}, {"name", name}, {"user", user}, {"count", 0},
+                                      {"cover", QUrl()}, {"covers", QVariantList()}});
         }
-        result.append(QVariantMap{{"key", key}, {"name", name}, {"cover", photo.value("url")}, {"count", 1},
-                                  {"covers", QVariantList{photo.value("url")}}});
+        return positions.value(key);
+    };
+    auto add = [&result, &entry](const QString &key, const QString &name, bool user, const QVariantMap &photo) {
+        const int position = entry(key, name, user);
+        QVariantMap album = result.at(position).toMap();
+        album["count"] = album["count"].toInt() + 1;
+        QVariantList covers = album["covers"].toList();
+        if (covers.isEmpty()) album["cover"] = photo.value("url");
+        if (covers.size() < 6) covers << photo.value("url");
+        album["covers"] = covers;
+        result[position] = album;
     };
     for (const auto &item : m_photos) {
         const QVariantMap photo = item.toMap();
-        if (photo.value("favorite").toBool()) add(QStringLiteral("favourites"), tr("Favourites"), photo);
+        if (photo.value("favorite").toBool()) add(QStringLiteral("favourites"), tr("Favourites"), false, photo);
     }
-    for (const QString &name : m_albumOrder)
+    for (const QString &name : m_albumOrder) {
+        entry("user:" + name, name, true);
+        const QStringList paths = m_albums.value(name);
+        const QSet<QString> members(paths.begin(), paths.end());
         for (const auto &item : m_photos)
-            if (m_albums.value(name).contains(item.toMap().value("path").toString())) add("user:" + name, name, item.toMap());
+            if (members.contains(item.toMap().value("path").toString())) add("user:" + name, name, true, item.toMap());
+    }
     for (const auto &item : m_photos) {
         const QVariantMap photo = item.toMap();
-        add("folder:" + photo.value("album").toString(), photo.value("album").toString(), photo);
+        add("folder:" + photo.value("album").toString(), photo.value("album").toString(), false, photo);
     }
     return result;
 }

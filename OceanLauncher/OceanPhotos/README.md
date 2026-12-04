@@ -10,6 +10,10 @@ the theme's accent, translucent surfaces and a wallpaper-based background.
   glide to their new places.
 - **Albums** from folders, favourites and your own albums, shown as stacks that
   deal into a grid.
+- **Your own albums**: **+** on the Albums page names a new album and lets you
+  pick its photos (none is allowed). Inside it, **+** adds more, selected photos
+  can be removed, and the menu renames or deletes it. Removing and deleting
+  never touch the photo files.
 - **Viewer** that grows out of the tapped tile, with swipe, parallax,
   pinch/double-tap zoom, a filmstrip and a details sheet (swipe up) showing
   capture date, size, camera and exposure from the photo.
@@ -28,8 +32,18 @@ Gallery cannot change files itself. Move to Trash calls appd's `TrashFiles`;
 OpenWave asks for confirmation and runs `/System/Services/openwave-trash` as the
 user, which moves the photos into the home Trash (Files can restore them too).
 Undo calls `RestoreTrashed`. See `userspace/appd/trash.c` and
-`userspace/trash/openwave-trash.c`. Favourites and albums are stored in
-Gallery's private data.
+`userspace/trash/openwave-trash.c`.
+
+## Album database
+
+Favourites and albums live in `albums.db` (SQLite, through Qt SQL) in Gallery's
+private data; see `AlbumDb.cpp`. Photos are recorded by path, so a file moved or
+renamed outside Gallery leaves its albums. On first use the earlier
+`library.json` is imported and a copy is kept as
+`library.json.before-albumdb`. After every change Gallery rewrites
+`library.json` from the database for the system photo picker, so the portal
+never opens a database that an application can write. If the database cannot be
+opened, Gallery says so and leaves `library.json` alone.
 
 On OpenWave, **Open image** and **Add photos** (shown without library access)
 use the native File Chooser; imports are stored under the application's

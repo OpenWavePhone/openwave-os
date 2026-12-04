@@ -4,6 +4,7 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -209,6 +210,95 @@ private slots:
         library.removePaths({first});
         QCOMPARE(library.photos().size(), 1);
         QCOMPARE(library.indexOfPath(first), -1);
+    }
+    void albumsCanBeCreatedFilledRenamedAndDeleted() {
+        QTemporaryDir home, data;
+        QVERIFY(QDir().mkpath(home.filePath("Pictures")));
+        QImage image(10, 10, QImage::Format_RGB32); image.fill(Qt::red);
+        QVERIFY(image.save(home.filePath("Pictures/a.png"))); QVERIFY(image.save(home.filePath("Pictures/b.png")));
+        auto album = [](const GalleryLibrary &library, const QString &key) {
+            for (const auto &item : library.albums())
+                if (item.toMap()["key"].toString() == key) return item.toMap();
+            return QVariantMap();
+        };
+        QStringList paths;
+        {
+            GalleryLibrary library(data.path());
+            library.setLibraryRoot(home.path()); library.scanNow();
+            for (const auto &item : library.photos()) paths << item.toMap()["path"].toString();
+            QVERIFY(library.createAlbum("Empty", {}));
+            QVERIFY(!library.createAlbum(" Empty ", {}));
+            QVERIFY(!library.createAlbum("   ", {}));
+            QVERIFY(!library.createAlbum(QString(65, 'x'), {}));
+            QCOMPARE(album(library, "user:Empty")["count"].toInt(), 0);
+            QVERIFY(album(library, "user:Empty")["user"].toBool());
+            QVERIFY(album(library, "user:Empty")["covers"].toList().isEmpty());
+            QVERIFY(library.createAlbum("Trip", {paths[0], "/not/in/library"}));
+            QCOMPARE(album(library, "user:Trip")["count"].toInt(), 1);
+            QVERIFY(library.addToAlbum("Trip", {paths[1], paths[0]}));
+            QCOMPARE(album(library, "user:Trip")["count"].toInt(), 2);
+            QVERIFY(library.removeFromAlbum("Trip", {paths[0]}));
+            QVERIFY(!library.removeFromAlbum("Missing", {paths[0]}));
+            QCOMPARE(album(library, "user:Trip")["count"].toInt(), 1);
+            QVERIFY(!library.renameAlbum("Trip", "Empty"));
+            QVERIFY(library.renameAlbum("Trip", " Summer "));
+            QCOMPARE(library.userAlbums(), QStringList({"Empty", "Summer"}));
+            QVERIFY(library.error().isEmpty());
+        }
+        {
+            GalleryLibrary library(data.path());
+            library.setLibraryRoot(home.path()); library.scanNow();
+            QCOMPARE(library.userAlbums(), QStringList({"Empty", "Summer"}));
+            QCOMPARE(album(library, "user:Summer")["count"].toInt(), 1);
+            QVERIFY(library.photos().at(library.indexOfPath(paths[1])).toMap()["albumKeys"].toStringList().contains("user:Summer"));
+            QVERIFY(library.deleteAlbum("Summer"));
+            QVERIFY(!library.deleteAlbum("Summer"));
+            QCOMPARE(library.photos().size(), 2);
+            QVERIFY(QFile::exists(paths[1]));
+        }
+        GalleryLibrary library(data.path());
+        QCOMPARE(library.userAlbums(), QStringList{"Empty"});
+        QVERIFY(QFile::exists(data.filePath("albums.db")));
+        QCOMPARE(QFile::permissions(data.filePath("albums.db")) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+        QFile exported(data.filePath("library.json")); QVERIFY(exported.open(QIODevice::ReadOnly));
+        const auto state = QJsonDocument::fromJson(exported.readAll()).object();
+        QCOMPARE(state["albums"].toArray().size(), 1);
+        QCOMPARE(state["albums"].toArray().first().toObject()["name"].toString(), QString("Empty"));
+    }
+    void earlierSavedAlbumsMoveIntoTheDatabase() {
+        QTemporaryDir data;
+        const QByteArray earlier = QJsonDocument(QJsonObject{{"favourites", QJsonArray{"/photos/a.png"}},
+            {"albums", QJsonArray{QJsonObject{{"name", "Zoo"}, {"photos", QJsonArray{"/photos/b.png", "/photos/a.png"}}},
+                                  QJsonObject{{"name", "Art"}, {"photos", QJsonArray{}}}}}}).toJson();
+        QFile file(data.filePath("library.json")); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(earlier); file.close();
+        {
+            GalleryLibrary library(data.path());
+            QCOMPARE(library.userAlbums(), QStringList({"Zoo", "Art"}));
+            QVERIFY(library.error().isEmpty());
+        }
+        QFile backup(data.filePath("library.json.before-albumdb")); QVERIFY(backup.open(QIODevice::ReadOnly));
+        QCOMPARE(backup.readAll(), earlier);
+        QSet<QString> favourites; QList<AlbumDb::Album> albums;
+        AlbumDb db; QVERIFY(db.open(data.path())); QVERIFY(db.read(favourites, albums));
+        QCOMPARE(favourites, QSet<QString>{"/photos/a.png"});
+        QCOMPARE(albums.size(), 2);
+        QCOMPARE(albums[0].paths, QStringList({"/photos/b.png", "/photos/a.png"}));
+        QVERIFY(db.remove("Zoo"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate)); file.write(earlier); file.close();
+        GalleryLibrary again(data.path());
+        QCOMPARE(again.userAlbums(), QStringList{"Art"});
+    }
+    void damagedDatabaseKeepsTheSavedFile() {
+        QTemporaryDir data;
+        const QByteArray earlier = "{\"favourites\":[],\"albums\":[{\"name\":\"Zoo\",\"photos\":[]}]}";
+        QFile file(data.filePath("library.json")); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(earlier); file.close();
+        QFile damaged(data.filePath("albums.db")); QVERIFY(damaged.open(QIODevice::WriteOnly));
+        damaged.write(QByteArray(4096, 'x')); damaged.close();
+        GalleryLibrary library(data.path());
+        QVERIFY(!library.error().isEmpty());
+        QVERIFY(!library.createAlbum("New", {}));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), earlier);
     }
     void sampleAlbumsAndSorting() {
         QTemporaryDir folder;
