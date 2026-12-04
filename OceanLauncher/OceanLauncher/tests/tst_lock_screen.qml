@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import ".."
 
@@ -52,7 +53,8 @@ Item {
         controller: controller
         wallpaper: wallpaper
         timeText: "12:12 PM"
-        dateText: "Oct 23, 2026 - Friday"
+        weekdayText: "Friday"
+        dateText: "October 23, 2026"
         signalAssetBase: Qt.resolvedUrl("../assets/topbar/TopBar/")
         reduceMotion: true
         safeTop: 70
@@ -65,24 +67,62 @@ Item {
         function init() {
             scene.width = 768
             scene.height = 1366
+            tryVerify(() => scene.Window.window.width === 768 && scene.Window.window.height === 1366)
             controller.state = 1
-            lock.dragOffset = 0
+            lock.revealProgress = 0
             lock.unlocking = false
             lock.reduceMotion = true
+            lock.screenOff = false
+            lock.batteryAvailable = false
+            lock.batteryCharging = false
+            lock.batteryPercent = 0
         }
 
-        function test_clock_date_and_preview_are_visible() {
+        function test_clock_date_and_hint_are_visible() {
             verify(lock.visible)
-            compare(findChild(lock, "lockClock").text, "12:12 PM")
-            compare(findChild(lock, "lockDate").text, "Oct 23, 2026 - Friday")
-            verify(findChild(lock, "developmentPreviewLabel") !== null)
+            compare(findChild(lock, "lockClock").text, "12:12")
+            compare(findChild(lock, "lockPeriod").text, "PM")
+            compare(findChild(lock, "lockWeekday").text, "Friday")
+            compare(findChild(lock, "lockDate").text, "October 23, 2026")
+            compare(findChild(lock, "lockSwipeHint").text, "Swipe up to unlock")
+            verify(findChild(lock, "lockChargeBar").visible === false)
+            const rule = findChild(lock, "lockRule")
+            verify(findChild(lock, "lockClock").y < rule.y)
+            verify(findChild(lock, "lockWeekday").y > rule.y)
             verify(findChild(lock, "lockDimmingOverlay") === null)
             const topGradient = findChild(lock, "lockTopGradient")
             const bottomGradient = findChild(lock, "lockBottomGradient")
-            verify(topGradient !== null && topGradient.height < lock.height * 0.5)
+            verify(topGradient !== null && topGradient.height < lock.height * 0.7)
             verify(bottomGradient !== null && bottomGradient.height < lock.height * 0.4)
             const topChevron = findChild(lock, "lockTopChevron")
             verify(Math.abs(topChevron.x + topChevron.width / 2 - lock.width / 2) < 1)
+        }
+
+        function test_charging_fills_the_rule() {
+            lock.batteryAvailable = true
+            lock.batteryCharging = true
+            lock.batteryPercent = 64
+            const rule = findChild(lock, "lockRule")
+            const bar = findChild(lock, "lockChargeBar")
+            verify(bar.visible)
+            fuzzyCompare(bar.width, rule.width * 0.64, 0.5)
+            compare(findChild(lock, "lockChargePercent").text, "64%")
+            verify(findChild(lock, "lockChargeLabel").visible)
+        }
+
+        function test_screen_off_is_dim_and_ignores_swipes() {
+            lock.batteryAvailable = true
+            lock.batteryPercent = 64
+            lock.screenOff = true
+            verify(findChild(lock, "lockScreenOff").visible)
+            verify(!findChild(lock, "lockStatusIndicators").visible)
+            verify(!findChild(lock, "lockSwipeHint").visible)
+            verify(!findChild(lock, "lockPeriod").visible)
+            verify(findChild(lock, "lockScreenOffBattery").visible)
+            verify(Qt.colorEqual(findChild(lock, "lockClock").color, "#8f9ca8"))
+            mouseDrag(scene, 384, 1280, 0, -560, Qt.LeftButton)
+            compare(controller.state, 1)
+            verify(lock.visible)
         }
 
         function test_taps_do_not_reach_the_underlying_shell() {
@@ -106,19 +146,24 @@ Item {
         function test_short_bottom_swipe_restores_locked_screen() {
             mouseDrag(scene, 384, 1280, 0, -90, Qt.LeftButton)
             compare(controller.state, 1)
-            tryCompare(lock, "dragOffset", 0)
+            tryCompare(lock, "revealProgress", 0)
             verify(lock.visible)
         }
 
         function test_live_reveal_tracks_holds_reverses_and_returns() {
             lock.reduceMotion = false
             mousePress(scene, 384, 1280, Qt.LeftButton)
-            mouseMove(scene, 384, 1060, 120, Qt.LeftButton)
-            verify(lock.revealProgress > 0.15 && lock.revealProgress < 0.5)
+            for (let y = 1260; y >= 1060; y -= 20)
+                mouseMove(scene, 384, y, 10, Qt.LeftButton)
+            verify(lock.revealProgress > 0.1 && lock.revealProgress < 0.5)
+            const sheet = findChild(lock, "lockSheet")
+            fuzzyCompare(sheet.y, -lock.revealProgress * lock.height, 0.5)
+            compare(sheet.opacity, 1)
             const heldProgress = lock.revealProgress
             wait(120)
             compare(lock.revealProgress, heldProgress)
-            mouseMove(scene, 384, 1160, 120, Qt.LeftButton)
+            for (let y = 1080; y <= 1160; y += 20)
+                mouseMove(scene, 384, y, 10, Qt.LeftButton)
             verify(lock.revealProgress < heldProgress)
             mouseRelease(scene, 384, 1160, Qt.LeftButton)
             compare(controller.state, 1)
@@ -142,10 +187,34 @@ Item {
             verify(lock.unlocking)
             verify(controller.locked)
             tryVerify(() => lock.revealProgress > 0.2)
-            verify(findChild(lock, "lockWallpaperBase").opacity < 0.8)
+            verify(findChild(lock, "lockSheet").opacity < 0.8)
+            compare(findChild(lock, "lockSheet").y, 0)
             verify(controller.locked)
             tryCompare(controller, "state", 0, 1000)
             tryCompare(lock, "visible", false, 1000)
+        }
+
+        function test_wallpaper_is_one_still_picture_on_the_sheet() {
+            lock.reduceMotion = false
+            const sheet = findChild(lock, "lockSheet")
+            const picture = findChild(lock, "lockWallpaper")
+            compare(picture.parent, sheet)
+            compare(picture.x, 0)
+            compare(picture.y, 0)
+            compare(picture.width, lock.width)
+            compare(picture.height, lock.height)
+            compare(findChild(lock, "tileWallpaper"), null)
+            compare(findChild(lock, "lockClock").parent.parent, sheet)
+        }
+
+        function test_locking_again_brings_the_whole_sheet_back() {
+            lock.reduceMotion = false
+            mouseDrag(scene, 384, 1280, 0, -560, Qt.LeftButton)
+            tryCompare(lock, "visible", false, 1000)
+            controller.state = 1
+            verify(lock.visible)
+            compare(lock.revealProgress, 0)
+            compare(findChild(lock, "lockSheet").y, 0)
         }
 
         function test_swipe_must_begin_near_bottom() {

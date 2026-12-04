@@ -17,7 +17,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/importedcontent/CMakeLists.txt")
     add_subdirectory(importedcontent)
 endif()
 
-qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h AndroidSurface.h LockController.cpp LockController.h TilePuzzleModel.cpp TilePuzzleModel.h TileWallpaperItem.cpp TileWallpaperItem.h PageEdgeColor.cpp PageEdgeColor.h
+qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h AndroidSurface.h LockController.cpp LockController.h PageEdgeColor.cpp PageEdgeColor.h
     FractionalScale.cpp FractionalScale.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
     ../OceanFiles/FilesBackend.cpp ../OceanFiles/FilesBackend.h
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h

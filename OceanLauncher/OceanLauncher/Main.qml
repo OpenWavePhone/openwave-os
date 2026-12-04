@@ -4,6 +4,7 @@ import QtQuick.Effects
 import OpenWave.Shell 1.0
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
+import OpenWave.QuickMenu as Applets
 
 ApplicationWindow {
     id: root
@@ -72,7 +73,8 @@ ApplicationWindow {
     property bool resumeDrawer: false
     property string startupError: ""
     property string currentTime: Qt.formatTime(new Date(), "h:mm AP")
-    property string currentDate: Qt.formatDate(new Date(), "MMM d, yyyy - dddd")
+    property string currentWeekday: Qt.formatDate(new Date(), "dddd")
+    property string currentLongDate: Qt.formatDate(new Date(), "MMMM d, yyyy")
     property var foregroundSurface: null
     property var launchSourceSurface: null
     property var appSurfaces: ({})
@@ -339,6 +341,13 @@ ApplicationWindow {
         if (!drawerSheet.open) drawerSheet.openDrawer()
         movableAppId = appId
     }
+    Timer {
+        interval: 10000
+        running: root.sessionLocked
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: Applets.System.refreshBattery()
+    }
     function requestPower(action) {
         if (!powerController || sessionLocked || promptModal || powerController.busy) return
         quickMenu.settle(false)
@@ -395,7 +404,8 @@ ApplicationWindow {
         onTriggered: {
             const now = new Date()
             root.currentTime = Qt.formatTime(now, "h:mm AP")
-            root.currentDate = Qt.formatDate(now, "MMM d, yyyy - dddd")
+            root.currentWeekday = Qt.formatDate(now, "dddd")
+            root.currentLongDate = Qt.formatDate(now, "MMMM d, yyyy")
         }
     }
     Connections {
@@ -403,7 +413,8 @@ ApplicationWindow {
         function onChanged() {
             const now = new Date()
             root.currentTime = Qt.formatTime(now, "h:mm AP")
-            root.currentDate = Qt.formatDate(now, "MMM d, yyyy - dddd")
+            root.currentWeekday = Qt.formatDate(now, "dddd")
+            root.currentLongDate = Qt.formatDate(now, "MMMM d, yyyy")
         }
     }
 
@@ -1500,11 +1511,6 @@ ApplicationWindow {
             property real dragPointerX: 0
             property real dragPointerY: 0
             property int dragInsertionIndex: 0
-            readonly property real unlockEntrance: !root.applicationVisible && lockScreen.revealActive
-                ? (root.reduceMotion ? lockScreen.revealProgress
-                   : Math.max(0, Math.min(1, (lockScreen.revealProgress - 0.42) / 0.56)))
-                : 1
-
             function updateGridInsertion() {
                 if (!draggedAppId) return
                 const point = appGrid.mapFromItem(drawerSheet, dragPointerX, dragPointerY)
@@ -1684,11 +1690,8 @@ ApplicationWindow {
             DrawerAppGrid {
                 id: appGrid
                 objectName: "appDrawerGrid"
-                opacity: (1 - Math.min(1, loadingView.progress * 3)) * drawerSheet.unlockEntrance
+                opacity: 1 - Math.min(1, loadingView.progress * 3)
                 enabled: !loadingView.active && !root.sessionLocked && !lockScreen.revealActive
-                transform: Translate {
-                    y: (1 - drawerSheet.unlockEntrance) * (root.reduceMotion ? 0 : 22)
-                }
 
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -2152,9 +2155,12 @@ ApplicationWindow {
             controller: root.lockController
             wallpaper: wallpaperImage
             timeText: root.currentTime
-            dateText: root.currentDate
-            regularFont: regularFont.name
-            lightFont: lightFont.name
+            weekdayText: root.currentWeekday
+            dateText: root.currentLongDate
+            accent: Applets.Appearance.accent
+            batteryAvailable: Applets.System.batteryAvailable
+            batteryPercent: Applets.System.batteryPercent
+            batteryCharging: Applets.System.batteryCharging
             batteryIcon: "assets/status/battery.svg"
             cellularConnected: root.quickMenuBackend ? root.quickMenuBackend.cellularAvailable : false
             cellularStrength: root.quickMenuBackend ? root.quickMenuBackend.cellularStrength : 0
