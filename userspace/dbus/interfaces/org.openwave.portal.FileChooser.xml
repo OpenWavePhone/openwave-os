@@ -44,6 +44,10 @@
       <arg type="u" direction="in" />
       <arg type="as" direction="in" />
     </method>
+    <method name="SaveScreenshot">
+      <arg type="ay" direction="in" />
+      <arg type="s" direction="out" />
+    </method>
     <method name="ListFolder">
       <arg type="o" direction="in" />
       <arg type="s" direction="in" />
