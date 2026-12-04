@@ -12,6 +12,9 @@
 #include <QtPlugin>
 #include "LockController.h"
 #include "PowerController.h"
+#include "PhoneKeys.h"
+#include "PlaybackVolume.h"
+#include "Screenshots.h"
 #include "AppearanceApplier.h"
 #include "UninstallController.h"
 #include "PageEdgeColor.h"
@@ -99,6 +102,12 @@ int main(int argc, char *argv[])
     WallpaperClient wallpaper;
     AppearanceApplier appearanceApplier;
     DropletBridge dropletBridge;
+    PhoneKeys phoneKeys;
+    phoneKeys.setHardwarePowerKeyEnabled(!PhoneKeys::hasAcpiPowerButton());
+    app.installEventFilter(&phoneKeys);
+    Screenshots screenshots;
+    PlaybackVolume playbackVolume;
+    QObject::connect(&playbackVolume, &PlaybackVolume::adjusted, &quickMenuBackend, &QuickMenuBackend::refresh);
     QQmlApplicationEngine engine;
     qmlRegisterType<PageEdgeColor>("OpenWave.Shell", 1, 0, "PageEdgeColor");
     qmlRegisterType<FractionalScaleManagerQuickExtension>("OpenWave.Shell", 1, 0, "FractionalScaleManager");
@@ -116,6 +125,9 @@ int main(int argc, char *argv[])
         {QStringLiteral("dropletBridge"), QVariant::fromValue(&dropletBridge)},
         {QStringLiteral("lockController"), QVariant::fromValue(&lockController)},
         {QStringLiteral("powerController"), QVariant::fromValue(&powerController)},
+        {QStringLiteral("phoneKeys"), QVariant::fromValue(&phoneKeys)},
+        {QStringLiteral("screenshots"), QVariant::fromValue(&screenshots)},
+        {QStringLiteral("playbackVolume"), QVariant::fromValue(&playbackVolume)},
         {QStringLiteral("uninstallController"), QVariant::fromValue(&uninstallController)},
         {QStringLiteral("quickMenuBackend"), QVariant::fromValue(&quickMenuBackend)},
         {QStringLiteral("portalBackend"), QVariant::fromValue(&portalBackend)},
