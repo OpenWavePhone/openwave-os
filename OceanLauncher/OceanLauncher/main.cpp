@@ -14,7 +14,6 @@
 #include "PowerController.h"
 #include "AppearanceApplier.h"
 #include "UninstallController.h"
-#include "TileWallpaperItem.h"
 #include "PageEdgeColor.h"
 #include "FractionalScale.h"
 #include <OpenWave/QuickMenuBackend.h>
@@ -104,7 +103,6 @@ int main(int argc, char *argv[])
     qmlRegisterType<PageEdgeColor>("OpenWave.Shell", 1, 0, "PageEdgeColor");
     qmlRegisterType<FractionalScaleManagerQuickExtension>("OpenWave.Shell", 1, 0, "FractionalScaleManager");
     qmlRegisterType<QWaylandViewporterQuickExtension>("OpenWave.Shell", 1, 0, "Viewporter");
-    qmlRegisterType<TileWallpaperItem>("OpenWave.Shell", 1, 0, "TileWallpaperItem");
     engine.rootContext()->setContextProperty(QStringLiteral("Wallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("AppearanceApplier"), &appearanceApplier);
     engine.rootContext()->setContextProperty(QStringLiteral("qaGraphicsDiagnostics"), qaGraphicsDiagnostics);
