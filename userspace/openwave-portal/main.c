@@ -958,6 +958,82 @@ static void return_result(Service *service, Request *request,
     discard_request(service, request);
 }
 
+#define SCREENSHOT_BYTES (16 * 1024 * 1024)
+
+static int open_screenshot_directory(int parent, const char *name)
+{
+    if (mkdirat(parent, name, 0700) && errno != EEXIST) return -1;
+    struct open_how how = {
+        .flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+        .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS,
+    };
+    return syscall(SYS_openat2, parent, name, &how, sizeof(how));
+}
+
+static char *write_screenshot(const char *root, guint uid, const guchar *data, gsize length)
+{
+    int root_fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (root_fd < 0) return NULL;
+    FilesystemCredentials previous;
+    if (!use_user_filesystem(uid, root_fd, &previous)) { close(root_fd); return NULL; }
+    char *result = NULL;
+    int pictures = open_screenshot_directory(root_fd, "Pictures");
+    int folder = pictures >= 0 ? open_screenshot_directory(pictures, "Screenshots") : -1;
+    GDateTime *now = g_date_time_new_now_local();
+    char *stamp = now ? g_date_time_format(now, "Screenshot %Y-%m-%d %H-%M-%S") : NULL;
+    for (guint number = 1; folder >= 0 && stamp && !result && number <= 100; ++number) {
+        char *name = number == 1 ? g_strdup_printf("%s.png", stamp)
+            : g_strdup_printf("%s (%u).png", stamp, number);
+        int fd = openat(folder, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd < 0) {
+            gboolean taken = errno == EEXIST;
+            g_free(name);
+            if (taken) continue;
+            break;
+        }
+        gsize written = 0;
+        while (written < length) {
+            ssize_t count = write(fd, data + written, length - written);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) break;
+            written += (gsize) count;
+        }
+        gboolean saved = written == length && !fdatasync(fd);
+        if (close(fd)) saved = FALSE;
+        if (saved) result = g_build_filename(root, "Pictures", "Screenshots", name, NULL);
+        g_free(name);
+        if (!saved) break;
+    }
+    g_free(stamp);
+    if (now) g_date_time_unref(now);
+    if (folder >= 0) close(folder);
+    if (pictures >= 0) close(pictures);
+    restore_filesystem_credentials(previous);
+    close(root_fd);
+    return result;
+}
+
+static void save_screenshot(Service *service, const char *sender, GVariant *parameters,
+                            GDBusMethodInvocation *call)
+{
+    if (!is_backend(service, sender)) {
+        fail(call, "Unauthorized", "Only the registered backend may save screenshots."); return;
+    }
+    GVariant *bytes = g_variant_get_child_value(parameters, 0);
+    gsize length = 0;
+    const guchar *data = g_variant_get_fixed_array(bytes, &length, sizeof(guchar));
+    if (length <= 8 || length > SCREENSHOT_BYTES || memcmp(data, "\x89PNG\r\n\x1a\n", 8)) {
+        fail(call, "InvalidRequest", "A screenshot must be a PNG image of at most 16 MiB.");
+        g_variant_unref(bytes); return;
+    }
+    guint uid = 0, pid = 0;
+    char *root = credentials(service, sender, &uid, &pid) ? canonical_user_root(service, uid) : NULL;
+    char *path = root ? write_screenshot(root, uid, data, length) : NULL;
+    if (path) g_dbus_method_invocation_return_value(call, g_variant_new("(s)", path));
+    else fail(call, "Unavailable", "The screenshot could not be written.");
+    g_free(path); g_free(root); g_variant_unref(bytes);
+}
+
 static void method_call(GDBusConnection *bus, const char *sender, const char *object,
                         const char *interface, const char *method, GVariant *parameters,
                         GDBusMethodInvocation *call, gpointer data)
@@ -1020,6 +1096,9 @@ static void method_call(GDBusConnection *bus, const char *sender, const char *ob
             g_variant_new("(os@a{sv})", next ? next->id : "/",
                 next ? next->mode : "", g_variant_builder_end(&options)));
         return;
+    }
+    if (g_str_equal(method, "SaveScreenshot")) {
+        save_screenshot(service, sender, parameters, call); return;
     }
     const char *id = NULL;
     g_variant_get_child(parameters, 0, "&o", &id);
