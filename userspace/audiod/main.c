@@ -88,6 +88,26 @@ static const char *node_label(WpNode *node)
     return label ? label : "Audio output";
 }
 
+static gboolean is_playing(AudioService *service)
+{
+    if (!service->ready || !service->manager)
+        return FALSE;
+    gboolean playing = FALSE;
+    WpIterator *iterator = wp_object_manager_new_filtered_iterator(
+        service->manager, WP_TYPE_NODE, NULL);
+    GValue value = G_VALUE_INIT;
+    while (!playing && wp_iterator_next(iterator, &value)) {
+        WpNode *node = g_value_get_object(&value);
+        const char *media_class = wp_pipewire_object_get_property(
+            WP_PIPEWIRE_OBJECT(node), PW_KEY_MEDIA_CLASS);
+        playing = media_class && g_str_equal(media_class, "Stream/Output/Audio")
+            && wp_node_get_state(node, NULL) == WP_NODE_STATE_RUNNING;
+        g_value_unset(&value);
+    }
+    wp_iterator_unref(iterator);
+    return playing;
+}
+
 static GVariant *state_variant(AudioService *service)
 {
     GVariantBuilder state;
@@ -117,6 +137,8 @@ static GVariant *state_variant(AudioService *service)
                           g_variant_new_uint32((guint) (CLAMP(volume, 0.0, 1.0) * 100.0 + 0.5)));
     g_variant_builder_add(&state, "{sv}", "Muted",
                           g_variant_new_boolean(muted));
+    g_variant_builder_add(&state, "{sv}", "Playing",
+                          g_variant_new_boolean(is_playing(service)));
     g_clear_object(&node);
     return g_variant_new("(a{sv})", &state);
 }
@@ -155,8 +177,6 @@ static GVariant *devices_variant(AudioService *service)
     return g_variant_new("(aa{sv})", &devices);
 }
 
-/* The system bus supplies the caller's UID and SELinux label. Sandboxed
- * applications sharing Ocean's Unix account cannot inherit its mixer access. */
 static gboolean can_set_volume(GDBusConnection *bus, const char *sender)
 {
     g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
