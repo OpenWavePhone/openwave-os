@@ -25,7 +25,20 @@ void PowerController::respond(const QString &id, const QString &result, const QS
     m_request.clear();
     m_busy = result == "accepted";
     emit changed();
-    if (!m_busy) return;
+    if (m_busy) submit(action);
+}
+
+void PowerController::perform(const QString &action)
+{
+    if (m_busy || (action != "poweroff" && action != "reboot")) return;
+    m_request.clear();
+    m_busy = true;
+    emit changed();
+    submit(action);
+}
+
+void PowerController::submit(const QString &action)
+{
     m_pool.start([this, action] {
         GError *error = nullptr;
         auto *bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, &error);

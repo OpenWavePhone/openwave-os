@@ -37,7 +37,12 @@ ApplicationWindow {
         appPan = pan
     }
     onDropletSurfaceChanged: updateAppPan()
-    onSessionLockedChanged: if (sessionLocked) dropletLayer.dismiss()
+    onSessionLockedChanged: {
+        if (sessionLocked)
+            dropletLayer.dismiss()
+        else
+            screenOff = false
+    }
     onApplicationVisibleChanged: if (!applicationVisible) dropletLayer.dismiss()
     Connections {
         target: root.dropletInput
@@ -49,6 +54,10 @@ ApplicationWindow {
     onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.columns)
     property var lockController: null
     property var powerController: null
+    property var phoneKeys: null
+    property var screenshots: null
+    property var playbackVolume: null
+    property bool screenOff: false
     property var uninstallController: null
     property string movableAppId: ""
     property var quickMenuBackend: null
@@ -98,7 +107,7 @@ ApplicationWindow {
     readonly property var appArtwork: appController ? appController.appArtwork : ({})
     readonly property bool reduceMotion: appController ? appController.reduceMotion : false
     readonly property bool appLoading: loadingView.active
-    readonly property bool promptModal: systemPrompt.visible
+    readonly property bool promptModal: systemPrompt.visible || powerMenu.open
         || powerPrompt.visible || (powerController && powerController.request.id !== undefined)
         || uninstallPrompt.visible || (uninstallController && uninstallController.request.id !== undefined)
         || (promptBackend && promptBackend.request.id !== undefined)
@@ -308,6 +317,8 @@ ApplicationWindow {
     Connections {
         target: root.powerController
         function onErrorOccurred(message) {
+            powerMenu.reset()
+            root.restoreInputFocus()
             appNotice.message = message
             appNotice.visible = true
             noticeTimer.restart()
@@ -340,6 +351,91 @@ ApplicationWindow {
     function startMovingApp(appId) {
         if (!drawerSheet.open) drawerSheet.openDrawer()
         movableAppId = appId
+    }
+    function showNotice(message) {
+        appNotice.message = message
+        appNotice.visible = true
+        noticeTimer.restart()
+    }
+    function restoreInputFocus() {
+        if (sessionLocked)
+            lockScreen.forceActiveFocus()
+        else if (applicationVisible && foregroundSurface)
+            foregroundSurface.forceActiveFocus()
+    }
+    function pressPowerKey() {
+        if (powerMenu.committed)
+            return
+        if (powerMenu.open) {
+            powerMenu.close()
+            return
+        }
+        if (screenOff) {
+            screenOff = false
+            lockScreen.forceActiveFocus()
+            return
+        }
+        volumePanel.hide()
+        lockSession()
+        screenOff = sessionLocked
+    }
+    function holdPowerKey() {
+        if (powerMenu.open)
+            return
+        screenOff = false
+        volumePanel.hide()
+        dropletLayer.dismiss()
+        appMenu.close()
+        edgeNavigation.close()
+        if (quickMenu.progress > 0)
+            quickMenu.settle(false)
+        powerMenu.show()
+    }
+    function pressVolumeKey(direction, repeated) {
+        if (powerMenu.open) {
+            if (!repeated)
+                powerMenu.step(direction < 0 ? 1 : -1)
+            return
+        }
+        if (screenOff) {
+            if (playbackVolume)
+                playbackVolume.adjust(direction * 10)
+            return
+        }
+        if (!quickMenuBackend)
+            return
+        quickMenuBackend.setVolume(quickMenuBackend.volume + direction * 10)
+        volumePanel.show()
+    }
+    function takeScreenshot() {
+        if (screenOff || !screenshots)
+            return
+        volumePanel.hide()
+        screenshots.capture(root)
+    }
+    function choosePowerAction(action) {
+        if (action === "lock") {
+            powerMenu.reset()
+            lockSession()
+            restoreInputFocus()
+        } else if (powerController && !powerController.busy) {
+            powerController.perform(action)
+        } else {
+            powerMenu.reset()
+            restoreInputFocus()
+        }
+    }
+    Connections {
+        target: root.phoneKeys
+        function onPowerShortPressed() { root.pressPowerKey() }
+        function onPowerLongPressed() { root.holdPowerKey() }
+        function onVolumePressed(direction, repeated) { root.pressVolumeKey(direction, repeated) }
+        function onScreenshotRequested() { root.takeScreenshot() }
+    }
+    Connections {
+        target: root.screenshots
+        function onSaved() { root.showNotice(qsTr("Screenshot saved")) }
+        function onFailed() { root.showNotice(qsTr("Could not save the screenshot")) }
     }
     Timer {
         interval: 10000
@@ -1511,6 +1607,7 @@ ApplicationWindow {
             property real dragPointerX: 0
             property real dragPointerY: 0
             property int dragInsertionIndex: 0
+
             function updateGridInsertion() {
                 if (!draggedAppId) return
                 const point = appGrid.mapFromItem(drawerSheet, dragPointerX, dragPointerY)
@@ -2122,7 +2219,7 @@ ApplicationWindow {
             objectName: "appNotice"
             property string message: ""
             visible: false
-            z: 110
+            z: 320
             width: Math.min(680, noticeText.implicitWidth + 48)
             height: noticeText.implicitHeight + 32
             anchors.horizontalCenter: parent.horizontalCenter
@@ -2157,6 +2254,7 @@ ApplicationWindow {
             timeText: root.currentTime
             weekdayText: root.currentWeekday
             dateText: root.currentLongDate
+            screenOff: root.screenOff
             accent: Applets.Appearance.accent
             batteryAvailable: Applets.System.batteryAvailable
             batteryPercent: Applets.System.batteryPercent
@@ -2169,6 +2267,31 @@ ApplicationWindow {
             reduceMotion: root.reduceMotion
             safeTop: 70
             safeBottom: 0
+        }
+
+        PowerMenu {
+            id: powerMenu
+            objectName: "powerMenu"
+            anchors.fill: parent
+            z: 310
+            wallpaperSource: wallpaperImage.source
+            wallpaperFillMode: wallpaperImage.fillMode
+            accent: Applets.Appearance.accent
+            reduceMotion: root.reduceMotion
+            onChosen: action => root.choosePowerAction(action)
+            onDismissed: root.restoreInputFocus()
+        }
+
+        VolumePanel {
+            id: volumePanel
+            objectName: "volumePanel"
+            z: 315
+            unit: Math.min(oceanScreen.width / 390, oceanScreen.height / 694)
+            x: oceanScreen.width - width - 10 * unit
+            y: 150 * oceanScreen.height / 694
+            volume: root.quickMenuBackend ? root.quickMenuBackend.volume : 0
+            accent: Applets.Appearance.accent
+            reduceMotion: root.reduceMotion
         }
 
         Rectangle {
