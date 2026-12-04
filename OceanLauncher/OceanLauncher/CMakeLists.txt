@@ -21,6 +21,8 @@ qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h An
     FractionalScale.cpp FractionalScale.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
     ../OceanFiles/FilesBackend.cpp ../OceanFiles/FilesBackend.h
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
+    PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
+    PlaybackVolume.cpp PlaybackVolume.h
 )
 target_compile_definitions(appOceanLauncher PRIVATE QT_STATICPLUGIN)
 
@@ -37,6 +39,8 @@ qt_add_qml_module(appOceanLauncher
     QML_FILES
         Main.qml
         LockScreen.qml
+        PowerMenu.qml
+        VolumePanel.qml
         AppIcon.qml
         DrawerAppIcon.qml
         AppContextMenu.qml
