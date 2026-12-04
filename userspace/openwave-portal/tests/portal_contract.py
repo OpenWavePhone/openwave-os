@@ -56,6 +56,38 @@ def expect_error(action, expected):
     raise AssertionError(f"Expected {expected} error")
 
 
+def check_screenshots(backend, requester, storage, png, directory):
+    def save(connection, data):
+        return call(connection, "SaveScreenshot",
+            GLib.Variant.new_tuple(GLib.Variant.new_from_bytes(
+                GLib.VariantType.new("ay"), GLib.Bytes.new(data), True)), "(s)")[0]
+
+    expect_error(lambda: save(requester, png), "Unauthorized")
+    expect_error(lambda: save(backend, b"not a picture at all"), "InvalidRequest")
+    expect_error(lambda: save(backend, png[:8]), "InvalidRequest")
+    expect_error(lambda: save(backend, png[:8] + bytes(16 * 1024 * 1024)), "InvalidRequest")
+    assert not (storage / "Pictures").exists()
+    saved = [Path(save(backend, png)) for _ in range(3)]
+    folder = Path(os.path.realpath(storage)) / "Pictures" / "Screenshots"
+    assert len(set(saved)) == 3
+    for path in saved:
+        assert path.parent == folder and path.name.startswith("Screenshot ") and path.suffix == ".png"
+        assert path.read_bytes() == png
+        assert path.stat().st_mode & 0o777 == 0o600
+    shutil.rmtree(storage / "Pictures")
+    elsewhere = Path(directory) / "elsewhere"
+    elsewhere.mkdir()
+    (storage / "Pictures").symlink_to(elsewhere)
+    expect_error(lambda: save(backend, png), "Unavailable")
+    assert not list(elsewhere.iterdir())
+    (storage / "Pictures").unlink()
+    (storage / "Pictures").mkdir()
+    (storage / "Pictures" / "Screenshots").symlink_to(elsewhere)
+    expect_error(lambda: save(backend, png), "Unavailable")
+    assert not list(elsewhere.iterdir())
+    shutil.rmtree(storage / "Pictures")
+
+
 def main():
     os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
     with tempfile.TemporaryDirectory(prefix="openwave-portal-test-") as directory:
@@ -88,6 +120,7 @@ def main():
                 raise AssertionError("Portal did not start")
 
             call(backend, "RegisterBackend", reply_type="()")
+            check_screenshots(backend, requester, storage, image.read_bytes(), directory)
             expect_error(
                 lambda: call(requester, "OpenFile", options(initial_directory="/etc"), "(o)"),
                 "InvalidRequest",
