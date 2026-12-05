@@ -364,7 +364,7 @@ def main():
         if not power_rule.is_file():
             raise SystemExit("missing ACPI power-button event rule")
         power_text = power_rule.read_text()
-        if "event=button/power" not in power_text or "action=/sbin/openrc-shutdown -p now" not in power_text:
+        if "event=button/power" not in power_text or "then /sbin/openrc-shutdown -p now; fi" not in power_text:
             raise SystemExit("ACPI power-button rule does not invoke the fixed OpenRC poweroff command")
         acpid_service = (candidate_root / "etc/init.d/acpid").read_text()
         if 'command="/usr/sbin/acpid"' not in acpid_service or 'command_args_foreground="-n -f"' not in acpid_service or 'supervisor=supervise-daemon' not in acpid_service:
