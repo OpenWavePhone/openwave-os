@@ -1,4 +1,4 @@
-#include "../../../../userspace/web/WebsiteIconFetcher.h"
+#include "../../Web/WebsiteIconFetcher.h"
 #include "../WebAppIcon.h"
 #include <QJsonArray>
 #include <QDataStream>
