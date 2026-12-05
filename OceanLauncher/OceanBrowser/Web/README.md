@@ -1,17 +1,15 @@
 # OpenWave Web
 
-`OpenWave.Web 1.0` provides an embeddable Qt Quick `WebView` backed by OpenWave's
-installed WPE WebKit engine. This SDK module is separate from the XDG desktop
-Settings portal; it adds no rendering daemon or XDG interface.
+`OpenWave.Web 1.0` is part of Ocean Browser. It provides an embeddable Qt Quick `WebView`
+backed by OpenWave's installed WPE WebKit engine. It adds no rendering daemon or XDG interface.
 
-The component is **not part of the SDK**: it is compiled into the application that uses it, and the
-engine (WPE WebKit, GStreamer, libsoup, ...) is shipped inside that application's bundle, see
-[docs/BROWSER-ENGINE-BUNDLE.md](../../docs/BROWSER-ENGINE-BUNDLE.md). Compiling needs the WPE headers
-and library from the OS build SDK (`out/os-sdk`).
+It is **not part of the SDK**: it is compiled into the application that uses it, and the engine
+(WPE WebKit, GStreamer, libsoup, ...) is shipped inside that application's bundle. Compiling needs
+the WPE headers and library from the OS build SDK (`out/os-sdk`).
 
 ```cmake
 find_package(Qt6 6.10 REQUIRED COMPONENTS Quick)
-include(<repo>/userspace/web/OpenWaveWeb.cmake)
+include(<repo>/OceanLauncher/OceanBrowser/Web/OpenWaveWeb.cmake)
 openwave_add_web()                      # defines OpenWave::Web (static library and QML module)
 qt_standard_project_setup(REQUIRES 6.10)
 qt_add_executable(myapp main.cpp)
