@@ -11,7 +11,7 @@ add_test(NAME settings-backend COMMAND settings-backend-tests)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 add_executable(connectivity-backend-tests tst_connectivitybackend.cpp
-    ../../ConnectivityBackend.cpp ../../ConnectivityBackend.h)
+    ../../../../userspace/sdk/libopenwave-connectivity/ConnectivityBackend.cpp ../../../../userspace/sdk/libopenwave-connectivity/ConnectivityBackend.h)
 target_link_libraries(connectivity-backend-tests PRIVATE Qt6::Core PkgConfig::GIO)
 find_program(GIO_TEST_PYTHON NAMES python3 PATHS /usr/bin NO_DEFAULT_PATH REQUIRED)
 add_test(NAME connectivity-backend COMMAND "${GIO_TEST_PYTHON}"

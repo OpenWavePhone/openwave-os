@@ -1,6 +1,6 @@
 #include "../../SettingsBackend.h"
 #include "../../PreferenceBroker.h"
-#include "../../../../userspace/sdk/include/preferences.h"
+#include "../../../../userspace/sdk/libopenwave-application-data/preferences.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>

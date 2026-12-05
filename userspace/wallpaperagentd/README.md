@@ -28,7 +28,7 @@ bytes rather than direct access to the service's private files. `GetCurrent`
 checks the marker, file type, image dimensions, PNG decoding, and the SHA-256 of the stored file. A
 failed check gives an empty path; clients render a black background in that case.
 
-Qt Quick apps use `userspace/wallpaperagentd/client/WallpaperClient.{h,cpp}`. Register
+Qt Quick apps use `userspace/sdk/libopenwave-wallpaper/WallpaperClient.{h,cpp}`. Register
 one `WallpaperClient` as the `Wallpaper` context property, then bind an `Image`'s
 `source` to `Wallpaper.source` over a black `Rectangle`. The client refreshes
 when the wallpaper changes. Settings uses `imageSize()` and

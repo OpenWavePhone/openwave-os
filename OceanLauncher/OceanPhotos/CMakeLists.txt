@@ -19,7 +19,7 @@ qt_add_qml_module(appOceanPhotos
 if(NOT CMAKE_CROSSCOMPILING)
 set(font_files)
 foreach(weight IN ITEMS Regular Light ExtraLight)
-    set(font "${CMAKE_CURRENT_SOURCE_DIR}/../../userspace/fonts/assets/SourceSansPro-${weight}.otf")
+    set(font "${CMAKE_CURRENT_SOURCE_DIR}/../../userspace/sdk/libopenwave-fonts/assets/SourceSansPro-${weight}.otf")
     set_source_files_properties("${font}" PROPERTIES QT_RESOURCE_ALIAS "fonts/SourceSansPro-${weight}.otf")
     list(APPEND font_files "${font}")
 endforeach()

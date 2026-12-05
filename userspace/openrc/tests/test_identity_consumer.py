@@ -60,10 +60,10 @@ void freecon(char *context) { free(context); }
             '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
             '-I' + str(SYSROOT / 'usr/include/glib-2.0'),
             '-I' + str(SYSROOT / 'usr/lib64/glib-2.0/include'),
-            '-I' + str(ROOT / 'userspace/security'),
+            '-I' + str(ROOT / 'userspace/sdk/libopenwave-identity'),
             '-DOPENWAVE_PROC_DIR="' + str(cls.proc) + '"',
             '-DOPENWAVE_OWNER_UID=' + str(os.geteuid()),
-            str(harness), str(labels), str(ROOT / 'userspace/security/OpenWaveIdentity.c'),
+            str(harness), str(labels), str(ROOT / 'userspace/sdk/libopenwave-identity/OpenWaveIdentity.c'),
             '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-o', str(cls.binary),
         ], check=True)
         cls.launch = [str(SYSROOT / 'lib64/ld-linux-x86-64.so.2'), '--library-path',

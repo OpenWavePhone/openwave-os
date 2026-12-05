@@ -1466,7 +1466,7 @@ QA_IMAGE="${1:?Usage: ./build-openwave test-appd NEW_TEST_IMAGE}"
 QA_OUTPUT="$TASK_ROOT/out/appd-validation"
 mkdir -p "$QA_OUTPUT"
 ./build-openwave userspace > "$QA_OUTPUT/build.log" 2>&1
-for project in appd/tests appd/client/tests; do
+for project in appd/tests sdk/libopenwave-applications/tests; do
     build="$QA_OUTPUT/${project//\//-}"
     openwave_cmake_configure -S "userspace/$project" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$OPENWAVE_CMAKE_TOOLCHAIN"
