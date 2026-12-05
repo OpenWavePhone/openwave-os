@@ -8,13 +8,25 @@ Item {
     Rectangle { id: wallpaper; anchors.fill: parent; color: "#454e53" }
     AppLoading { id: loading; anchors.fill: parent; wallpaper: wallpaper }
     SignalSpy { id: ready; target: loading; signalName: "ready" }
+    AppLoading { id: tall; width: 768; height: 1700; wallpaper: wallpaper; reduceMotion: true }
 
     TestCase {
         name: "AppLoadingPop"
         when: windowShown
 
         function init() { loading.reset(); loading.reduceMotion = false; ready.clear() }
-        function cleanup() { loading.reset() }
+        function cleanup() { loading.reset(); tall.reset() }
+
+        function test_icon_title_and_spinner_stay_together_on_a_tall_screen() {
+            tall.startPop("clock", "Clock", Qt.resolvedUrl("../assets/icons/Files.svg"))
+            tryCompare(tall, "progress", 1)
+            const icon = findChild(tall, "loadingIcon")
+            const title = findChild(tall, "loadingTitle")
+            const spinner = findChild(tall, "loadingSpinner")
+            compare(icon.y, Math.round(1700 * 430 / 1366))
+            compare(title.y - icon.y, 578 - 430)
+            compare(spinner.y - icon.y, 711 - 430)
+        }
 
         function test_pop_starts_small_in_place_and_grows_to_the_loading_position() {
             loading.startPop("clock", "Clock", Qt.resolvedUrl("../assets/icons/Files.svg"))

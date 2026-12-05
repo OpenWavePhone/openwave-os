@@ -23,6 +23,9 @@ Item {
     property bool popping: false
     property bool launchOnReady: true
     readonly property bool active: selectedIcon !== null || crossfade || popping
+    readonly property real iconTop: Math.round(height * 430 / 1366)
+    readonly property real titleTop: iconTop + 148
+    readonly property real spinnerTop: iconTop + 281
     signal ready(string appId)
     signal cancelled()
 
@@ -57,9 +60,9 @@ Item {
         appId = targetAppId
         appTitle = title
         iconSource = source
-        origin = Qt.point((width - 130) / 2, 430)
+        origin = Qt.point((width - 130) / 2, iconTop)
         originSize = 130
-        titleOrigin = Qt.point(width / 2, 578)
+        titleOrigin = Qt.point(width / 2, titleTop)
         chevronOriginY = 27
         chevronOriginBlend = 1
         hadTitle = true
@@ -76,8 +79,8 @@ Item {
         appTitle = title
         iconSource = source
         originSize = 64
-        origin = Qt.point((width - 64) / 2, 430 + (130 - 64) / 2)
-        titleOrigin = Qt.point(width / 2, 578)
+        origin = Qt.point((width - 64) / 2, iconTop + (130 - 64) / 2)
+        titleOrigin = Qt.point(width / 2, titleTop)
         chevronOriginY = 27
         chevronOriginBlend = 1
         hadTitle = false
@@ -148,7 +151,7 @@ Item {
         width: root.originSize + (130 - root.originSize) * root.progress
         height: width
         x: root.origin.x + ((root.width - 130) / 2 - root.origin.x) * root.progress
-        y: root.origin.y + (430 - root.origin.y) * root.progress
+        y: root.origin.y + (root.iconTop - root.origin.y) * root.progress
     }
 
     Text {
@@ -159,7 +162,7 @@ Item {
         font.weight: Font.Light
         font.pixelSize: root.crossfade ? 34 : 30 + 4 * root.progress
         x: root.titleOrigin.x + (root.width / 2 - root.titleOrigin.x) * root.progress - width / 2
-        y: root.titleOrigin.y + (Math.round(root.height * 578 / 1366) - root.titleOrigin.y) * root.progress
+        y: root.titleOrigin.y + (root.titleTop - root.titleOrigin.y) * root.progress
         opacity: root.crossfade ? 1 : (root.hadTitle ? 1 : root.progress) * (1 - root.handoffProgress)
     }
 
@@ -169,7 +172,7 @@ Item {
         width: 80
         height: 80
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(root.height * 711 / 1366)
+        y: root.spinnerTop
         opacity: root.crossfade ? 1 : Math.max(0, (root.progress - 0.65) / 0.35)
                  * (1 - root.handoffProgress)
         readonly property bool spinning: root.active && opacity > 0 && !root.reduceMotion

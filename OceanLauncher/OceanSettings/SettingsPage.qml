@@ -699,6 +699,11 @@ Item {
             property real previousZoom: 1
             property bool cropReady: false
             readonly property bool saving: false
+            readonly property real screenShape: width > 0 && height > 0 ? width / height : 768 / 1366
+            readonly property int outputWidth: screenShape > 768 / 1366
+                ? Math.min(4096, Math.round(1366 * screenShape)) : 768
+            readonly property int outputHeight: screenShape > 768 / 1366
+                ? 1366 : Math.min(4096, Math.round(768 / screenShape))
             readonly property real baseScale: imageDimensions.width > 0 && imageDimensions.height > 0
                 ? Math.max(cropViewport.width / imageDimensions.width,
                            cropViewport.height / imageDimensions.height) : 1
@@ -779,8 +784,9 @@ Item {
                     Item {
                         id: cropViewport
                         objectName: "settingsCropViewport"
-                        height: Math.min(1108, cropPage.height - 188)
-                        width: height * 768 / 1366
+                        height: Math.max(1, Math.min(cropPage.height - 258,
+                                                     (cropPage.width - 144) / wallpaperCropDialog.screenShape))
+                        width: height * wallpaperCropDialog.screenShape
                         x: (parent.width - width) / 2; y: root.topInset + 47
                         clip: true
                         Rectangle { anchors.fill: parent; color: "black" }
@@ -881,10 +887,12 @@ Item {
                         width: 115; height: 55
                         enabled: wallpaperCropDialog.cropReady && !wallpaperCropDialog.saving
                         onClicked: {
-                            const factor = 768 / cropViewport.width
+                            const across = wallpaperCropDialog.outputWidth / cropViewport.width
+                            const down = wallpaperCropDialog.outputHeight / cropViewport.height
                             appearancePage.cropChosen(wallpaperCropDialog.imageUrl,
-                                cropImage.x * factor, cropImage.y * factor,
-                                cropImage.width * factor, cropImage.height * factor)
+                                cropImage.x * across, cropImage.y * down,
+                                cropImage.width * across, cropImage.height * down,
+                                wallpaperCropDialog.outputWidth, wallpaperCropDialog.outputHeight)
                             wallpaperCropDialog.beginClose()
                         }
                         background: Item {}

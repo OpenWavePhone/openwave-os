@@ -26,7 +26,8 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void set(const QString &id);
     Q_INVOKABLE void save(const QString &id, const QString &name, double hue, const QUrl &image,
-                          double x, double y, double width, double height);
+                          double x, double y, double width, double height,
+                          int outputWidth, int outputHeight);
     Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE bool setFavorite(const QString &id, bool favorite);
     Q_INVOKABLE QColor accentForHue(double hue) const;
@@ -46,7 +47,7 @@ private:
     };
     void run(const QString &operation, std::function<Outcome()> work);
     static QByteArray cropToPng(const QUrl &image, double x, double y, double width, double height,
-                                QString &error);
+                                int outputWidth, int outputHeight, QString &error);
     QuickMenuAppearance *m_appearance;
     QThreadPool m_pool;
     bool m_busy = false;

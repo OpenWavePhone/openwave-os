@@ -219,8 +219,9 @@ Item {
         signal finished(string operation, string id)
         signal failed(string operation, string message)
         function set(id) { calls = calls.concat([["set", id]]); current = id }
-        function save(id, name, hue, image, x, y, width, height) {
-            calls = calls.concat([["save", id, name, Math.round(hue * 1000) / 1000, image.toString(), x, y, width, height]])
+        function save(id, name, hue, image, x, y, width, height, outputWidth, outputHeight) {
+            calls = calls.concat([["save", id, name, Math.round(hue * 1000) / 1000, image.toString(), x, y, width, height,
+                                   outputWidth, outputHeight]])
         }
         function remove(id) { calls = calls.concat([["remove", id]]) }
         function setFavorite(id, value) {
@@ -461,6 +462,30 @@ Item {
             tryCompare(cropper, "visible", false)
             tryCompare(host, "x", 0)
         }
+        function test_cropFrameAndOutputFollowTheScreenShape() {
+            page.selectTab(page.appearanceTab)
+            const cropper = findChild(page, "settingsWallpaperCropper")
+            const viewport = findChild(page, "settingsCropViewport")
+            const host = appearanceHost()
+            const shapes = [[768, 1700, 768, 1700], [2428, 1366, 2428, 1366], [1093, 1366, 1093, 1366]]
+            for (let i = 0; i < shapes.length; ++i) {
+                app.width = shapes[i][0]
+                app.height = shapes[i][1]
+                tryCompare(cropper, "height", shapes[i][1])
+                host.beginCreate()
+                cropper.showCropImage(Qt.resolvedUrl("../assets/wallpaper.png"), {width: 768, height: 1366})
+                tryCompare(cropper, "cropReady", true)
+                verify(Math.abs(viewport.width / viewport.height - shapes[i][0] / shapes[i][1]) < 0.001)
+                verify(viewport.x >= 0 && viewport.x + viewport.width <= app.width)
+                verify(viewport.y + viewport.height + 126 <= app.height)
+                findChild(page, "settingsCropApply").clicked()
+                compare(host.editCrop.outputWidth, shapes[i][2])
+                compare(host.editCrop.outputHeight, shapes[i][3])
+                verify(host.editCrop.width >= shapes[i][2] - 0.5 && host.editCrop.height >= shapes[i][3] - 0.5)
+                tryCompare(cropper, "visible", false)
+                host.cancelEdit()
+            }
+        }
         function test_appearanceTabListsTheAppearancesAndMarksTheCurrentOne() {
             openAppearanceTab()
             verify(page.tabs.indexOf("appearance") >= 0)
@@ -592,14 +617,14 @@ Item {
             compare(save.enabled, false)
             host.editName = "Autumn"
             compare(save.enabled, false)
-            host.cropChosen(Qt.resolvedUrl("../assets/wallpaper.png"), -10, -20, 800, 1400)
+            host.cropChosen(Qt.resolvedUrl("../assets/wallpaper.png"), -10, -20, 800, 1400, 768, 1366)
             compare(save.enabled, true)
             host.editHue = 0.25
             save.clicked()
             compare(appearances.calls.length, 1)
             compare(appearances.calls[0].slice(0, 4), ["save", "", "Autumn", 0.25])
             verify(appearances.calls[0][4].endsWith("wallpaper.png"))
-            compare(appearances.calls[0].slice(5), [-10, -20, 800, 1400])
+            compare(appearances.calls[0].slice(5), [-10, -20, 800, 1400, 768, 1366])
             appearances.finished("save", "autumn")
             compare(host.editing, false)
             tryCompare(host, "slideProgress", 0)
