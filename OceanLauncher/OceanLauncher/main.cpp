@@ -37,7 +37,7 @@
 #include <OpenWave/WallpaperClient.h>
 #include <OpenWave/PromptRendererBackend.h>
 #ifdef OPENWAVE_PERMISSION_TESTS
-#include "../../userspace/permissiond/tests/ShellHarness.h"
+#include "../../userspace/daemons/permissiond/tests/ShellHarness.h"
 #endif
 
 Q_IMPORT_PLUGIN(DropletInputContextPlugin)

@@ -1271,6 +1271,8 @@ openwave_cmake_configure -S "$ROOT/userspace" -B "$BUILD" -G Ninja \
     -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$BUILD" --parallel "${OPENWAVE_BUILD_JOBS:-4}"
 DESTDIR="$OPENWAVE_RUNTIME_STAGE" cmake --install "$BUILD"
+make -C "$ROOT/userspace/daemons" -j"${OPENWAVE_BUILD_JOBS:-4}"
+make -C "$ROOT/userspace/daemons" install DESTDIR="$OPENWAVE_RUNTIME_STAGE"
 
 if [[ -f "$ROOT/Marisa Stole Her Precious Thing.mp3" ]]; then
     install -d -m755 "$OPENWAVE_RUNTIME_STAGE/Data/Users/root/Musics"
@@ -1449,7 +1451,7 @@ build_watch() (
 
 build_test_permissions() (
     source "$ROOT/env.sh" --build
-    python3 "$ROOT/userspace/permissiond/tests/run-qemu.py" "$1"
+    python3 "$ROOT/userspace/daemons/permissiond/tests/run-qemu.py" "$1"
 )
 
 build_test_selinux() (
@@ -1466,15 +1468,16 @@ QA_IMAGE="${1:?Usage: ./build-openwave test-appd NEW_TEST_IMAGE}"
 QA_OUTPUT="$TASK_ROOT/out/appd-validation"
 mkdir -p "$QA_OUTPUT"
 ./build-openwave userspace > "$QA_OUTPUT/build.log" 2>&1
-for project in appd/tests sdk/libopenwave-applications/tests; do
-    build="$QA_OUTPUT/${project//\//-}"
+for project in daemons/appd/tests sdk/libopenwave-applications/tests; do
+    build="${project#daemons/}"
+    build="$QA_OUTPUT/${build//\//-}"
     openwave_cmake_configure -S "userspace/$project" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$OPENWAVE_CMAKE_TOOLCHAIN"
     cmake --build "$build" --parallel "${OPENWAVE_BUILD_JOBS:-4}"
 done
 ./build-openwave rootfs
 ./build-openwave image "$OPENWAVE_ROOTFS" "$QA_IMAGE"
-python3 "$ROOT/userspace/appd/tests/prepare.py" "$OPENWAVE_ROOTFS" "$QA_OUTPUT"
+python3 "$ROOT/userspace/daemons/appd/tests/prepare.py" "$OPENWAVE_ROOTFS" "$QA_OUTPUT"
 QA_COMMANDS="$(mktemp "$QA_OUTPUT/install.XXXXXX")"
 trap 'rm -f -- "$QA_COMMANDS"' EXIT
 cat > "$QA_COMMANDS" <<EOF

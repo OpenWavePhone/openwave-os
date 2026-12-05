@@ -755,7 +755,7 @@ client/trusted-shell regressions.
 Candidate: `out/ocean-native-launch-readiness-20261030/OpenWave-native-launch-readiness.img`.
 Its complete SHA-256 and protected inputs are recorded in that directory's
 `verification.json`. Offline ext4 checking passed. The guest lifecycle test in
-`userspace/appd/tests/runtime.cpp` includes a Settings launch/state assertion,
+`userspace/daemons/appd/tests/runtime.cpp` includes a Settings launch/state assertion,
 but execution, Wayland socket permissions and label, surface creation, focus,
 minimize/close, and resource release are **NOT TESTED**. No QEMU boot was
 performed for this task.
@@ -860,7 +860,7 @@ The older `a3a968...` image lacks those post-fork corrections and child-stage
 diagnostics. A later rebuilt appd must be packed from its new build output and
 verified against that output; do not copy the old image's appd into a new
 Ocean readiness candidate. See the execution-boundary review in
-`userspace/appd/README.md` for subsequent source-only corrections. A new guest
+`userspace/daemons/appd/README.md` for subsequent source-only corrections. A new guest
 boot requires separate authorization.
 
 Focused host tests passed: GUI PPM/readiness/timeout and target geometry tests,
@@ -882,7 +882,7 @@ the launch client library is
 `409220f2fa45e6c74485501e5fb0d21059a0535e580fb1ea1d3245e8671c72fd`.
 Both packed files match their target builds. The candidate retains the newer
 `f296069a...` appd baseline and incorporates its two subsequent stability
-corrections; see `userspace/appd/README.md` for the complete preparation record.
+corrections; see `userspace/daemons/appd/README.md` for the complete preparation record.
 
 Readiness now requires actual pixel stability, settled drawer state, a populated
 catalog, and a unique complete colored border on the requested live delegate.
@@ -902,7 +902,7 @@ The subsequent single authorized run was closed by the user during early
 kernel boot, before `/init` and Ocean. No GUI-readiness or app-click assessment
 was reached. The materialized disk remains byte-identical to the candidate and
 passes `e2fsck -fn`; this run supplies no evidence of an Ocean or appd defect.
-See `userspace/appd/README.md` and the candidate's
+See `userspace/daemons/appd/README.md` and the candidate's
 `runtime-summary-20261030/assessment.json`. No second boot was started.
 
 A separately authorized retry reached enforcing SELinux and OpenRC's Ocean
@@ -945,7 +945,7 @@ not clean. The original writable state is preserved. Its read-only filesystem
 log contains unrecovered metadata differences despite exit status 0; a
 separate journal-recovered copy passes `e2fsck -fn`. Candidate and protected
 production hashes remain unchanged. Full results and exact recovery hashes are
-in `userspace/appd/README.md` and
+in `userspace/daemons/appd/README.md` and
 `out/ocean-appd-stability-20261030/runtime-summary-manual-20261030/assessment.json`.
 
 ## Rebuilt appd exec-confirmation candidate — manual assessment (2026-10-30)
@@ -968,7 +968,7 @@ This test makes no new display-resolution or screenshot claim.
 Shutdown required bounded TERM after the existing localmount stall; neither
 kernel poweroff nor QMP `SHUTDOWN` was observed. Original writable-state fsck
 failed, while a separate recovered copy passed. See the exact hashes and latest
-trace in `userspace/appd/README.md` and
+trace in `userspace/daemons/appd/README.md` and
 `out/appd-exec-confirmation-runtime-20261030/runtime-summary/assessment.json`.
 Production artifacts, the previous candidate and the new immutable candidate
 remain unchanged by the guest run.

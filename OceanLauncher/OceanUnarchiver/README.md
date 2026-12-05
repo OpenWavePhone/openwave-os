@@ -30,7 +30,7 @@ Unarchiver is a trusted system component like Files and Settings: appd starts
 it without the application sandbox, as the session user, in the SELinux domain
 `openwave_unarchiver_t`. It needs this to create folders beside the archive,
 which Landlock forbids for sandboxed applications. The exact installed ID and
-executable pair is required (`userspace/appd/identity.c`).
+executable pair is required (`userspace/daemons/appd/identity.c`).
 
 `windowless = true` in `Application.toml` tells Ocean not to show a loading
 screen. Only system bundles may declare it; appd and the manifest generator

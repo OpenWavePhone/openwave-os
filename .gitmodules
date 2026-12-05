@@ -11,3 +11,6 @@
 [submodule "userspace/sdk"]
 	path = userspace/sdk
 	url = https://github.com/OpenWavePhone/sdk.git
+[submodule "userspace/daemons"]
+	path = userspace/daemons
+	url = https://github.com/OpenWavePhone/userspace-daemons.git

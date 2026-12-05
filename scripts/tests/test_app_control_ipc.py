@@ -79,7 +79,7 @@ class AppControlTests(unittest.TestCase):
             capture_output=True).returncode, 0)
 
     def test_broker_checks_peer_pid_uid_and_reports_fallback(self):
-        proc = (ROOT / "userspace/appd/process.c").read_text()
+        proc = (ROOT / "userspace/daemons/appd/process.c").read_text()
         self.assertIn("peer.uid != instance->uid", proc)
         self.assertIn("peer.pid != c->pid", proc)
         self.assertIn("if (!instance) { command_done(c, FALSE); return; }", proc)
