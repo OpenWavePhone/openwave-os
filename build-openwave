@@ -266,8 +266,16 @@ build_cross_files() (
 build_kernel() (
     source "$ROOT/env.sh" --build
     prepare_llvm
-    local build arch image required OPENWAVE_COMMIT release
+    local build arch image required OPENWAVE_COMMIT release fragment
     build="$(realpath -m -- "${OPENWAVE_KERNEL_BUILD:-$ROOT/out/linux}")"
+    fragment="${OPENWAVE_KERNEL_FRAGMENT:-}"
+    if [[ -n "$fragment" ]]; then
+        fragment="$(realpath -e -- "$fragment")"
+        if [[ "$build" == "$(realpath -m -- "$ROOT/out/linux")" ]]; then
+            echo "OPENWAVE_KERNEL_FRAGMENT requires a separate OPENWAVE_KERNEL_BUILD" >&2
+            exit 1
+        fi
+    fi
     case "$OPENWAVE_TARGET_TRIPLE" in
         x86_64-*) arch=x86; image=bzImage ;;
         aarch64-*) arch=arm64; image=Image ;;
@@ -282,8 +290,20 @@ build_kernel() (
 
     mkdir -p -- "$build"
     cp --remove-destination -- "$ROOT/kernel.config" "$build/.config"
+    if [[ -n "$fragment" ]]; then
+        cat -- "$fragment" >> "$build/.config"
+    fi
     "${kbuild[@]}" olddefconfig
-    for required in UNIX SYSVIPC IPC_NS USER_NS PID_NS NET_NS CGROUPS SECCOMP_FILTER SECURITY_SELINUX SECURITY_LANDLOCK CFG80211 MAC80211 RFKILL RT2800USB INPUT_EVDEV VIRTIO_INPUT VIRTIO_NET VIRTIO_PCI SOUND SND SND_VIRTIO; do
+    if [[ -n "$fragment" ]]; then
+        while IFS= read -r required; do
+            [[ "$required" == CONFIG_* ]] || continue
+            grep -Fxq -- "$required" "$build/.config" || {
+                echo "Kernel fragment option was not applied: $required" >&2
+                exit 1
+            }
+        done < "$fragment"
+    fi
+    for required in SMP UNIX SYSVIPC IPC_NS USER_NS PID_NS NET_NS CGROUPS SECCOMP_FILTER SECURITY_SELINUX SECURITY_LANDLOCK CFG80211 MAC80211 RFKILL RT2800USB INPUT_EVDEV VIRTIO_INPUT VIRTIO_NET VIRTIO_PCI SOUND SND SND_VIRTIO; do
         grep -qx "CONFIG_${required}=y" "$build/.config" || {
             echo "Missing required kernel feature: CONFIG_${required}=y" >&2
             exit 1
