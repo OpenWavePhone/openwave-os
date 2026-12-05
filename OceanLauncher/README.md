@@ -4,9 +4,11 @@ The Qt Quick launcher source is in `OceanLauncher/`. OpenWave builds it as
 `/usr/bin/ocean-launcher` and starts it from `/init` using the EGLFS/KMS
 configuration in `/etc/openwave/kms.json`.
 
-From the OpenWave source root:
+Each folder here is its own repository, added as a Git submodule. From the OpenWave
+source root:
 
 ```sh
+git submodule update --init userspace/sdk userspace/daemons OceanLauncher
 ./build-openwave userspace
 ```
 

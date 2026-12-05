@@ -14,3 +14,21 @@
 [submodule "userspace/daemons"]
 	path = userspace/daemons
 	url = https://github.com/OpenWavePhone/userspace-daemons.git
+[submodule "OceanLauncher/OceanLauncher"]
+	path = OceanLauncher/OceanLauncher
+	url = https://github.com/OpenWavePhone/Ocean.git
+[submodule "OceanLauncher/OceanSettings"]
+	path = OceanLauncher/OceanSettings
+	url = https://github.com/OpenWavePhone/OceanSettings.git
+[submodule "OceanLauncher/OceanFiles"]
+	path = OceanLauncher/OceanFiles
+	url = https://github.com/OpenWavePhone/OceanFiles.git
+[submodule "OceanLauncher/OceanBrowser"]
+	path = OceanLauncher/OceanBrowser
+	url = https://github.com/OpenWavePhone/OceanBrowser.git
+[submodule "OceanLauncher/OceanPhotos"]
+	path = OceanLauncher/OceanPhotos
+	url = https://github.com/OpenWavePhone/OceanPhotos.git
+[submodule "OceanLauncher/OceanUnarchiver"]
+	path = OceanLauncher/OceanUnarchiver
+	url = https://github.com/OpenWavePhone/OceanUnarchiver.git
