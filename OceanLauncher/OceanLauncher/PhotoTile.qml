@@ -1,1 +1,0 @@
-../OceanPhotos/PhotoTile.qml
