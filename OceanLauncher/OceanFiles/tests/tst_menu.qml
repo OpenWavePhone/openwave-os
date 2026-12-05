@@ -154,7 +154,13 @@ Item {
         function clickOperation(key) { wait(40); mouseClick(operation(key)) }
         function row(index) { return findChild(findChild(files, "filesList"), "filesRow_" + index) }
 
+        function settle() { tryCompare(files, "navigating", false) }
+        function part(name) { return findChild(files, name) }
+
         function init() {
+            files.resetNavigation()
+            files.locationKey = ""
+            files.locationTitle = ""
             files.showNormal()
             files.showingLocations = false
             files.locationRoot = backend.rootPath
@@ -390,6 +396,7 @@ Item {
 
         function test_sort_option_does_not_activate_file() {
             files.sorting = true
+            tryCompare(part("filesPrompt"), "reveal", 1)
             mouseClick(files.contentItem, 180, 650)
             compare(backend.sortMode, 1)
             compare(files.sorting, false)
@@ -587,6 +594,7 @@ Item {
         function test_preview_prompt_blocks_file_taps() {
             backend.previewAudio = true
             backend.previewVisible = true
+            tryCompare(part("filesPrompt"), "reveal", 1)
             mouseClick(files.contentItem, 300, 540)
             compare(backend.previewVisible, true)
             compare(backend.activations, 0)
@@ -596,25 +604,88 @@ Item {
             backend.previewAudio = false
         }
 
-        function test_folder_navigation_crossfades_and_back_returns() {
+        function test_folder_name_travels_to_the_title_and_back() {
+            const title = part("filesMovingTitle")
+            const search = part("filesSearch")
             files.activateRow(0, true)
             compare(files.navigating, true)
             files.activateRow(1, true)
-            let oldView = findChild(files, "filesPreviousFolderContent")
-            verify(oldView !== null)
-            tryCompare(oldView, "visible", true)
-            tryCompare(backend, "currentPath", backend.rootPath + "/folder-0")
-            verify(oldView.opacity > 0)
+            verify(title.visible)
+            compare(title.text, "First folder")
             compare(backend.activations, 0)
-            tryCompare(files, "navigating", false)
+            const startY = title.y
+            wait(90)
+            verify(title.y < startY, "the name moves up")
+            verify(search.placeholderTextColor.a < 1, "the old title fades out")
+            tryCompare(backend, "currentPath", backend.rootPath + "/folder-0")
+            compare(search.placeholderTextColor.a, 0)
+            tryVerify(() => files.arrivalClock > 0 && files.arrivalClock < files.arrivalEnd)
+            verify(files.rowReveal(0) > files.rowReveal(3), "rows arrive one after another")
+            settle()
+            verify(!title.visible)
+            compare(search.placeholderText, "folder-0")
+            compare(search.placeholderTextColor.a, 1)
+            compare(files.rowReveal(8), 1)
             compare(backend.navigations, 1)
-            compare(backend.breadcrumb, "Data > folder-0")
 
             files.back()
             compare(files.navigating, true)
+            compare(title.text, "folder-0")
             tryCompare(backend, "currentPath", backend.rootPath)
-            tryCompare(files, "navigating", false)
+            tryVerify(() => files.flyingLabel !== null)
+            compare(files.flyingLabel.text, "First folder")
+            compare(search.placeholderTextColor.a, 0)
+            verify(files.travelToY > files.travelFromY, "the name goes back down to its row")
+            settle()
+            compare(files.flyingLabel, null)
+            compare(search.placeholderText, "Home")
             compare(backend.navigations, 2)
+        }
+
+        function test_location_name_becomes_the_title_and_returns() {
+            files.showLocations()
+            tryVerify(() => findChild(part("filesLocations"), "filesLocation_documents") !== null)
+            wait(40)
+            files.openLocation(files.locations[1])
+            const title = part("filesMovingTitle")
+            compare(title.text, "Documents")
+            compare(files.showingLocations, true)
+            settle()
+            compare(files.showingLocations, false)
+            compare(part("filesSearch").placeholderText, "Documents")
+            files.back()
+            compare(title.text, "Documents")
+            tryCompare(files, "showingLocations", true)
+            tryVerify(() => files.flyingLabel !== null)
+            compare(files.flyingLabel.text, "Documents")
+            compare(part("filesLocationsHeading").opacity, 0)
+            settle()
+            compare(part("filesLocationsHeading").opacity, 1)
+        }
+
+        function test_bar_sheet_and_notice_move_in_and_out() {
+            const bar = part("filesOperationsBar"), sheet = part("filesPrompt"), notice = part("filesNotice")
+            files.holdSelectRow(0, false)
+            files.showLocations()
+            tryCompare(bar, "reveal", 0)
+            verify(!bar.visible)
+            files.showingLocations = false
+            tryVerify(() => bar.reveal > 0 && bar.reveal < 1)
+            tryCompare(bar, "reveal", 1)
+            files.sorting = true
+            tryVerify(() => sheet.reveal > 0 && sheet.reveal < 1)
+            tryCompare(sheet, "reveal", 1)
+            files.sorting = false
+            verify(sheet.visible)
+            compare(sheet.shown.heading, "Sort by")
+            compare(sheet.sort, true)
+            tryCompare(sheet, "visible", false)
+            files.promptError = "Something went wrong"
+            tryCompare(notice, "reveal", 1)
+            files.promptError = ""
+            verify(notice.visible)
+            compare(notice.message, "Something went wrong")
+            tryCompare(notice, "visible", false)
         }
 
         function test_system_back_key_returns_to_parent_folder() {
@@ -635,8 +706,9 @@ Item {
             try {
                 keyClick(Qt.Key_Back)
                 tryCompare(files, "showingLocations", true)
+                settle()
                 verify(!findChild(files, "filesSearchBar").visible)
-                verify(!findChild(files, "filesOperationsBar").visible)
+                tryCompare(findChild(files, "filesOperationsBar"), "visible", false)
                 keyClick(Qt.Key_Back)
                 tryCompare(files, "visibility", Window.Minimized)
                 compare(backend.currentPath, backend.rootPath)
@@ -660,11 +732,13 @@ Item {
         }
         function test_pending_transfer_survives_changing_locations(data) {
             files.openLocation({key: "downloads", title: "Downloads", path: backend.rootPath + "/Downloads"})
+            settle()
             backend.setSelectionMode(true)
             backend.activate(1)
             files.performOperation(data.mode)
             compare(backend.transferMode, data.mode)
             files.back()
+            settle()
             compare(files.showingLocations, true)
             compare(backend.transferMode, data.mode)
             verify(files.operationAvailable("cancel"))
@@ -673,6 +747,7 @@ Item {
             tryVerify(() => findChild(files, "filesOperationsBar").visible)
             verify(findChild(files, "filesLocationsFooter").text.indexOf("choose a location") > 0)
             files.openLocation({key: "documents", title: "Documents", path: backend.rootPath + "/Documents"})
+            settle()
             compare(backend.transferMode, data.mode)
             verify(files.operationAvailable(data.mode))
             files.performOperation(data.mode)
@@ -690,22 +765,25 @@ Item {
             files.performOperation("cancel")
             compare(backend.transferMode, "")
             compare(findChild(files, "filesLocationsFooter").text, "Locations")
-            verify(!findChild(files, "filesOperationsBar").visible)
+            tryCompare(findChild(files, "filesOperationsBar"), "visible", false)
         }
 
         function test_opening_locations_and_network_placeholder() {
             files.showLocations()
             files.openLocation(files.locations[1])
-            compare(files.showingLocations, false)
+            tryCompare(files, "showingLocations", false)
+            settle()
             compare(backend.currentPath, backend.rootPath + "/Documents")
             compare(files.locationRoot, backend.rootPath + "/Documents")
             files.back()
-            compare(files.showingLocations, true)
+            tryCompare(files, "showingLocations", true)
+            settle()
             files.openLocation({key: "network", title: "Network", path: "network://"})
             compare(files.showingLocations, true)
             verify(files.promptError.indexOf("later update") >= 0)
             files.openLocation({key: "trash", title: "Trash", path: "trash://"})
-            compare(files.showingLocations, false)
+            tryCompare(files, "showingLocations", false)
+            settle()
             verify(backend.inTrash)
         }
 

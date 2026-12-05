@@ -61,6 +61,17 @@ WRApplicationWindow {
         locationsRevision++
         showingLocations = true
     }
+    function goToLocations() {
+        if (navigating || !filesBackend) return
+        if (showingLocations) { showLocations(); return }
+        const key = locationKey
+        const left = locationRoot
+        leaveFolder(() => { showLocations(); return true }, () => {
+            const index = locations.findIndex(entry => entry.key === key || entry.path === left)
+            const place = index < 0 ? null : locationRepeater.itemAt(index)
+            return place ? place.nameLabel : null
+        }, true)
+    }
     function openLocation(entry) {
         if (!filesBackend || navigating) return
         promptError = ""
@@ -68,23 +79,63 @@ WRApplicationWindow {
             promptError = qsTr("Network locations are coming in a later update.")
             return
         }
-        const opened = entry.key === "trash" ? filesBackend.openTrash() : filesBackend.goToDirectory(entry.path)
-        if (!opened) {
-            if (!filesBackend.error.length) promptError = qsTr("This location could not be opened.")
-            return
-        }
-        locationRoot = filesBackend.currentPath
-        searchInput.text = ""
-        fileList.positionViewAtBeginning()
-        showingLocations = false
+        const index = locations.findIndex(place => place.key === entry.key)
+        const place = index < 0 ? null : locationRepeater.itemAt(index)
+        enterFolder(() => {
+            const opened = entry.key === "trash" ? filesBackend.openTrash() : filesBackend.goToDirectory(entry.path)
+            if (!opened) {
+                if (!filesBackend.error.length) promptError = qsTr("This location could not be opened.")
+                return false
+            }
+            locationRoot = filesBackend.currentPath
+            locationKey = entry.key
+            titledPath = filesBackend.currentPath
+            locationTitle = entry.title
+            searchInput.text = ""
+            fileList.positionViewAtBeginning()
+            showingLocations = false
+            return true
+        }, place ? place.nameLabel : null)
+    }
+    property string locationKey: ""
+    property string locationTitle: ""
+    property string titledPath: ""
+    readonly property string folderTitle: {
+        if (!filesBackend) return ""
+        const path = filesBackend.currentPath
+        if (filesBackend.inTrash) return qsTr("Trash")
+        if (path === titledPath && path === locationRoot && locationTitle.length) return locationTitle
+        if (path === filesBackend.rootPath) return qsTr("Home")
+        return path.split("/").pop()
     }
     property bool reduceMotion: false
     property bool navigating: false
     property bool navigationCommitted: false
-    property bool pendingUp: false
-    property string pendingPath: ""
-    property var navigationSnapshot: null
-    property int navigationGeneration: 0
+    property bool navigatingBack: false
+    property bool fromLocations: false
+    property bool toLocations: false
+    property var pendingChange: null
+    property var pendingTarget: null
+    property real leaveFade: 1
+    readonly property int arrivalEnd: 480
+    property real arrivalClock: 480
+    property int arrivalTop: 0
+    property bool travelling: false
+    property Item flyingLabel: null
+    property string travelText: ""
+    property real travel: 1
+    property real travelFromX: 0
+    property real travelFromY: 0
+    property real travelFromSize: 52
+    property real travelToX: 0
+    property real travelToY: 0
+    property real travelToSize: 52
+    readonly property real titleReturn: Math.max(0, (travel - 0.7) / 0.3)
+    function rowReveal(position) {
+        const delay = Math.max(0, Math.min(8, position)) * 35
+        const progress = Math.max(0, Math.min(1, (arrivalClock - delay) / 200))
+        return 1 - Math.pow(1 - progress, 3)
+    }
     property real selectionReveal: filesBackend && filesBackend.selectionMode ? 1 : 0
     Behavior on selectionReveal {
         enabled: !root.reduceMotion
@@ -94,7 +145,6 @@ WRApplicationWindow {
     font.family: Fonts.family
 
     readonly property int handlerCount: fileOpener ? fileOpener.handlers.length : 0
-    readonly property real handlerListExtra: choosingHandler ? Math.max(0, openWith.listHeight - 64) : 0
     readonly property bool sheetVisible: sorting || choosingHandler
         || (filesBackend !== null && filesBackend.previewVisible && filesBackend.previewAudio)
     function beginOpening(path, name, detail, choose) {
@@ -177,7 +227,7 @@ WRApplicationWindow {
         }
         if (!showingLocations && filesBackend
                 && (filesBackend.currentPath === locationRoot || filesBackend.currentPath === filesBackend.rootPath)) {
-            showLocations()
+            goToLocations()
             return
         }
         if (!showingLocations && filesBackend && filesBackend.currentPath !== filesBackend.rootPath) {
@@ -188,85 +238,146 @@ WRApplicationWindow {
     }
     onReduceMotionChanged: {
         if (reduceMotion && navigating) {
-            folderCrossfade.stop()
-            if (!navigationCommitted) commitNavigation()
+            if (!navigationCommitted && pendingChange) pendingChange()
             resetNavigation()
         }
     }
-    ParallelAnimation {
-        id: folderCrossfade
-        NumberAnimation {
-            target: navigationContent; property: "opacity"
-            from: 0; to: 1; duration: 220; easing.type: Easing.InOutQuad
-        }
-        NumberAnimation {
-            target: previousContent; property: "opacity"
-            from: 1; to: 0; duration: 220; easing.type: Easing.InOutQuad
-        }
+    SequentialAnimation {
+        id: folderChange
+        NumberAnimation { target: root; property: "leaveFade"; from: 1; to: 0; duration: 130; easing.type: Easing.InCubic }
+        ScriptAction { script: root.commitNavigation() }
+        NumberAnimation { target: root; property: "arrivalClock"; from: 0; to: root.arrivalEnd; duration: root.arrivalEnd }
         onFinished: root.resetNavigation()
     }
+    NumberAnimation { id: travelAnimation; target: root; property: "travel"; from: 0; to: 1; duration: 320; easing.type: Easing.InOutCubic }
     function resetNavigation() {
-        folderCrossfade.stop()
-        navigationGeneration++
+        folderChange.stop()
+        travelAnimation.stop()
         navigating = false
         navigationCommitted = false
-        pendingUp = false
-        pendingPath = ""
-        navigationContent.opacity = 1
-        previousContent.opacity = 0
-        previousContent.source = ""
-        navigationSnapshot = null
+        navigatingBack = false
+        fromLocations = false
+        toLocations = false
+        pendingChange = null
+        pendingTarget = null
+        leaveFade = 1
+        arrivalClock = arrivalEnd
+        travelling = false
+        travel = 1
+        flyingLabel = null
     }
     function commitNavigation() {
-        if (navigationCommitted || !filesBackend) return false
+        if (navigationCommitted || !pendingChange) return
         navigationCommitted = true
-        const changed = pendingUp ? filesBackend.up()
-                                  : filesBackend.goToDirectory(pendingPath)
-        if (!changed) return false
-        searchInput.text = filesBackend.searchQuery
-        fileList.positionViewAtBeginning()
-        return true
-    }
-    function beginFolderCrossfade() {
-        if (!navigating || navigationCommitted) return
-        previousContent.opacity = 1
-        navigationContent.opacity = 0
-        if (!commitNavigation()) {
-            resetNavigation()
+        if (!pendingChange()) {
+            Qt.callLater(resetNavigation)
             return
         }
-        folderCrossfade.start()
+        leaveFade = 1
+        if (pendingTarget) {
+            arrivalClock = arrivalEnd
+            const target = pendingTarget()
+            if (target) {
+                const spot = target.mapToItem(screen, 0, target.height / 2)
+                travelToX = spot.x
+                travelToY = spot.y
+                travelToSize = target.font.pixelSize
+                flyingLabel = target
+                travelAnimation.start()
+            } else travelling = false
+        } else arrivalTop = 0
+        arrivalClock = 0
     }
-    function navigateWithoutSnapshot() {
-        if (!navigating) return
-        commitNavigation()
-        resetNavigation()
+    function headerSpot() { return searchInput.mapToItem(screen, searchInput.leftPadding, searchInput.height / 2) }
+    function enterFolder(change, label) {
+        if (navigating || !filesBackend) return
+        menuOpen = false
+        searchInput.focus = false
+        if (reduceMotion) { change(); return }
+        navigating = true
+        navigationCommitted = false
+        navigatingBack = false
+        fromLocations = showingLocations
+        toLocations = false
+        pendingChange = change
+        pendingTarget = null
+        if (label) {
+            const spot = label.mapToItem(screen, 0, label.height / 2)
+            const header = headerSpot()
+            travelText = label.text
+            travelFromX = spot.x
+            travelFromY = spot.y
+            travelFromSize = label.font.pixelSize
+            travelToX = header.x
+            travelToY = header.y
+            travelToSize = 52
+            travel = 0
+            travelling = true
+            flyingLabel = label
+            travelAnimation.start()
+        }
+        folderChange.start()
+    }
+    function leaveFolder(change, target, locationsNext) {
+        if (navigating || !filesBackend) return
+        menuOpen = false
+        searchInput.focus = false
+        if (reduceMotion) { change(); return }
+        navigating = true
+        navigationCommitted = false
+        navigatingBack = true
+        fromLocations = false
+        toLocations = locationsNext
+        pendingChange = change
+        pendingTarget = target
+        const header = headerSpot()
+        travelText = folderTitle
+        travelFromX = header.x
+        travelFromY = header.y
+        travelFromSize = 52
+        travelToX = header.x
+        travelToY = header.y
+        travelToSize = 52
+        travel = 0
+        travelling = true
+        folderChange.start()
+    }
+    function showFolderTop() {
+        searchInput.text = filesBackend.searchQuery
+        fileList.positionViewAtBeginning()
+    }
+    function goUp() {
+        const left = filesBackend ? filesBackend.currentPath : ""
+        leaveFolder(() => {
+            if (!filesBackend.up()) return false
+            showFolderTop()
+            return true
+        }, () => {
+            for (let row = 0; row < fileList.count; ++row) {
+                if (filesBackend.entryPath(row) !== left) continue
+                fileList.positionViewAtIndex(row, ListView.Contain)
+                fileList.forceLayout()
+                arrivalTop = Math.max(0, fileList.indexAt(1, fileList.contentY + 1))
+                const item = fileList.itemAtIndex(row)
+                return item ? item.nameLabel : null
+            }
+            arrivalTop = 0
+            return null
+        }, false)
     }
     function navigateTo(path, up) {
         if (navigating || !filesBackend) return
-        pendingPath = path
-        pendingUp = up
-        navigating = true
-        menuOpen = false
-        searchInput.focus = false
-        if (reduceMotion) {
-            navigateWithoutSnapshot()
-            return
+        if (up) { goUp(); return }
+        let label = null
+        for (let row = 0; row < fileList.count && !label; ++row) {
+            const item = filesBackend.entryPath(row) === path ? fileList.itemAtIndex(row) : null
+            if (item) label = item.nameLabel
         }
-        const generation = ++navigationGeneration
-        if (!navigationContent.grabToImage(function(result) {
-            if (!root.navigating || root.navigationGeneration !== generation) return
-            if (!result || !result.url) {
-                root.navigateWithoutSnapshot()
-                return
-            }
-            root.navigationSnapshot = result
-            previousContent.source = result.url
-            if (previousContent.status === Image.Ready)
-                root.beginFolderCrossfade()
-            else if (previousContent.status === Image.Error)
-                root.navigateWithoutSnapshot()
-        })) navigateWithoutSnapshot()
+        enterFolder(() => {
+            if (!filesBackend.goToDirectory(path)) return false
+            showFolderTop()
+            return true
+        }, label)
     }
     function activateRow(index, folder) {
         if (navigating || !filesBackend) return
@@ -487,6 +598,15 @@ WRApplicationWindow {
         onTriggered: if (root.mediaBackend) root.mediaBackend.refreshPosition()
     }
 
+    component TouchGlow: Rectangle {
+        property bool down: false
+        property real strength: 0.12
+        radius: 14
+        color: "white"
+        opacity: down ? strength : 0
+        Behavior on opacity { enabled: !root.reduceMotion; NumberAnimation { duration: 140 } }
+    }
+
     Item {
         id: screen
         objectName: "filesScreen"
@@ -508,13 +628,19 @@ WRApplicationWindow {
         Item {
             objectName: "filesSearchBar"
             visible: !root.showingLocations
+            opacity: root.toLocations && !root.navigationCommitted ? root.leaveFade
+                : root.fromLocations && root.navigationCommitted ? root.rowReveal(0) : 1
             x: 40; y: 98; width: screen.width - 80; height: 60
             WRTextField {
                 id: searchInput
                 objectName: "filesSearch"
                 x: 15; width: parent.width - 148; height: 58
-                placeholderText: "Search"
-                color: "white"; placeholderTextColor: "white"
+                placeholderText: activeFocus ? qsTr("Search") : root.folderTitle
+                Accessible.name: qsTr("Search")
+                color: "white"
+                placeholderTextColor: Qt.rgba(1, 1, 1, !root.travelling ? 1
+                    : root.navigatingBack ? (root.navigationCommitted ? root.titleReturn : 0)
+                    : root.navigationCommitted ? 0 : root.leaveFade)
                 fontPixelSize: 52; fontWeight: Font.Light
                 leftPadding: 7; rightPadding: 7
                 topPadding: 0; bottomPadding: 0
@@ -530,12 +656,14 @@ WRApplicationWindow {
                     rotation: root.menuOpen ? 180 : 0
                     Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                 }
-                TapHandler { onTapped: { root.menuOpen = !root.menuOpen; searchInput.focus = false } }
+                TouchGlow { anchors.fill: parent; radius: height / 2; down: menuTap.pressed }
+                TapHandler { id: menuTap; onTapped: { root.menuOpen = !root.menuOpen; searchInput.focus = false } }
             }
             Item {
                 x: parent.width - 57; width: 57; height: 56
                 Image { anchors.centerIn: parent; width: 43; height: 43; source: "assets/search.svg" }
-                TapHandler { onTapped: searchInput.forceActiveFocus() }
+                TouchGlow { anchors.fill: parent; radius: height / 2; down: searchTap.pressed }
+                TapHandler { id: searchTap; onTapped: searchInput.forceActiveFocus() }
             }
             Rectangle { y: 58; width: parent.width; height: 2; color: "#bcd0d4"; opacity: 0.85 }
         }
@@ -544,6 +672,7 @@ WRApplicationWindow {
             id: navigationContent
             objectName: "filesNavigationContent"
             visible: !root.showingLocations
+            opacity: root.leaveFade
             anchors.fill: parent
 
             ListView {
@@ -554,6 +683,29 @@ WRApplicationWindow {
                 model: root.filesBackend
                 spacing: 15 * (Screen.pixelDensity > 0 ? Screen.pixelDensity : 3.78)
                 boundsBehavior: Flickable.StopAtBounds
+                add: Transition {
+                    enabled: !root.reduceMotion
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: 240; easing.type: Easing.OutCubic }
+                }
+                remove: Transition {
+                    enabled: !root.reduceMotion
+                    NumberAnimation { property: "opacity"; to: 0; duration: 170 }
+                    NumberAnimation { property: "x"; to: 72; duration: 170; easing.type: Easing.InCubic }
+                }
+                removeDisplaced: Transition {
+                    enabled: !root.reduceMotion
+                    SequentialAnimation {
+                        PauseAnimation { duration: 130 }
+                        NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutCubic }
+                    }
+                    NumberAnimation { properties: "opacity,scale"; to: 1; duration: 240 }
+                }
+                displaced: Transition {
+                    enabled: !root.reduceMotion
+                    NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { properties: "opacity,scale"; to: 1; duration: 240 }
+                }
                 delegate: Item {
                     id: row
                     objectName: "filesRow_" + index
@@ -563,7 +715,10 @@ WRApplicationWindow {
                     required property string detail
                     required property bool selected
                     required property bool audio
+                    property alias nameLabel: nameText
+                    readonly property real reveal: root.rowReveal(index - root.arrivalTop)
                     width: fileList.width; height: 92
+                    TouchGlow { width: parent.width; height: 88; down: rowTap.pressed }
                     Rectangle {
                         objectName: "filesSelectionCircle"
                         x: 0; y: 26; width: 40; height: 40; radius: 20
@@ -575,6 +730,8 @@ WRApplicationWindow {
                         objectName: "filesRowContents"
                         x: 38 * root.selectionReveal
                         width: parent.width - x; height: parent.height
+                        opacity: row.reveal
+                        transform: Translate { y: (1 - row.reveal) * 14 }
                         Image {
                             x: 19; y: 22; width: 58; height: 52
                             source: row.folder ? "assets/folder-outline.svg"
@@ -582,7 +739,9 @@ WRApplicationWindow {
                             sourceSize.width: 116; sourceSize.height: 104
                         }
                         Text {
+                            id: nameText
                             x: 91; y: 11; width: parent.width - x - 16; height: 42
+                            opacity: root.flyingLabel === nameText ? 0 : 1
                             text: row.name; color: "white"
                             font.family: Fonts.family; font.pixelSize: 33
                             elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
@@ -594,8 +753,9 @@ WRApplicationWindow {
                             elide: Text.ElideRight
                         }
                     }
-                    Rectangle { y: 90; width: parent.width; height: 2; color: "#bcc7ca"; opacity: 0.75 }
+                    Rectangle { y: 90; width: parent.width * row.reveal; height: 2; color: "#bcc7ca"; opacity: 0.75 }
                     TapHandler {
+                        id: rowTap
                         property bool held: false
                         longPressThreshold: 0.5
                         onPressedChanged: if (pressed) held = false
@@ -609,6 +769,7 @@ WRApplicationWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: fileList.count === 0 && root.filesBackend && !root.filesBackend.error
+                    opacity: root.rowReveal(1)
                     text: searchInput.text.length ? qsTr("No matching files")
                         : root.filesBackend && root.filesBackend.inTrash ? qsTr("The Trash is empty") : qsTr("This folder is empty")
                     color: "#dde1e3"; font.family: Fonts.family; font.pixelSize: 30; font.weight: Font.Light
@@ -632,7 +793,8 @@ WRApplicationWindow {
                     color: "white"; font.family: Fonts.family; font.pixelSize: 32; font.weight: Font.Light
                     elide: root.filesBackend && root.filesBackend.transferMode.length ? Text.ElideRight : Text.ElideLeft
                 }
-                TapHandler { onTapped: if (!root.navigating) root.showLocations() }
+                TouchGlow { anchors.fill: parent; anchors.topMargin: 6; down: footerTap.pressed }
+                TapHandler { id: footerTap; onTapped: if (!root.navigating) root.goToLocations() }
             }
         }
         Item {
@@ -640,7 +802,10 @@ WRApplicationWindow {
             objectName: "filesLocations"
             anchors.fill: parent
             visible: root.showingLocations
+            opacity: root.leaveFade
             Text {
+                objectName: "filesLocationsHeading"
+                opacity: root.travelling && root.navigatingBack ? root.titleReturn : root.rowReveal(0)
                 x: 52; y: 112; width: screen.width - 148; height: 66
                 text: qsTr("Locations")
                 color: "white"; font.family: Fonts.family; font.pixelSize: 46
@@ -653,36 +818,48 @@ WRApplicationWindow {
                     Math.floor((screen.height - 315) / Math.max(1, root.locations.length))))
                 x: 40; y: 205; width: screen.width - 80
                 Repeater {
+                    id: locationRepeater
                     model: root.locations
                     delegate: Item {
                         id: place
+                        required property int index
                         required property var modelData
+                        property alias nameLabel: placeName
+                        readonly property real reveal: root.rowReveal(index)
                         objectName: "filesLocation_" + modelData.key
                         width: parent.width; height: locationList.rowHeight
-                        Image {
-                            x: 10; y: 16; width: 72; height: 72
-                            source: "assets/locations/" + place.modelData.key + ".svg"
-                            sourceSize.width: 144; sourceSize.height: 144
-                            fillMode: Image.PreserveAspectFit
+                        TouchGlow { width: parent.width; height: parent.height - 4; down: placeTap.pressed }
+                        Item {
+                            anchors.fill: parent
+                            opacity: place.reveal
+                            transform: Translate { y: (1 - place.reveal) * 14 }
+                            Image {
+                                x: 10; y: 16; width: 72; height: 72
+                                source: "assets/locations/" + place.modelData.key + ".svg"
+                                sourceSize.width: 144; sourceSize.height: 144
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            Image {
+                                x: 98; y: 34; width: 36; height: 36
+                                source: "assets/locations/chevron.svg"
+                                sourceSize.width: 72; sourceSize.height: 72
+                            }
+                            Text {
+                                id: placeName
+                                x: 155; y: 14; width: parent.width - x - 10; height: 44
+                                opacity: root.flyingLabel === placeName ? 0 : 1
+                                text: place.modelData.title; color: "white"
+                                font.family: Fonts.family; font.pixelSize: 36
+                                elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                x: 155; y: 56; width: parent.width - x - 10; height: 34
+                                text: place.modelData.path; color: "#e6eaeb"
+                                font.family: Fonts.family; font.pixelSize: 27; font.weight: Font.Light
+                                elide: Text.ElideMiddle
+                            }
                         }
-                        Image {
-                            x: 98; y: 34; width: 36; height: 36
-                            source: "assets/locations/chevron.svg"
-                            sourceSize.width: 72; sourceSize.height: 72
-                        }
-                        Text {
-                            x: 155; y: 14; width: parent.width - x - 10; height: 44
-                            text: place.modelData.title; color: "white"
-                            font.family: Fonts.family; font.pixelSize: 36
-                            elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
-                        }
-                        Text {
-                            x: 155; y: 56; width: parent.width - x - 10; height: 34
-                            text: place.modelData.path; color: "#e6eaeb"
-                            font.family: Fonts.family; font.pixelSize: 27; font.weight: Font.Light
-                            elide: Text.ElideMiddle
-                        }
-                        TapHandler { onTapped: root.openLocation(place.modelData) }
+                        TapHandler { id: placeTap; onTapped: root.openLocation(place.modelData) }
                     }
                 }
             }
@@ -702,25 +879,33 @@ WRApplicationWindow {
                 }
             }
         }
-        Image {
-            id: previousContent
-            objectName: "filesPreviousFolderContent"
-            anchors.fill: navigationContent
-            visible: root.navigating && source.toString().length > 0
-            opacity: 0
-            fillMode: Image.Stretch
-            cache: false
-            onStatusChanged: {
-                if (!root.navigating || !root.navigationSnapshot) return
-                if (status === Image.Ready) root.beginFolderCrossfade()
-                else if (status === Image.Error) root.navigateWithoutSnapshot()
-            }
+        Text {
+            id: movingTitle
+            objectName: "filesMovingTitle"
+            readonly property real size: root.travelFromSize + (root.travelToSize - root.travelFromSize) * root.travel
+            visible: root.travelling
+            x: root.travelFromX + (root.travelToX - root.travelFromX) * root.travel
+            y: root.travelFromY + (root.travelToY - root.travelFromY) * root.travel - height / 2
+            width: screen.width - 228; height: 70
+            transformOrigin: Item.Left
+            scale: size / 52
+            text: root.travelText; color: "white"
+            font.family: Fonts.family; font.pixelSize: 52; font.weight: Font.Light
+            elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
         }
         Rectangle {
             id: operationsBar
             objectName: "filesOperationsBar"
-            visible: operationsRow.naturalWidth > 0
-            x: 56; y: screen.height - 202; width: screen.width - 112; height: 80; radius: 40
+            readonly property var wanted: ["open_with", "restore", "delete", "move", "copy", "rename",
+                "create_folder", "create_file", "empty_trash", "cancel"].filter(action => root.operationAvailable(action))
+            property var listed: []
+            property real reveal: wanted.length ? 1 : 0
+            Behavior on reveal { enabled: !root.reduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            onWantedChanged: if (wanted.length) listed = wanted
+            Component.onCompleted: listed = wanted
+            visible: reveal > 0.001
+            opacity: reveal
+            x: 56; y: screen.height - 202 + (1 - reveal) * 56; width: screen.width - 112; height: 80; radius: 40
             color: "#99adb0b2"
             Flickable {
                 anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
@@ -744,7 +929,10 @@ WRApplicationWindow {
                             id: operation
                             required property string modelData
                             objectName: "filesOperation_" + modelData
-                            visible: available
+                            readonly property bool listed: operationsBar.listed.indexOf(modelData) >= 0
+                            visible: listed
+                            opacity: listed ? 1 : 0
+                            Behavior on opacity { enabled: !root.reduceMotion; NumberAnimation { duration: 180 } }
                             readonly property string label: {
                                 switch (modelData) {
                                 case "delete": return qsTr("Delete")
@@ -760,7 +948,7 @@ WRApplicationWindow {
                                 }
                             }
                             readonly property bool available: root.operationAvailable(modelData)
-                            readonly property real preferredWidth: available ? labelMetrics.advanceWidth + 16 : 0
+                            readonly property real preferredWidth: listed ? labelMetrics.advanceWidth + 16 : 0
                             width: preferredWidth * operationsRow.fit; height: operationsBar.height
                             TextMetrics {
                                 id: labelMetrics
@@ -773,7 +961,12 @@ WRApplicationWindow {
                                 font.family: Fonts.family; font.weight: Font.ExtraLight
                                 font.pixelSize: 30 * operationsRow.fit
                             }
+                            TouchGlow {
+                                anchors.fill: parent; anchors.topMargin: 10; anchors.bottomMargin: 10
+                                radius: height / 2; color: "black"; down: operationArea.pressed
+                            }
                             MouseArea {
+                                id: operationArea
                                 anchors.fill: parent
                                 enabled: operation.available && !root.naming && !root.navigating
                                 onClicked: root.performOperation(operation.modelData)
@@ -848,7 +1041,9 @@ WRApplicationWindow {
                             opacity: modelData.enabled ? 1 : 0.45
                             font.family: Fonts.family; font.weight: Font.ExtraLight; font.pixelSize: 43
                         }
+                        TouchGlow { anchors.fill: parent; anchors.margins: 6; radius: 30; down: menuArea.pressed }
                         MouseArea {
+                            id: menuArea
                             anchors.fill: parent
                             preventStealing: true
                             onClicked: {
@@ -867,10 +1062,12 @@ WRApplicationWindow {
 
         MouseArea { anchors.fill: parent; visible: root.naming; preventStealing: true }
         Rectangle {
-            visible: root.sheetVisible
+            visible: sheet.reveal > 0.001
+            opacity: sheet.reveal
             anchors.fill: parent; color: "#990d161b"
             MouseArea {
                 anchors.fill: parent
+                enabled: root.sheetVisible
                 preventStealing: true
                 onClicked: {
                     root.sorting = false
@@ -880,12 +1077,37 @@ WRApplicationWindow {
             }
         }
         Rectangle {
+            id: sheet
             objectName: "filesPrompt"
-            visible: root.sheetVisible
+            readonly property var live: root.sorting ? {kind: "sort", heading: "Sort by", note: "", handlers: []}
+                : root.choosingHandler ? {kind: "handler", heading: root.openingName,
+                    note: root.openingDetail.length ? root.openingDetail : qsTr("Choose an app to open this file"),
+                    handlers: root.fileOpener ? root.fileOpener.handlers : []}
+                : root.filesBackend && root.filesBackend.previewVisible && root.filesBackend.previewAudio
+                    ? {kind: "audio", heading: root.filesBackend.previewName, note: root.filesBackend.previewDetail, handlers: []}
+                    : null
+            property var shown: ({kind: "", heading: "", note: "", handlers: []})
+            onLiveChanged: if (live) shown = live
+            readonly property bool audio: shown.kind === "audio"
+            readonly property bool sort: shown.kind === "sort"
+            readonly property bool choosing: shown.kind === "handler"
+            readonly property real handlerExtra: choosing ? Math.max(0, openWith.listHeight - 64) : 0
+            property real reveal: root.sheetVisible ? 1 : 0
+            Behavior on reveal {
+                enabled: !root.reduceMotion
+                NumberAnimation { duration: root.sheetVisible ? 220 : 160; easing.type: Easing.OutCubic }
+            }
+            visible: reveal > 0.001
+            enabled: root.sheetVisible
+            opacity: reveal
+            transform: Scale {
+                origin.x: sheet.width / 2; origin.y: sheet.height / 2
+                yScale: Math.max(0.02, sheet.reveal)
+            }
             x: Math.round((screen.width - width) / 2)
-            y: Math.round(screen.height * (root.filesBackend && root.filesBackend.previewAudio ? 397 : 458) / 1366)
-            width: root.filesBackend && root.filesBackend.previewAudio ? 648 : 612
-            height: root.filesBackend && root.filesBackend.previewAudio ? 510 : root.sorting ? 385 : 305 + root.handlerListExtra
+            y: Math.round(screen.height * (audio ? 397 : 458) / 1366)
+            width: audio ? 648 : 612
+            height: audio ? 510 : sort ? 385 : 305 + handlerExtra
             radius: 34; color: "#e93c4950"; border.color: "#8acbd5d8"
             MouseArea {
                 anchors.fill: parent
@@ -893,26 +1115,23 @@ WRApplicationWindow {
             }
             Text {
                 x: 32; y: 23; width: parent.width - 64
-                height: root.filesBackend && root.filesBackend.previewAudio ? 78 : 55
-                text: root.sorting ? "Sort by"
-                    : root.choosingHandler ? root.openingName
-                    : (root.filesBackend ? root.filesBackend.previewName : "")
-                    color: "white"; font.family: Fonts.family
-                font.pixelSize: root.filesBackend && root.filesBackend.previewAudio ? 29 : 34
+                height: sheet.audio ? 78 : 55
+                text: sheet.shown.heading
+                color: "white"; font.family: Fonts.family
+                font.pixelSize: sheet.audio ? 29 : 34
                 elide: Text.ElideRight
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
             }
             Text {
-                visible: !root.sorting
-                x: 32; y: root.filesBackend && root.filesBackend.previewAudio ? 103 : 100
+                visible: !sheet.sort
+                x: 32; y: sheet.audio ? 103 : 100
                 width: 548; height: 55
-                text: root.choosingHandler ? (root.openingDetail.length ? root.openingDetail : qsTr("Choose an app to open this file"))
-                    : root.filesBackend ? root.filesBackend.previewDetail : ""
-                    color: "#dde1e3"; font.family: Fonts.family; font.pixelSize: 28; font.weight: Font.Light
+                text: sheet.shown.note
+                color: "#dde1e3"; font.family: Fonts.family; font.pixelSize: 28; font.weight: Font.Light
             }
             Column {
-                visible: root.sorting
+                visible: sheet.sort
                 x: 32; y: 94; width: 548
                 Repeater {
                     model: ["Name", "Newest", "Size"]
@@ -925,7 +1144,9 @@ WRApplicationWindow {
                             color: root.filesBackend && root.filesBackend.sortMode === index ? Theme.accentColor : "white"
                             font.family: Fonts.family; font.pixelSize: 32; font.weight: Font.Light
                         }
+                        TouchGlow { anchors.fill: parent; down: sortArea.pressed }
                         MouseArea {
+                            id: sortArea
                             anchors.fill: parent
                             preventStealing: true
                             onClicked: {
@@ -937,12 +1158,14 @@ WRApplicationWindow {
                 }
             }
             Text {
-                visible: !root.sorting
-                x: 33; y: root.filesBackend && root.filesBackend.previewAudio ? 460 : 234 + root.handlerListExtra
+                visible: !sheet.sort
+                x: 33; y: sheet.audio ? 460 : 234 + sheet.handlerExtra
                 width: 120; height: 46
-                text: root.filesBackend && root.filesBackend.previewAudio ? "Close" : "Cancel"
+                text: sheet.audio ? "Close" : "Cancel"
                 color: "#dde1e3"; font.pixelSize: 27
+                TouchGlow { anchors.fill: parent; anchors.leftMargin: -14; down: closeArea.pressed }
                 MouseArea {
+                    id: closeArea
                     anchors.fill: parent
                     preventStealing: true
                     onClicked: {
@@ -954,14 +1177,14 @@ WRApplicationWindow {
             OpenWithChooser {
                 id: openWith
                 objectName: "filesHandlerList"
-                visible: root.choosingHandler && !root.sorting
+                visible: sheet.choosing
                 x: 32; y: 150; width: 548; height: implicitHeight
-                handlers: root.fileOpener ? root.fileOpener.handlers : []
+                handlers: sheet.shown.handlers
                 busy: root.fileOpener ? root.fileOpener.busy : false
                 onOpenRequested: (handlerId, always) => root.fileOpener.open(root.openingPath, handlerId, always)
             }
             Item {
-                visible: root.filesBackend && root.filesBackend.previewAudio
+                visible: sheet.audio
                 anchors.fill: parent
                 Image {
                     x: 272; y: 166; width: 104; height: 104
@@ -1018,13 +1241,22 @@ WRApplicationWindow {
         }
 
         Rectangle {
-            visible: root.promptError.length > 0 || (root.filesBackend && root.filesBackend.error.length > 0)
-                || (root.fileOpener && root.fileOpener.message.length > 0)
-            x: 48; y: screen.height - 266; width: screen.width - 96; height: 100; radius: 15; color: "#df293944"
+            id: notice
+            objectName: "filesNotice"
+            readonly property string wanted: root.promptError
+                || (root.filesBackend && root.filesBackend.error.length ? root.filesBackend.error
+                    : root.fileOpener ? root.fileOpener.message : "")
+            property string message: ""
+            property real reveal: wanted.length ? 1 : 0
+            Behavior on reveal { enabled: !root.reduceMotion; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            onWantedChanged: if (wanted.length) message = wanted
+            visible: reveal > 0.001
+            enabled: wanted.length > 0
+            opacity: reveal
+            x: 48; y: screen.height - 266 + (1 - reveal) * 28; width: screen.width - 96; height: 100; radius: 15; color: "#df293944"
             Text {
                 anchors.fill: parent; anchors.margins: 15
-                text: root.promptError || (root.filesBackend && root.filesBackend.error.length ? root.filesBackend.error
-                    : root.fileOpener ? root.fileOpener.message : "")
+                text: notice.message
                 color: "white"; font.pixelSize: 22; wrapMode: Text.Wrap
                 verticalAlignment: Text.AlignVCenter
             }
