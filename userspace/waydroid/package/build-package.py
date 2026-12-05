@@ -310,7 +310,7 @@ def package(work, stage, version, release, info, key, gnupghome, output):
         Version: {version}
         Release: {release}
         Summary: Android support for OpenWave (Waydroid, Android {info["androidVersion"]})
-        License: GPL-3.0-or-later AND GPL-2.0-only AND LGPL-2.1-or-later AND BSD-3-Clause AND Apache-2.0
+        License: LGPL-3.0-only AND GPL-3.0-or-later AND GPL-2.0-only AND LGPL-2.1-or-later AND BSD-3-Clause AND Apache-2.0
         BuildArch: x86_64
         Provides: openwave-system-package({NAME}) = {version}
         %description
