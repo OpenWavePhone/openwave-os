@@ -1,5 +1,5 @@
 #include "../OceanHistoryManager.h"
-#include "../../../userspace/sdk/include/application-data.h"
+#include "../../../userspace/sdk/libopenwave-application-data/application-data.h"
 #include <QtTest>
 #include <QBuffer>
 #include <QImage>

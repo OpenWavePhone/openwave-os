@@ -13,7 +13,7 @@ SDK = ROOT / 'toolchain/sysroot/x86_64-unknown-openwave'
 with tempfile.TemporaryDirectory(prefix='openwave-portal-contract-') as temporary:
     directory = Path(temporary)
     binary = directory / 'portal'
-    includes = [ROOT / 'toolchain/include', ROOT / 'userspace/security', ROOT / 'userspace/xml']
+    includes = [ROOT / 'toolchain/include', ROOT / 'userspace/sdk/libopenwave-identity', ROOT / 'userspace/sdk/libopenwave-xml']
     includes += [SDK / p for p in ('usr/include/glib-2.0', 'usr/lib64/glib-2.0/include',
                                   'usr/include/gio-unix-2.0', 'usr/include/libxml2')]
     subprocess.run([str(ROOT / 'toolchain/bin/clang'), '--target=x86_64-unknown-openwave',
@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory(prefix='openwave-portal-contract-') as temporar
         *['-I' + str(p) for p in includes],
         '-DOPENWAVE_DBUS_INTERFACE_DIR="' + str(ROOT / 'userspace/dbus/interfaces') + '"',
         *[str(ROOT / p) for p in ('userspace/openwave-portal/main.c',
-                                 'userspace/security/OpenWaveIdentity.c', 'userspace/xml/OpenWaveXml.c')],
+                                 'userspace/sdk/libopenwave-identity/OpenWaveIdentity.c',
+                                 'userspace/sdk/libopenwave-xml/OpenWaveXml.c')],
         '-lgio-2.0', '-lgobject-2.0', '-lglib-2.0', '-lxml2', '-lselinux', '-o', str(binary)], check=True)
     wrapper = directory / 'run-portal'
     wrapper.write_text('#!/bin/sh\nexec ' + shlex.join([

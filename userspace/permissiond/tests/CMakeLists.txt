@@ -17,7 +17,7 @@ endforeach()
 
 find_package(LibXml2 REQUIRED)
 foreach(service IN ITEMS promptd openwave-portal)
-    add_executable(permission-${service}-test ../../${service}/main.c ../../xml/OpenWaveXml.c)
+    add_executable(permission-${service}-test ../../${service}/main.c ../../sdk/libopenwave-xml/OpenWaveXml.c)
     target_link_libraries(permission-${service}-test PRIVATE OpenWave::Identity LibXml2::LibXml2)
     target_compile_definitions(permission-${service}-test PRIVATE
         OPENWAVE_DBUS_INTERFACE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../dbus/interfaces")

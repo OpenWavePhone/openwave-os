@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 SYSROOT = ROOT / 'toolchain/sysroot/x86_64-unknown-openwave'
-BINARY = Path(os.environ.get('OPENWAVE_TRASH', ROOT / 'out/userspace-x86_64-unknown-openwave/openwave-trash'))
+BINARY = Path(os.environ.get('OPENWAVE_TRASH', ROOT / 'out/userspace-x86_64-unknown-openwave/OceanFiles/openwave-trash'))
 LIBRARIES = ':'.join(str(SYSROOT / part) for part in ('lib64', 'usr/lib64', 'usr/lib'))
 HOME = '/Data/Users/tester'
 

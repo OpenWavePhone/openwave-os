@@ -1,5 +1,5 @@
 #include "SettingsPortal.h"
-#include "../sdk/include/preferences.h"
+#include "../sdk/libopenwave-application-data/preferences.h"
 #include <QCoreApplication>
 #include <glib-unix.h>
 #include <csignal>

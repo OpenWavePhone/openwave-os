@@ -8,3 +8,6 @@
 [submodule "linux"]
 	path = linux
 	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+[submodule "userspace/sdk"]
+	path = userspace/sdk
+	url = https://github.com/OpenWavePhone/sdk.git

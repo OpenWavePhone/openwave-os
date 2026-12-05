@@ -190,4 +190,4 @@ using the application" choice; existing session records remain compatible.
 Settings now includes declared capabilities before their first request. Unavailable
 hardware capabilities remain restricted. The combined SDK target is
 `OpenWave::ApplicationServices`; see
-[the framework documentation](../application-services/README.md).
+[the framework documentation](../sdk/libopenwave-application-services/README.md).

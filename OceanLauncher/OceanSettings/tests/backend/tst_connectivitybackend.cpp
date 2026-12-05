@@ -1,4 +1,4 @@
-#include "../../ConnectivityBackend.h"
+#include "../../../../userspace/sdk/libopenwave-connectivity/ConnectivityBackend.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QThread>

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "userspace/openrc/register-service-identity.c"
 HARNESS = ROOT / "userspace/openrc/tests/identity_harness.c"
 SERVICES = ROOT / "userspace/openrc/etc/init.d"
-IDENTITY_CONSUMER = ROOT / "userspace/security/OpenWaveIdentity.c"
+IDENTITY_CONSUMER = ROOT / "userspace/sdk/libopenwave-identity/OpenWaveIdentity.c"
 PERMISSION_SERVICE = ROOT / "userspace/permissiond/PermissionService.cpp"
 
 
