@@ -206,6 +206,16 @@ def main():
                     image.paste(color, box)
                 return image
 
+            for name, size in (("tallscreen", (768, 1700)), ("widescreen", (2428, 1366))):
+                shaped = png_bytes(size, (40, 90, 160))
+                install(name, shaped, "png")
+                digest_shaped = call(bus, "ApplyAppearance", GLib.Variant("(s)", (name,)), "(s)")[0]
+                assert digest_shaped == hashlib.sha256(shaped).hexdigest(), name
+                assert call(bus, "GetCurrent", None, "(ss)").unpack()[1] == digest_shaped, name
+            for name, size in (("short", (768, 1000)), ("overlong", (768, 4097)), ("neither", (800, 1400))):
+                install(name, png_bytes(size, (40, 90, 160)), "png")
+                stored(name)
+
             landscape = io.BytesIO()
             bands((3000, 1000), True).save(landscape, "PNG")
             install("landscape", landscape.getvalue(), "png")

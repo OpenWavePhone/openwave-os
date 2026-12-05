@@ -71,9 +71,10 @@ Item {
         editing = true
     }
 
-    function cropChosen(url, x, y, width, height) {
+    function cropChosen(url, x, y, width, height, outputWidth, outputHeight) {
         editImage = url
-        editCrop = {x: x, y: y, width: width, height: height}
+        editCrop = {x: x, y: y, width: width, height: height,
+                    outputWidth: outputWidth, outputHeight: outputHeight}
     }
 
     function cancelEdit() {
@@ -140,7 +141,8 @@ Item {
             return
         const crop = editCrop
         manager.save(editId, editName.trim(), editHue, crop ? editImage : "",
-                     crop ? crop.x : 0, crop ? crop.y : 0, crop ? crop.width : 0, crop ? crop.height : 0)
+                     crop ? crop.x : 0, crop ? crop.y : 0, crop ? crop.width : 0, crop ? crop.height : 0,
+                     crop ? crop.outputWidth : 0, crop ? crop.outputHeight : 0)
     }
 
     function requestDelete(preset) {

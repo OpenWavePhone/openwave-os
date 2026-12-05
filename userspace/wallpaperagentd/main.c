@@ -22,6 +22,7 @@
 #define MAX_SOURCE_PIXELS (64u * 1000u * 1000u)
 #define OUTPUT_WIDTH 768
 #define OUTPUT_HEIGHT 1366
+#define MAX_OUTPUT_SIDE 4096
 #define MAX_DESKTOP_BYTES (16 * 1024)
 #define SYSTEM_APPEARANCES "/System/QuickMenu/Appearances"
 #define APPEARANCE_DIR "/var/openwave/appearances"
@@ -245,13 +246,19 @@ static gboolean valid_hash(const char *hash)
     return TRUE;
 }
 
+static gboolean screen_shaped(guint width, guint height)
+{
+    return (width == OUTPUT_WIDTH && height >= OUTPUT_HEIGHT && height <= MAX_OUTPUT_SIDE)
+        || (height == OUTPUT_HEIGHT && width >= OUTPUT_WIDTH && width <= MAX_OUTPUT_SIDE);
+}
+
 static gboolean valid_png(const guint8 *bytes, gsize size)
 {
     if (!bytes || size < 33 || size > MAX_PNG_BYTES) return FALSE;
     png_image image = { 0 };
     image.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_memory(&image, bytes, size)) return FALSE;
-    gboolean valid = image.width == 768 && image.height == 1366;
+    gboolean valid = screen_shaped(image.width, image.height);
     if (valid) {
         image.format = PNG_FORMAT_RGBA;
         void *pixels = g_malloc(PNG_IMAGE_SIZE(image));

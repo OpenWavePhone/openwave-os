@@ -141,17 +141,21 @@ void AppearanceManager::set(const QString &id)
 }
 
 QByteArray AppearanceManager::cropToPng(const QUrl &url, double x, double y, double width, double height,
-                                        QString &error)
+                                        int outputWidth, int outputHeight, QString &error)
 {
     QImageReader reader(url.toLocalFile());
     reader.setAutoTransform(true);
     const QImage source = reader.read();
-    if (source.isNull() || width < 767.5 || height < 1365.5 || x > 0.5 || y > 0.5
-        || x + width < 767.5 || y + height < 1365.5) {
+    const bool shaped = (outputWidth == 768 && outputHeight >= 1366 && outputHeight <= 4096)
+        || (outputHeight == 1366 && outputWidth >= 768 && outputWidth <= 4096);
+    const double right = outputWidth - 0.5;
+    const double bottom = outputHeight - 0.5;
+    if (source.isNull() || !shaped || width < right || height < bottom || x > 0.5 || y > 0.5
+        || x + width < right || y + height < bottom) {
         error = QStringLiteral("Choose a valid image and cover the entire crop area.");
         return {};
     }
-    QImage output(768, 1366, QImage::Format_RGB32);
+    QImage output(outputWidth, outputHeight, QImage::Format_RGB32);
     output.fill(Qt::black);
     QPainter painter(&output);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -167,13 +171,14 @@ QByteArray AppearanceManager::cropToPng(const QUrl &url, double x, double y, dou
 }
 
 void AppearanceManager::save(const QString &id, const QString &name, double hue, const QUrl &image,
-                             double x, double y, double width, double height)
+                             double x, double y, double width, double height,
+                             int outputWidth, int outputHeight)
 {
-    run(QStringLiteral("save"), [id, name, hue, image, x, y, width, height] {
+    run(QStringLiteral("save"), [id, name, hue, image, x, y, width, height, outputWidth, outputHeight] {
         Outcome outcome;
         QByteArray png;
         if (!image.isEmpty()) {
-            png = cropToPng(image, x, y, width, height, outcome.error);
+            png = cropToPng(image, x, y, width, height, outputWidth, outputHeight, outcome.error);
             if (!outcome.error.isEmpty())
                 return outcome;
         }
