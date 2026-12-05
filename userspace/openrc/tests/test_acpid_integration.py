@@ -39,7 +39,7 @@ def main() -> None:
         raise SystemExit("OpenRC service must run upstream acpid in foreground netlink/input mode")
     if "need devfs" not in service or "use sysfs" not in service:
         raise SystemExit("OpenRC acpid service lacks device filesystem dependencies")
-    if "event=button/power" not in rule_text or "action=/sbin/openrc-shutdown -p now" not in rule_text:
+    if "event=button/power" not in rule_text or "then /sbin/openrc-shutdown -p now; fi" not in rule_text:
         raise SystemExit("ACPI power rule does not map to the required OpenRC poweroff command")
 
     with tempfile.TemporaryDirectory(prefix="openwave-acpid-test-") as temporary:
