@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "appd.h"
-#include "../security/OpenWaveIdentity.h"
+#include "../sdk/libopenwave-identity/OpenWaveIdentity.h"
 #include <errno.h>
 #include <grp.h>
 #include <string.h>

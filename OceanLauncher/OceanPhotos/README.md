@@ -32,7 +32,7 @@ Gallery cannot change files itself. Move to Trash calls appd's `TrashFiles`;
 OpenWave asks for confirmation and runs `/System/Services/openwave-trash` as the
 user, which moves the photos into the home Trash (Files can restore them too).
 Undo calls `RestoreTrashed`. See `userspace/appd/trash.c` and
-`userspace/trash/openwave-trash.c`.
+`OceanLauncher/OceanFiles/openwave-trash.c`.
 
 ## Album database
 

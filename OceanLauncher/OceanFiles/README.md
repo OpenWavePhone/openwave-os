@@ -46,5 +46,9 @@ Files copies the item (keeping its modification time), flushes the destination
 and only then removes the original. A failed copy leaves the original in place
 and removes what was partly written.
 
+`openwave-trash.c` builds `/System/Services/openwave-trash`, which appd runs for
+Gallery's **Move to Trash**. It writes the same Trash that Files shows and
+restores from; Files itself does not run it. Its test is `tests/test_trash.py`.
+
 Backend tests are in `tests/FilesBackendTest.cpp`; dropdown, confirmation and
 destination workflows are tested in `tests/tst_menu.qml`.

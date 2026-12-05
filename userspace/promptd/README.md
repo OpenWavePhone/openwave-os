@@ -12,7 +12,7 @@ The versioned public interface is `org.openwave.Prompt1` at
 
 ## Qt applications
 
-Link `openwave-prompt-client` and include `OpenWavePromptClient.h`. Keep the
+Link `OpenWave::Prompts` and include `<OpenWave/OpenWavePromptClient.h>`. Keep the
 client alive until `finished` arrives. An instance supports one outstanding
 request; separate instances can request dialogs independently.
 

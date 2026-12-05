@@ -1,5 +1,5 @@
 #include "appd.h"
-#include "../../client/ApplicationsClient.cpp"
+#include "../../../sdk/libopenwave-applications/ApplicationsClient.cpp"
 #include "../../../../OceanLauncher/OceanLauncher/ApplicationMetadata.h"
 #include <cstdlib>
 #include <cstdio>

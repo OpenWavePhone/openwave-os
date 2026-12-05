@@ -7,7 +7,7 @@ interface is `org.openwave.portal.FileChooser` at
 Its interface contract is maintained in
 `userspace/dbus/interfaces/org.openwave.portal.FileChooser.xml`, installed at
 `/usr/share/dbus-1/interfaces/`. The broker uses the shared `OpenWave::Xml`
-library to load this contract during startup. See [the XML library](../xml/README.md).
+library to load this contract during startup. See [the XML library](../sdk/libopenwave-xml/README.md).
 
 OpenWave currently has one Wayland compositor, Ocean. The
 `PortalFileChooserBackend` in Ocean is the `openwave-portal-filechooser`
@@ -81,7 +81,7 @@ the user, while the requesting app writes only through its granted descriptor.
 The broker drops supplementary groups before starting worker threads. D-Bus
 may relay the writable descriptor, but cannot open user paths or create files.
 
-Qt Quick applications link `userspace/openwave-portal/client/OpenWavePortals.{h,cpp}`
+Qt Quick applications link `userspace/sdk/libopenwave-filechooser/OpenWavePortals.{h,cpp}`
 and expose one `OpenWavePortals` object. `openFile(options)` and the other
 methods emit `completed(grants)`, `cancelled()`, or `errorOccurred(message)`.
 Each grant has a display name and scoped descriptor. Its `temporaryCopy()`

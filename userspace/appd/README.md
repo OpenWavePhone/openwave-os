@@ -211,7 +211,7 @@ is outside this migration.
 - `userspace/appd/{main,registry,process,dbus}.c`, `appd.h`, CMake and configuration.
 - Canonical Applications1 XML and system-bus policy.
 - `userspace/init.c`, `userspace/CMakeLists.txt`: boot and build integration.
-- `userspace/appd/client/ApplicationsClient.*`, `ApplicationChannel.*`,
+- `userspace/sdk/libopenwave-applications/ApplicationsClient.*`, `ApplicationChannel.*`,
   `userspace/sdk/CMakeLists.txt`: SDK transport and compatible launch API.
 - `OceanLauncher/OceanLauncher/AppController.*`, `Main.qml`: registry, lifecycle,
   surface PID association and visual handoff, without application process ownership.
@@ -254,7 +254,7 @@ Application Services coordination uses the private, supervised-permissiond-only
 events include verified declarations, manifest digests and live launch identities.
 Regular apps also receive a seccomp syscall filter and a cgroup task limit
 (default 512, including threads). See
-[Application Services](../application-services/README.md) for the security and
+[Application Services](../sdk/libopenwave-application-services/README.md) for the security and
 compatibility details.
 
 ## OpenRC integration validation
