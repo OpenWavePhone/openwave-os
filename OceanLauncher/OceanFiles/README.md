@@ -22,6 +22,14 @@ actions. Unavailable actions fade to a blurred appearance and cannot be clicked.
 During destination browsing, New Folder remains available so a destination can
 be created. Reduced motion skips the row and action-state animations.
 
+Opening a location or folder carries its name up into the top bar, where it
+stands as the title until Search is tapped, and the new rows arrive one after
+another along their lines. Going back sends the name down to the row it came
+from. Rows that are removed, added or re-sorted move in place, the bottom bar
+slides in and out, sheets and messages open and close, and the row or action
+under a finger is lit. Reduce Motion in Accessibility settings turns all of
+this off apart from the light under a finger.
+
 Files preserves existing destination items and rejects placing a folder inside
 itself. The source directory and item identities are checked before acting.
 Transfers remain available while browsing and are not persisted on app exit.

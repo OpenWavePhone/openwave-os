@@ -4,6 +4,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QSaveFile>
 #include <QUrl>
@@ -473,12 +474,54 @@ void FilesBackend::sortEntries(QVector<Entry> *entries) const
     });
 }
 
+void FilesBackend::applyEntries(QVector<Entry> entries)
+{
+    if (m_listedPath != m_currentPath || entries.size() > MaximumAnimatedRows
+        || m_entries.size() > MaximumAnimatedRows) {
+        beginResetModel();
+        m_entries = std::move(entries);
+        m_listedPath = m_currentPath;
+        endResetModel();
+        return;
+    }
+    QHash<QString, bool> wanted;
+    for (const Entry &entry : std::as_const(entries))
+        wanted.insert(entry.name, entry.folder);
+    for (int row = m_entries.size() - 1; row >= 0; --row) {
+        const auto found = wanted.constFind(m_entries.at(row).name);
+        if (found != wanted.cend() && found.value() == m_entries.at(row).folder)
+            continue;
+        beginRemoveRows({}, row, row);
+        m_entries.removeAt(row);
+        endRemoveRows();
+    }
+    for (int row = 0; row < entries.size(); ++row) {
+        int current = row;
+        while (current < m_entries.size() && m_entries.at(current).name != entries.at(row).name)
+            ++current;
+        if (current >= m_entries.size()) {
+            beginInsertRows({}, row, row);
+            m_entries.insert(row, entries.at(row));
+            endInsertRows();
+            continue;
+        }
+        if (current != row) {
+            beginMoveRows({}, current, current, {}, row);
+            m_entries.move(current, row);
+            endMoveRows();
+        }
+        m_entries[row] = entries.at(row);
+        emit dataChanged(index(row), index(row));
+    }
+}
+
 void FilesBackend::refresh()
 {
     QVector<Entry> entries;
     if (!withinRoot(m_currentPath)) {
         beginResetModel();
         m_entries.clear();
+        m_listedPath.clear();
         endResetModel();
         setError(QStringLiteral("This location is outside your files."));
         return;
@@ -486,9 +529,7 @@ void FilesBackend::refresh()
     if (isExternal(m_currentPath)) {
         const bool listed = listExternal(&entries);
         sortEntries(&entries);
-        beginResetModel();
-        m_entries = std::move(entries);
-        endResetModel();
+        applyEntries(std::move(entries));
         if (listed) clearError();
         else setError(QStringLiteral("Android files are unavailable right now."));
         emit viewChanged();
@@ -541,9 +582,7 @@ void FilesBackend::refresh()
         entries.push_back(std::move(entry));
     }
     sortEntries(&entries);
-    beginResetModel();
-    m_entries = std::move(entries);
-    endResetModel();
+    applyEntries(std::move(entries));
     emit viewChanged();
 }
 

@@ -45,6 +45,7 @@ private slots:
     void movingAcrossMounts();
     void trashLifecycle();
     void externalFolderIsListedByItsProvider();
+    void changesInOneFolderKeepTheOtherRows();
 };
 
 void FilesBackendTest::profileAndNavigation()
@@ -444,6 +445,42 @@ void FilesBackendTest::externalFolderIsListedByItsProvider()
     files.goToRoot();
     QCOMPARE(row(QStringLiteral("AndroidData")), -1);
     QVERIFY(!files.goToDirectory(android));
+}
+
+void FilesBackendTest::changesInOneFolderKeepTheOtherRows()
+{
+    QTemporaryDir storage;
+    FilesBackend files(QStringLiteral("root"), storage.path() + QStringLiteral("/Users"));
+    const auto names = [&files] {
+        QStringList result;
+        for (int row = 0; row < files.rowCount(); ++row)
+            result << files.data(files.index(row), FilesBackend::NameRole).toString();
+        return result;
+    };
+    QSignalSpy resets(&files, &QAbstractItemModel::modelReset);
+    QSignalSpy inserted(&files, &QAbstractItemModel::rowsInserted);
+    QSignalSpy removed(&files, &QAbstractItemModel::rowsRemoved);
+    QSignalSpy moved(&files, &QAbstractItemModel::rowsMoved);
+    QVERIFY(files.createFile(QStringLiteral("alpha.txt")));
+    QVERIFY(files.createFile(QStringLiteral("zulu.txt")));
+    QCOMPARE(inserted.count(), 2);
+    QCOMPARE(names(), QStringList({"Documents", "Downloads", "Musics", "Videos", "alpha.txt", "zulu.txt"}));
+    files.setSelectionMode(true);
+    QVERIFY(selectItem(files, QStringLiteral("alpha.txt")));
+    QVERIFY(files.renameItem(QStringLiteral("alpha.txt"), QStringLiteral("zzz.txt"), files.currentPath()));
+    QCOMPARE(names(), QStringList({"Documents", "Downloads", "Musics", "Videos", "zulu.txt", "zzz.txt"}));
+    QCOMPARE(inserted.count(), 3);
+    QCOMPARE(removed.count(), 1);
+    QVERIFY(files.createFile(QStringLiteral("zzzz.txt")));
+    QVERIFY(writeFile(files.currentPath() + QStringLiteral("/zzzz.txt"), QByteArray(64, 'x')));
+    files.refresh();
+    files.setSortMode(FilesBackend::SizeSort);
+    QCOMPARE(names().at(4), QStringLiteral("zzzz.txt"));
+    QVERIFY(moved.count() > 0);
+    QCOMPARE(resets.count(), 0);
+    QVERIFY(files.goToDirectory(files.rootPath() + QStringLiteral("/Documents")));
+    QCOMPARE(resets.count(), 1);
+    QCOMPARE(files.rowCount(), 0);
 }
 
 QTEST_GUILESS_MAIN(FilesBackendTest)
