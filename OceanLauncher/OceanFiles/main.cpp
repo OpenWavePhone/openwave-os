@@ -15,7 +15,10 @@
 #include <OpenWave/WallpaperClient.h>
 #include <OpenWave/ApplicationChannel.h>
 #include <OpenWave/OpenWavePromptClient.h>
+#include <OpenWave/preferences.h>
+#include <QSettings>
 #include <QJsonArray>
+#include <QWindow>
 
 int main(int argc, char *argv[])
 {
@@ -35,11 +38,16 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     OpenWave::Application::initialize(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("Wallpaper"), &wallpaper);
+    const auto reducedMotion = [] {
+        return QSettings(openwavePreferencesPath(), QSettings::IniFormat)
+            .value(QStringLiteral("accessibility/reduceMotion"), false).toBool();
+    };
     engine.setInitialProperties({
         {QStringLiteral("filesBackend"), QVariant::fromValue(&files)},
         {QStringLiteral("mediaBackend"), QVariant::fromValue(&media)},
         {QStringLiteral("fileOpener"), QVariant::fromValue(&opener)},
-        {QStringLiteral("promptClient"), QVariant::fromValue(&prompts)}
+        {QStringLiteral("promptClient"), QVariant::fromValue(&prompts)},
+        {QStringLiteral("reduceMotion"), reducedMotion()}
     });
     QObject::connect(
         &engine,
@@ -48,12 +56,18 @@ int main(int argc, char *argv[])
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection);
     engine.loadFromModule("OceanFiles", "Main");
+    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().value(0)))
+        QObject::connect(window, &QWindow::activeChanged, window, [window, reducedMotion] {
+            if (window->isActive()) window->setProperty("reduceMotion", reducedMotion());
+        });
     installFilesAssociationHarness(&app, &defaults, &opener, files.rootPath());
     installFilesTrashHarness(&app, &engine, &files);
     installFilesTransferHarness(&app, &engine, &files);
     const auto openPath = [&files, &engine](const QString &path) {
         const QFileInfo info(path);
         if (info.isSymbolicLink() || !info.exists()) return QStringLiteral("The file is unavailable.");
+        if (QObject *window = engine.rootObjects().value(0))
+            QMetaObject::invokeMethod(window, "resetNavigation");
         if (!files.goToDirectory(info.isDir() ? info.absoluteFilePath() : info.absolutePath()))
             return QStringLiteral("The path is outside this user's Files directory.");
         if (QObject *window = engine.rootObjects().value(0)) {

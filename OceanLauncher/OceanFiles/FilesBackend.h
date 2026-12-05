@@ -141,6 +141,9 @@ private:
         qint64 bytes = 0;
         QDateTime modified;
     };
+    static constexpr int MaximumAnimatedRows = 300;
+    void applyEntries(QVector<Entry> entries);
+    QString m_listedPath;
     bool validName(const QString &name) const;
     bool isExternal(const QString &path) const;
     bool listExternal(QVector<Entry> *entries);
