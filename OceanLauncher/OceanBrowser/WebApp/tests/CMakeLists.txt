@@ -14,5 +14,5 @@ if(CMAKE_CROSSCOMPILING)
         INSTALL_RPATH "/usr/lib64;/usr/lib")
 endif()
 
-add_executable(webapp-icon-tests tst_icons.cpp ../../../../userspace/web/WebsiteIconFetcher.cpp ../../../../userspace/web/WebsiteIconFetcher.h)
+add_executable(webapp-icon-tests tst_icons.cpp ../../Web/WebsiteIconFetcher.cpp ../../Web/WebsiteIconFetcher.h)
 target_link_libraries(webapp-icon-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test Qt6::Network)
