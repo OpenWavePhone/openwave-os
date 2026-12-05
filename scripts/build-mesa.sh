@@ -10,8 +10,8 @@ source "$ROOT/env.sh" --build
 source_dir="${OPENWAVE_MESA_SOURCE:-$ROOT/third_party/mesa}"
 build_dir="${OPENWAVE_MESA_BUILD:-$OPENWAVE_DEPENDENCY_BUILD/mesa-wayland-openwave}"
 sysroot="$OPENWAVE_SYSROOT"
+patch_dir="$ROOT/patches/mesa"
 
-# Reuse only a verified install with the compositor's required Wayland support.
 mesa_ready() {
     [[ -f "$sysroot/usr/include/EGL/egl.h" && -f "$sysroot/usr/include/GLES2/gl2.h" ]] || return 1
     PKG_CONFIG_SYSROOT_DIR="$sysroot" \
@@ -19,13 +19,15 @@ mesa_ready() {
     PKG_CONFIG_PATH= pkg-config --exists egl glesv2 || return 1
     [[ -e "$sysroot/usr/lib64/libEGL.so" || -e "$sysroot/usr/lib/libEGL.so" ]] || return 1
     [[ -e "$sysroot/usr/lib64/libGLESv2.so" || -e "$sysroot/usr/lib/libGLESv2.so" ]] || return 1
-    python3 - "$sysroot" <<'CHECK'
+    python3 - "$sysroot" "$patch_dir" <<'CHECK'
 import hashlib, json, pathlib, sys
-root = pathlib.Path(sys.argv[1])
+root, patches = map(pathlib.Path, sys.argv[1:])
 try:
     record = json.loads((root / 'usr/share/openwave/build/mesa.json').read_text())
     assert 'wayland' in record['platforms'] and 'virgl' in record['drivers']
     assert record['bind_wayland_display']
+    assert record.get('patches', {}) == {patch.name: hashlib.sha256(patch.read_bytes()).hexdigest()
+                                         for patch in sorted(patches.glob('*.patch'))}
     for name, digest in record['libraries'].items():
         assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
 except (OSError, ValueError, KeyError, AssertionError):
@@ -42,9 +44,13 @@ if [[ ! -f "$source_dir/meson.build" || ! -f "$source_dir/meson.options" && ! -f
     echo 'Populate third_party/mesa with a pinned Mesa release before building graphics.' >&2
     exit 1
 fi
+for patch_file in "$patch_dir"/*.patch; do
+    if ! patch -d "$source_dir" -p1 -R -f -s --dry-run <"$patch_file" >/dev/null 2>&1; then
+        patch -d "$source_dir" -p1 -f -s <"$patch_file"
+    fi
+done
 [[ -f "$OPENWAVE_MESON_TOOLCHAIN" ]] || { echo "Missing Meson cross-file: $OPENWAVE_MESON_TOOLCHAIN" >&2; exit 1; }
 
-# Only target pkg-config .pc files are allowed to satisfy dependencies.
 export PKG_CONFIG_SYSROOT_DIR="$sysroot"
 export PKG_CONFIG_LIBDIR="$sysroot/usr/lib64/pkgconfig:$sysroot/usr/lib/pkgconfig:$sysroot/usr/share/pkgconfig"
 unset PKG_CONFIG_PATH
@@ -55,9 +61,6 @@ for dependency in zlib expat libdrm; do
     fi
 done
 
-# Keep VirGL/GBM and softpipe, adding Mesa Wayland EGL for Ocean clients.
-# Modern Mesa enables DRM/surfaceless through GBM/EGL rather than platform names.
-# Qt 6.10 uses EGL_WL_bind_wayland_display, optional in Mesa 26.
 options=(
     -Dplatforms=wayland
     -Dlegacy-wayland=bind-wayland-display
@@ -70,13 +73,11 @@ options=(
     -Dllvm=disabled
     -Dbuild-tests=false
 )
-# Fail early if a pinned Mesa revision lacks required options.
 option_file="$source_dir/meson.options"
 [[ -f "$option_file" ]] || option_file="$source_dir/meson_options.txt"
 for arg in "${options[@]}"; do
     key="${arg%%=*}"; key="${key#-D}"
     if ! grep -Eq "^[[:space:]]*['\"]$key['\"]|^[[:space:]]*option\(['\"]$key['\"]" "$option_file"; then
-        # Mesa often formats option( and option name on separate lines; use a robust Python check.
         if ! python3 - "$option_file" "$key" <<'PY'
 import pathlib, re, sys
 source = pathlib.Path(sys.argv[1]).read_text()
@@ -112,12 +113,14 @@ else
 fi
 ninja -C "$build_dir" -j "${OPENWAVE_BUILD_JOBS:-4}"
 DESTDIR="$sysroot" meson install -C "$build_dir" --no-rebuild
-python3 - "$sysroot" "$build_dir" <<'RECORD'
+python3 - "$sysroot" "$build_dir" "$patch_dir" <<'RECORD'
 import hashlib, json, pathlib, sys
-root, build = map(pathlib.Path, sys.argv[1:])
+root, build, patches = map(pathlib.Path, sys.argv[1:])
 options = {item['name']: item['value'] for item in json.loads((build / 'meson-info/intro-buildoptions.json').read_text())}
 assert 'wayland' in options['platforms'] and 'bind-wayland-display' in options['legacy-wayland']
-record = dict(platforms=options['platforms'], drivers=options['gallium-drivers'], bind_wayland_display=True, libraries={})
+record = dict(platforms=options['platforms'], drivers=options['gallium-drivers'], bind_wayland_display=True, libraries={},
+              patches={patch.name: hashlib.sha256(patch.read_bytes()).hexdigest()
+                       for patch in sorted(patches.glob('*.patch'))})
 for name in ('libEGL.so.1', 'libGLESv2.so.2', 'libgbm.so.1'):
     paths = [root / kind / name for kind in ('usr/lib64', 'usr/lib')]
     library = next(path for path in paths if path.is_file())
