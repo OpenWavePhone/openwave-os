@@ -26,7 +26,9 @@ The main builder also uses `build-acpid-candidate.sh --stage-only` to build
 unchanged upstream acpid 2.0.34 from the archive pinned in `acpid-source.env`.
 It installs `/usr/sbin/acpid`, the OpenRC service, and
 `/etc/acpi/events/power`, and enables acpid in the boot runlevel. The event
-rule requests `/sbin/openrc-shutdown -p now`. This handler is required for
+rule requests `/sbin/openrc-shutdown -p now` only when the machine has an ACPI
+power button. Without one, the power key belongs to Ocean, which locks on a
+short press and opens the power menu on a long press. This handler is required for
 QMP `system_powerdown` to request normal guest shutdown; a successful QMP reply
 alone does not establish that the guest handled the event or powered off.
 
