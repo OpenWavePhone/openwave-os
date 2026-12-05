@@ -17,4 +17,4 @@ Rebuild the audio stack and restart OpenWave when updating an older SDK/runtime.
 `build-openwave test-permissions` validates playback and denial using virtual
 devices in a separate QEMU test image.
 
-See `userspace/audiod/README.md` for how OpenWave uses the patched audio stack at runtime.
+See `userspace/daemons/audiod/README.md` for how OpenWave uses the patched audio stack at runtime.

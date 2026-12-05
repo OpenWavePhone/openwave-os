@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "../logger/include/openwave/logger.h"
+#include "../daemons/logger/include/openwave/logger.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>

@@ -29,7 +29,7 @@ In the power menu (`PowerMenu.qml`) the volume keys move one stop and never choo
 
 The shell cannot write user files. It sends a screenshot to `openwave-portal` (`SaveScreenshot`), which accepts a PNG of at most 16 MiB from the registered shell backend only, chooses the file name itself and writes it to `Pictures/Screenshots`. This needs no SELinux rule beyond what the portal already has.
 
-Key timing tests (screenshot saving is covered by `userspace/openwave-portal/tests/run_contract.py`):
+Key timing tests (screenshot saving is covered by `userspace/daemons/openwave-portal/tests/run_contract.py`):
 
 ```sh
 cmake -S OceanLauncher/OceanLauncher/tests/phonekeys \

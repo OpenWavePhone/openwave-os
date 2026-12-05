@@ -31,7 +31,7 @@ appear only if Android had started before Gallery was opened.
 Gallery cannot change files itself. Move to Trash calls appd's `TrashFiles`;
 OpenWave asks for confirmation and runs `/System/Services/openwave-trash` as the
 user, which moves the photos into the home Trash (Files can restore them too).
-Undo calls `RestoreTrashed`. See `userspace/appd/trash.c` and
+Undo calls `RestoreTrashed`. See `userspace/daemons/appd/trash.c` and
 `OceanLauncher/OceanFiles/openwave-trash.c`.
 
 ## Album database

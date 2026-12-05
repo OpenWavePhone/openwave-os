@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 OBSERVER = ROOT / "userspace/openrc/qa/openwave-qa-observer"
 XML = ROOT / "userspace/dbus/interfaces/org.openwave.Wallpaper1.xml"
-AGENT = ROOT / "userspace/wallpaperagentd/main.c"
+AGENT = ROOT / "userspace/daemons/wallpaperagentd/main.c"
 
 
 class WallpaperObserverTests(unittest.TestCase):

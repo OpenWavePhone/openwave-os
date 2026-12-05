@@ -10,7 +10,7 @@ SOURCE = ROOT / "userspace/openrc/register-service-identity.c"
 HARNESS = ROOT / "userspace/openrc/tests/identity_harness.c"
 SERVICES = ROOT / "userspace/openrc/etc/init.d"
 IDENTITY_CONSUMER = ROOT / "userspace/sdk/libopenwave-identity/OpenWaveIdentity.c"
-PERMISSION_SERVICE = ROOT / "userspace/permissiond/PermissionService.cpp"
+PERMISSION_SERVICE = ROOT / "userspace/daemons/permissiond/PermissionService.cpp"
 
 
 class SupervisedIdentityTests(unittest.TestCase):

@@ -17,8 +17,8 @@ def audit(rootfs, kernel):
     config = set(kernel.read_text().splitlines())
     requirements = (ROOT / 'userspace/waydroid/kernel-requirements.txt').read_text().splitlines()
     missing = [line for line in requirements if line.startswith('CONFIG_') and line not in config]
-    registry = (ROOT / 'userspace/appd/registry.c').read_text()
-    process = (ROOT / 'userspace/appd/process.c').read_text()
+    registry = (ROOT / 'userspace/daemons/appd/registry.c').read_text()
+    process = (ROOT / 'userspace/daemons/appd/process.c').read_text()
     importer = any('waydroid' in text.lower() for text in (registry, process))
     launcher = rootfs / 'usr/bin/python3'
     report = {
