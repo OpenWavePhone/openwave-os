@@ -15,7 +15,7 @@ SERVICE = ROOT / "userspace/openrc/etc/init.d/openwave-ocean"
 RUNTIME = ROOT / "userspace/openrc/etc/init.d/openwave-runtime"
 RUNTIME_CHECK = ROOT / "userspace/openrc/runtime-check.c"
 OBSERVER = ROOT / "userspace/openrc/qa/openwave-qa-observer"
-PERMISSIOND_MAIN = ROOT / "userspace/permissiond/main.cpp"
+PERMISSIOND_MAIN = ROOT / "userspace/daemons/permissiond/main.cpp"
 SSD_SOURCE = ROOT / "third_party/openrc-0.64.1/src/start-stop-daemon/start-stop-daemon.c"
 
 
@@ -131,7 +131,7 @@ class OceanLoggingTests(unittest.TestCase):
         message = "permissiond: trusted appd process identity verified"
         self.assertIn(message, source)
         self.assertIn(message, PERMISSIOND_MAIN.read_text())
-        self.assertIn("GetSessionIdentity", (ROOT / "userspace/permissiond/PermissionService.cpp").read_text())
+        self.assertIn("GetSessionIdentity", (ROOT / "userspace/daemons/permissiond/PermissionService.cpp").read_text())
 
     def test_runtime_type_and_inherited_descriptor_permissions_are_scoped(self):
         cil = (ROOT / "userspace/security/selinux/openwave.cil").read_text()

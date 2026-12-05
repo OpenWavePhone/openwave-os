@@ -77,8 +77,8 @@ Direct OpenRC boot can be considered only after a supported pre-service path val
 
 - PASS: `python3 userspace/openrc/tests/test_bootstrap.py` — mount order, fail-closed paths, and exec handoff.
 - PASS: `python3 userspace/openrc/validate_openrc.py` — 24 service scripts, acyclic dependency graph, Waydroid optional.
-- PASS: `python3 userspace/appd/tests/test_trusted_shell_policy.py` — 8 policy regression checks.
-- PASS: `bash userspace/appd/tests/run-trusted-shell-host-test.sh` — live D-Bus credentials, name ownership, executable, protected identity, and wallpaper resolver host tests.
+- PASS: `python3 userspace/daemons/appd/tests/test_trusted_shell_policy.py` — 8 policy regression checks.
+- PASS: `bash userspace/daemons/appd/tests/run-trusted-shell-host-test.sh` — live D-Bus credentials, name ownership, executable, protected identity, and wallpaper resolver host tests.
 - NOT TESTED: another guest boot, direct OpenRC boot, GUI wallpaper authorization in a new candidate, or clean shutdown.
 
 No implementation correction was required for this audit. The staging `/init` mismatch and inert kernel-argument QA flags are documented findings for separately authorized preparation; neither was changed here.
