@@ -1,0 +1,310 @@
+ninja_required_version = 1.10
+builddir = out/ninja
+
+rule step
+  command = python3 -B scripts/progress.py $name -- $run
+  description = $name
+  pool = console
+
+rule plain
+  command = $run
+  description = $name
+  pool = console
+
+build $builddir/step/sync: plain
+  name = sync
+  run = python3 -B scripts/sync-sources.py
+build sync: phony $builddir/step/sync
+
+build $builddir/step/check-sources: plain
+  name = check-sources
+  run = python3 -B scripts/sync-sources.py --check
+build check-sources: phony $builddir/step/check-sources
+
+build $builddir/step/llvm-patch: step
+  name = llvm-patch
+  run = bash scripts/steps/llvm-patch.sh
+build llvm-patch: phony $builddir/step/llvm-patch
+
+build $builddir/step/llvm: step
+  name = llvm
+  run = bash scripts/steps/llvm.sh
+build llvm: phony $builddir/step/llvm
+
+build $builddir/step/sysroot: step
+  name = sysroot
+  run = bash scripts/steps/sysroot.sh
+build sysroot: phony $builddir/step/sysroot
+
+build $builddir/step/cross-files: step
+  name = cross-files
+  run = bash scripts/steps/cross-files.sh
+build cross-files: phony $builddir/step/cross-files
+
+build $builddir/step/graphics: step
+  name = graphics
+  run = bash scripts/steps/graphics.sh
+build graphics: phony $builddir/step/graphics
+
+build $builddir/step/base-libs: step
+  name = base-libs
+  run = bash scripts/steps/base-libs.sh
+build base-libs: phony $builddir/step/base-libs
+
+build $builddir/step/base-libs-openssl: step
+  name = base-libs-openssl
+  run = bash scripts/steps/base-libs.sh openssl
+build base-libs-openssl: phony $builddir/step/base-libs-openssl
+
+build $builddir/step/base-libs-pcre2: step
+  name = base-libs-pcre2
+  run = bash scripts/steps/base-libs.sh pcre2
+build base-libs-pcre2: phony $builddir/step/base-libs-pcre2
+
+build $builddir/step/base-libs-libxcrypt: step
+  name = base-libs-libxcrypt
+  run = bash scripts/steps/base-libs.sh libxcrypt
+build base-libs-libxcrypt: phony $builddir/step/base-libs-libxcrypt
+
+build $builddir/step/base-libs-libffi: step
+  name = base-libs-libffi
+  run = bash scripts/steps/base-libs.sh libffi
+build base-libs-libffi: phony $builddir/step/base-libs-libffi
+
+build $builddir/step/base-libs-libpng: step
+  name = base-libs-libpng
+  run = bash scripts/steps/base-libs.sh libpng
+build base-libs-libpng: phony $builddir/step/base-libs-libpng
+
+build $builddir/step/base-libs-libjpeg-turbo: step
+  name = base-libs-libjpeg-turbo
+  run = bash scripts/steps/base-libs.sh libjpeg-turbo
+build base-libs-libjpeg-turbo: phony $builddir/step/base-libs-libjpeg-turbo
+
+build $builddir/step/libdbus: step
+  name = libdbus
+  run = bash scripts/steps/libdbus.sh
+build libdbus: phony $builddir/step/libdbus
+
+build $builddir/step/udev: step
+  name = udev
+  run = bash scripts/steps/udev.sh
+build udev: phony $builddir/step/udev
+
+build $builddir/step/libmnl: step
+  name = libmnl
+  run = bash scripts/steps/libmnl.sh
+build libmnl: phony $builddir/step/libmnl
+
+build $builddir/step/qt: step
+  name = qt
+  run = bash scripts/steps/qt.sh
+build qt: phony $builddir/step/qt
+
+build $builddir/step/qtwayland: step
+  name = qtwayland
+  run = bash scripts/steps/qtwayland.sh
+build qtwayland: phony $builddir/step/qtwayland
+
+build $builddir/step/util-linux: step
+  name = util-linux
+  run = bash scripts/steps/util-linux.sh
+build util-linux: phony $builddir/step/util-linux
+
+build $builddir/step/busybox: step
+  name = busybox
+  run = bash scripts/steps/busybox.sh
+build busybox: phony $builddir/step/busybox
+
+build $builddir/step/wpe-qt-adapter: step
+  name = wpe-qt-adapter
+  run = bash scripts/steps/wpe-qt-adapter.sh
+build wpe-qt-adapter: phony $builddir/step/wpe-qt-adapter
+
+build $builddir/step/check-deps: plain
+  name = check-deps
+  run = bash scripts/steps/check-deps.sh
+build check-deps: phony $builddir/step/check-deps
+
+build $builddir/step/userspace: step
+  name = userspace
+  run = bash scripts/steps/userspace.sh
+build userspace: phony $builddir/step/userspace
+
+build $builddir/step/openrc: step
+  name = openrc
+  run = bash userspace/openrc/build-openrc.sh
+build openrc: phony $builddir/step/openrc
+
+build $builddir/step/openrc-clean: step
+  name = openrc-clean
+  run = bash userspace/openrc/build-openrc.sh --clean
+build openrc-clean: phony $builddir/step/openrc-clean
+
+build $builddir/step/sdk: step
+  name = sdk
+  run = bash scripts/steps/sdk.sh
+build sdk: phony $builddir/step/sdk
+
+build $builddir/step/kernel: step
+  name = kernel
+  run = bash scripts/steps/kernel.sh
+build kernel: phony $builddir/step/kernel
+
+build $builddir/step/browser-engine: step
+  name = browser-engine
+  run = bash scripts/steps/browser-engine.sh
+build browser-engine: phony $builddir/step/browser-engine
+
+build $builddir/step/browser-engine-deps: step
+  name = browser-engine-deps
+  run = bash scripts/steps/browser-engine.sh deps
+build browser-engine-deps: phony $builddir/step/browser-engine-deps
+
+build $builddir/step/browser-engine-media: step
+  name = browser-engine-media
+  run = bash scripts/steps/browser-engine.sh media
+build browser-engine-media: phony $builddir/step/browser-engine-media
+
+build $builddir/step/browser-engine-engine: step
+  name = browser-engine-engine
+  run = bash scripts/steps/browser-engine.sh engine
+build browser-engine-engine: phony $builddir/step/browser-engine-engine
+
+build $builddir/step/audio: step
+  name = audio
+  run = bash scripts/steps/audio.sh
+build audio: phony $builddir/step/audio
+
+build $builddir/step/bluetooth-audio: step
+  name = bluetooth-audio
+  run = bash scripts/steps/bluetooth-audio.sh
+build bluetooth-audio: phony $builddir/step/bluetooth-audio
+
+build $builddir/step/mdns: step
+  name = mdns
+  run = bash scripts/steps/mdns.sh
+build mdns: phony $builddir/step/mdns
+
+build $builddir/step/waydroid-host-deps: step
+  name = waydroid-host-deps
+  run = bash scripts/steps/waydroid-host-deps.sh
+build waydroid-host-deps: phony $builddir/step/waydroid-host-deps
+
+build $builddir/step/waydroid-bindings: step
+  name = waydroid-bindings
+  run = bash scripts/steps/waydroid-bindings.sh
+build waydroid-bindings: phony $builddir/step/waydroid-bindings
+
+build $builddir/step/selinux: step
+  name = selinux
+  run = bash scripts/steps/selinux.sh
+build selinux: phony $builddir/step/selinux
+
+build $builddir/step/bubblewrap: step
+  name = bubblewrap
+  run = bash scripts/steps/bubblewrap.sh
+build bubblewrap: phony $builddir/step/bubblewrap
+
+build $builddir/step/packaging: step
+  name = packaging
+  run = bash scripts/steps/packaging.sh
+build packaging: phony $builddir/step/packaging
+
+build $builddir/step/modem: step
+  name = modem
+  run = bash scripts/steps/modem.sh
+build modem: phony $builddir/step/modem
+
+build $builddir/step/tzdata: step
+  name = tzdata
+  run = bash scripts/steps/tzdata.sh
+build tzdata: phony $builddir/step/tzdata
+
+build $builddir/step/rootfs: plain
+  name = rootfs
+  run = bash scripts/steps/rootfs.sh
+build rootfs: phony $builddir/step/rootfs
+
+build $builddir/step/image: plain
+  name = image
+  run = bash scripts/make-image.sh
+build image: phony $builddir/step/image
+
+build $builddir/all/llvm: step
+  name = llvm
+  run = bash scripts/steps/llvm.sh
+build $builddir/all/sysroot: step || $builddir/all/llvm
+  name = sysroot
+  run = bash scripts/steps/sysroot.sh
+build $builddir/all/graphics: step || $builddir/all/sysroot
+  name = graphics
+  run = bash scripts/steps/graphics.sh
+build $builddir/all/base-libs: step || $builddir/all/graphics
+  name = base-libs
+  run = bash scripts/steps/base-libs.sh
+build $builddir/all/browser-engine-deps: step || $builddir/all/base-libs
+  name = browser-engine-deps
+  run = bash scripts/steps/browser-engine.sh deps
+build $builddir/all/libdbus: step || $builddir/all/browser-engine-deps
+  name = libdbus
+  run = bash scripts/steps/libdbus.sh
+build $builddir/all/udev: step || $builddir/all/libdbus
+  name = udev
+  run = bash scripts/steps/udev.sh
+build $builddir/all/selinux: step || $builddir/all/udev
+  name = selinux
+  run = bash scripts/steps/selinux.sh
+build $builddir/all/libmnl: step || $builddir/all/selinux
+  name = libmnl
+  run = bash scripts/steps/libmnl.sh
+build $builddir/all/qt: step || $builddir/all/libmnl
+  name = qt
+  run = bash scripts/steps/qt.sh
+build $builddir/all/qtwayland: step || $builddir/all/qt
+  name = qtwayland
+  run = bash scripts/steps/qtwayland.sh
+build $builddir/all/audio: step || $builddir/all/qtwayland
+  name = audio
+  run = env OPENWAVE_BUILD_ALL=1 bash scripts/steps/audio.sh
+build $builddir/all/bluetooth-audio: step || $builddir/all/audio
+  name = bluetooth-audio
+  run = bash scripts/steps/bluetooth-audio.sh
+build $builddir/all/mdns: step || $builddir/all/bluetooth-audio
+  name = mdns
+  run = bash scripts/steps/mdns.sh
+build $builddir/all/bubblewrap: step || $builddir/all/mdns
+  name = bubblewrap
+  run = bash scripts/steps/bubblewrap.sh
+build $builddir/all/util-linux: step || $builddir/all/bubblewrap
+  name = util-linux
+  run = bash scripts/steps/util-linux.sh
+build $builddir/all/busybox: step || $builddir/all/util-linux
+  name = busybox
+  run = bash scripts/steps/busybox.sh
+build $builddir/all/packaging: step || $builddir/all/busybox
+  name = packaging
+  run = bash scripts/steps/packaging.sh
+build $builddir/all/modem: step || $builddir/all/packaging
+  name = modem
+  run = bash scripts/steps/modem.sh
+build $builddir/all/browser-engine-engine: step || $builddir/all/modem
+  name = browser-engine-engine
+  run = bash scripts/steps/browser-engine.sh engine
+build $builddir/all/wpe-qt-adapter: step || $builddir/all/browser-engine-engine
+  name = wpe-qt-adapter
+  run = bash scripts/steps/wpe-qt-adapter.sh
+build $builddir/all/sdk: step || $builddir/all/wpe-qt-adapter
+  name = sdk
+  run = bash scripts/steps/sdk.sh
+build $builddir/all/userspace: step || $builddir/all/sdk
+  name = userspace
+  run = bash scripts/steps/userspace.sh
+build all: phony $builddir/all/userspace
+
+build $builddir/step/help: plain
+  name = help
+  run = cat scripts/steps/help.txt
+build help: phony $builddir/step/help
+
+default help
