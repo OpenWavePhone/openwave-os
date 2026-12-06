@@ -1,0 +1,53 @@
+Usage: ninja TARGET...
+
+  help                  This list (also what a bare "ninja" shows)
+  sync                  Fetch every submodule and third-party source at its pinned version
+  check-sources         Report what is present without downloading
+  all                   Patch/build LLVM, dependencies, kernel and userspace, in order
+  llvm                  Patch/build/install the native Clang/LLVM compiler
+  llvm-patch            Initialize LLVM sources and apply the OpenWave patch
+  sysroot               Bootstrap Linux/glibc headers, compiler-rt builtins, then full glibc
+  cross-files           Regenerate SDK-local Meson/CMake machine files
+  graphics              Build Mesa EGL/GLES2 into the target sysroot
+  base-libs             Build OpenSSL, PCRE2, libxcrypt, libffi, libpng and libjpeg-turbo
+  base-libs-NAME        One of: openssl pcre2 libxcrypt libffi libpng libjpeg-turbo
+  check-deps            Report which base libraries the sysroot has and what builds each
+  libdbus udev libmnl   Build that library into the target sysroot
+  qt                    Fetch and cross-build Qt
+  qtwayland             Build QtWayland, wayland and xkbcommon
+  util-linux busybox    Cross-build mount/umount and libmount, or BusyBox
+  browser-engine        Build browser codecs and WPE; also -deps, -media, -engine
+  wpe-qt-adapter        Build WPE's Qt binding
+  audio                 Build ALSA, PipeWire, WirePlumber and the audio kernel
+  bluetooth-audio       Build Bluetooth audio dependencies
+  mdns                  Build Avahi and its dependencies
+  selinux               Build SELinux libraries and OpenWave policy
+  bubblewrap            Build Bubblewrap and libcap
+  packaging             Build RPM, libsolv, librepo and libdnf5
+  modem                 Build ModemManager, libqmi and libmbim
+  waydroid-host-deps    Stage iproute2 and iptables
+  waydroid-bindings     Build target Python GI bindings
+  openrc openrc-clean   Cross-build and stage OpenRC
+  sdk                   Build and install the public API client libraries
+  userspace             Build system apps and services into staging
+  kernel                Build the kernel
+  tzdata                Install time zone data into runtime staging
+  rootfs                Assemble runtime files into rootfs
+  image                 Build a new image into out/images/ if rootfs changed
+
+Commands that take arguments are scripts:
+
+  scripts/make-image.sh ROOTFS NEW_IMAGE
+  scripts/watch-images.sh [--interval SECONDS] [--settle SECONDS] [--once]
+  scripts/android-package.sh IMAGES
+  scripts/sync-sources.py [--check] [--only NAME] [--skip NAME]
+  scripts/test-permissions.sh NEW_TEST_IMAGE
+  scripts/test-appd.sh NEW_TEST_IMAGE
+  scripts/test-selinux.sh NEW_TEST_IMAGE
+  scripts/test-browser-input.sh NEW_TEST_IMAGE
+
+Compiling targets show one [done/total] line, with errors and warnings above it.
+The full output is in out/logs/TARGET.log; OPENWAVE_VERBOSE=1 shows it directly.
+
+Settings are environment variables, for example OPENWAVE_BUILD_JOBS=2 ninja kernel
+or OPENWAVE_REBUILD=qt ninja qt. Build one target at a time unless using "all".

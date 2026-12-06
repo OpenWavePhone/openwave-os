@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/steps/common.sh"
+if (($# != 1)); then echo "Usage: scripts/test-appd.sh NEW_TEST_IMAGE" >&2; exit 2; fi
+
+build_test_appd() (
+TASK_ROOT="$ROOT"
+cd "$TASK_ROOT"
+source "$ROOT/env.sh" --build
+QA_IMAGE="${1:?Usage: scripts/test-appd.sh NEW_TEST_IMAGE}"
+[[ ! -e "$QA_IMAGE" ]] || { echo "Refusing to overwrite $QA_IMAGE" >&2; exit 1; }
+QA_OUTPUT="$TASK_ROOT/out/appd-validation"
+mkdir -p "$QA_OUTPUT"
+ninja userspace > "$QA_OUTPUT/build.log" 2>&1
+for project in daemons/appd/tests sdk/libopenwave-applications/tests; do
+    build="${project#daemons/}"
+    build="$QA_OUTPUT/${build//\//-}"
+    openwave_cmake_configure -S "userspace/$project" -B "$build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$OPENWAVE_CMAKE_TOOLCHAIN"
+    cmake --build "$build" --parallel "${OPENWAVE_BUILD_JOBS:-4}"
+done
+ninja rootfs
+bash scripts/make-image.sh "$OPENWAVE_ROOTFS" "$QA_IMAGE"
+python3 "$ROOT/userspace/daemons/appd/tests/prepare.py" "$OPENWAVE_ROOTFS" "$QA_OUTPUT"
+QA_COMMANDS="$(mktemp "$QA_OUTPUT/install.XXXXXX")"
+trap 'rm -f -- "$QA_COMMANDS"' EXIT
+cat > "$QA_COMMANDS" <<EOF
+write "$OPENWAVE_ROOTFS/init" /init.openwave
+rm /init
+write "$QA_OUTPUT/appd-tests/appd-qa-init" /init
+write "$QA_OUTPUT/appd-tests/appd-qa" /usr/libexec/appd-qa
+sif /usr/libexec/appd-qa mode 0100755
+write "$QA_OUTPUT/appd-tests/appd-folder-tests" /usr/libexec/appd-folder-tests
+sif /usr/libexec/appd-folder-tests mode 0100755
+write "$QA_OUTPUT/appd-client-tests/application-channel-tests" /usr/libexec/application-channel-tests
+write "$QA_OUTPUT/appd-client-tests/application-layout-tests" /usr/libexec/application-layout-tests
+write "$OPENWAVE_SYSROOT/usr/lib/libQt6Test.so.6" /usr/lib/libQt6Test.so.6
+rm /System/Applications/com.openwave.settings/manifest.json
+write "$QA_OUTPUT/settings-manifest.json" /System/Applications/com.openwave.settings/manifest.json
+sif /System/Applications/com.openwave.settings/manifest.json mode 0100644
+write "$QA_OUTPUT/settings-icon.png" /System/Applications/com.openwave.settings/share/icons/icon.png
+sif /System/Applications/com.openwave.settings/share/icons/icon.png mode 0100644
+EOF
+debugfs -w -f "$QA_COMMANDS" "$QA_IMAGE"
+./run-openwave --image "$QA_IMAGE" --usb-wifi none --usb-bluetooth none \
+    --audio-backend none --vnc-host 127.0.0.1 --vnc-port "${APPD_QA_VNC_PORT:-5909}" run \
+    > "$QA_OUTPUT/qemu.log" 2>&1
+rg -q 'APPD_QA_RESULT failures=0' "$QA_OUTPUT/qemu.log"
+rg -q 'APPD_QA_EXIT=0' "$QA_OUTPUT/qemu.log"
+echo "appd QEMU validation passed: $QA_OUTPUT/qemu.log"
+)
+
+build_test_appd "$@"
