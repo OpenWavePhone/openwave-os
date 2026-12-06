@@ -1,0 +1,164 @@
+diff --git a/src/egl/drivers/dri2/egl_dri2.h b/src/egl/drivers/dri2/egl_dri2.h
+index aa5692a..d4888cd 100644
+--- a/src/egl/drivers/dri2/egl_dri2.h
++++ b/src/egl/drivers/dri2/egl_dri2.h
+@@ -340,6 +340,7 @@ struct dri2_egl_surface {
+ 
+ #ifdef HAVE_DRM_PLATFORM
+    struct gbm_dri_surface *gbm_surf;
++   bool copy_for_scanout;
+    unsigned excess_bo_frames;
+ #endif
+ 
+@@ -357,6 +358,7 @@ struct dri2_egl_surface {
+ #endif
+ #ifdef HAVE_DRM_PLATFORM
+       struct gbm_bo *bo;
++      struct gbm_bo *scanout;
+ #endif
+       bool locked;
+       int age;
+diff --git a/src/egl/drivers/dri2/platform_drm.c b/src/egl/drivers/dri2/platform_drm.c
+index 72e636e..5839110 100644
+--- a/src/egl/drivers/dri2/platform_drm.c
++++ b/src/egl/drivers/dri2/platform_drm.c
+@@ -46,6 +46,46 @@
+ #include "loader.h"
+ #include "dri_util.h"
+ 
++static struct gbm_bo *
++copy_for_scanout(struct dri2_egl_buffer *buffer)
++{
++   struct gbm_bo *source = buffer->bo;
++   uint32_t width = gbm_bo_get_width(source);
++   uint32_t height = gbm_bo_get_height(source);
++   uint32_t format = gbm_bo_get_format(source);
++   if (format == GBM_FORMAT_ARGB8888)
++      format = GBM_FORMAT_XRGB8888;
++   if (format == GBM_FORMAT_ABGR8888)
++      format = GBM_FORMAT_XBGR8888;
++
++   if (!buffer->scanout)
++      buffer->scanout = gbm_bo_create(gbm_bo_get_device(source), width, height,
++                                      format, GBM_BO_USE_WRITE | GBM_BO_USE_SCANOUT);
++   if (!buffer->scanout) {
++      _eglLog(_EGL_WARNING, "DRM scanout allocation failed for format %08x: %m", format);
++      return NULL;
++   }
++
++   uint32_t src_stride;
++   void *transfer = NULL;
++   const char *src = gbm_bo_map(source, 0, 0, width, height, GBM_BO_TRANSFER_READ,
++                                &src_stride, &transfer);
++   if (!src) {
++      _eglLog(_EGL_WARNING, "DRM scanout source mapping failed: %m");
++      return NULL;
++   }
++
++   struct gbm_dri_bo *target = gbm_dri_bo(buffer->scanout);
++   char *dst = target->map;
++   for (unsigned y = 0; y < height; y++) {
++      memcpy(dst, src, width * 4);
++      dst += target->base.v0.stride;
++      src += src_stride;
++   }
++   gbm_bo_unmap(source, transfer);
++   return buffer->scanout;
++}
++
+ static struct gbm_bo *
+ lock_front_buffer(struct gbm_surface *_surf)
+ {
+@@ -62,6 +102,11 @@ lock_front_buffer(struct gbm_surface *_surf)
+    bo = dri2_surf->current->bo;
+ 
+    if (!device->swrast) {
++      if (dri2_surf->copy_for_scanout) {
++         bo = copy_for_scanout(dri2_surf->current);
++         if (!bo)
++            return NULL;
++      }
+       dri2_surf->current->locked = true;
+       dri2_surf->current = NULL;
+    }
+@@ -76,7 +121,8 @@ release_buffer(struct gbm_surface *_surf, struct gbm_bo *bo)
+    struct dri2_egl_surface *dri2_surf = surf->dri_private;
+ 
+    for (unsigned i = 0; i < ARRAY_SIZE(dri2_surf->color_buffers); i++) {
+-      if (dri2_surf->color_buffers[i].bo == bo) {
++      if (dri2_surf->color_buffers[i].bo == bo ||
++          dri2_surf->color_buffers[i].scanout == bo) {
+          dri2_surf->color_buffers[i].locked = false;
+          break;
+       }
+@@ -169,6 +215,13 @@ dri2_drm_create_window_surface(_EGLDisplay *disp, _EGLConfig *conf,
+ 
+    surf = gbm_dri_surface(surface);
+    dri2_surf->gbm_surf = surf;
++   dri2_surf->copy_for_scanout =
++      (surface->v0.flags & GBM_BO_USE_SCANOUT) &&
++      !dri2_surf->base.ProtectedContent &&
++      (surface->v0.format == GBM_FORMAT_XRGB8888 || surface->v0.format == GBM_FORMAT_ARGB8888 ||
++       surface->v0.format == GBM_FORMAT_XBGR8888 || surface->v0.format == GBM_FORMAT_ABGR8888) &&
++      !strcmp(dri2_dpy->gbm_dri->driver_name, "zink") &&
++      access("/usr/share/drirc.d/10-openwave-emulator-zink.conf", R_OK) == 0;
+    dri2_surf->base.Width = surf->base.v0.width;
+    dri2_surf->base.Height = surf->base.v0.height;
+    surf->dri_private = dri2_surf;
+@@ -206,6 +259,8 @@ dri2_drm_destroy_surface(_EGLDisplay *disp, _EGLSurface *surf)
+    driDestroyDrawable(dri2_surf->dri_drawable);
+ 
+    for (unsigned i = 0; i < ARRAY_SIZE(dri2_surf->color_buffers); i++) {
++      if (dri2_surf->color_buffers[i].scanout)
++         gbm_bo_destroy(dri2_surf->color_buffers[i].scanout);
+       if (dri2_surf->color_buffers[i].bo)
+          gbm_bo_destroy(dri2_surf->color_buffers[i].bo);
+    }
+@@ -234,6 +289,10 @@ destroy_oldest_unused_bo(struct dri2_egl_surface *dri2_surf)
+          oldest_buffer = buffer;
+    }
+ 
++   if (oldest_buffer->scanout) {
++      gbm_bo_destroy(oldest_buffer->scanout);
++      oldest_buffer->scanout = NULL;
++   }
+    gbm_bo_destroy(oldest_buffer->bo);
+    oldest_buffer->bo = NULL;
+    oldest_buffer->age = 0;
+diff --git a/src/gfxstream/guest/vulkan/gfxstream_vk_wsi.cpp b/src/gfxstream/guest/vulkan/gfxstream_vk_wsi.cpp
+index 9160854..2d0f1c3 100644
+--- a/src/gfxstream/guest/vulkan/gfxstream_vk_wsi.cpp
++++ b/src/gfxstream/guest/vulkan/gfxstream_vk_wsi.cpp
+@@ -7,6 +7,10 @@
+ #include "gfxstream_vk_private.h"
+ #include "wsi_common.h"
+ 
++#ifdef LINUX_GUEST_BUILD
++#include <unistd.h>
++#endif
++
+ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL
+ gfxstream_vk_wsi_proc_addr(VkPhysicalDevice physicalDevice, const char* pName) {
+     VK_FROM_HANDLE(gfxstream_vk_physical_device, pdevice, physicalDevice);
+@@ -20,6 +24,8 @@ VkResult gfxstream_vk_wsi_init(struct gfxstream_vk_physical_device* physical_dev
+ #if defined(GFXSTREAM_VK_METAL)
+         // A host image cannot be bound to a Metal drawable; copy instead.
+         .sw_device = true,
++#elif defined(LINUX_GUEST_BUILD)
++        .sw_device = access("/usr/share/drirc.d/10-openwave-emulator-zink.conf", R_OK) == 0,
+ #else
+         .sw_device = false,
+ #endif
+diff --git a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+index e73426e..50f6d00 100644
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+@@ -1822,6 +1822,8 @@ VkResult ResourceTracker::on_vkEnumerateDeviceExtensionProperties(
+         "VK_KHR_copy_commands2",
+         "VK_KHR_format_feature_flags2",
+         "VK_KHR_maintenance4",
++        "VK_KHR_maintenance5",
++        "VK_EXT_robustness2",
+         "VK_KHR_shader_integer_dot_product",
+         "VK_KHR_shader_non_semantic_info",
+         "VK_KHR_zero_initialize_workgroup_memory",
