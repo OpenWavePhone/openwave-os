@@ -1,0 +1,239 @@
+diff --git a/src/lxc/conf.c b/src/lxc/conf.c
+index d7f1803..e62e87b 100644
+--- a/src/lxc/conf.c
++++ b/src/lxc/conf.c
+@@ -2047,7 +2047,7 @@ static int parse_vfs_attr(struct lxc_mount_options *opts, char *opt, size_t size
+ 	 * Otherwise append it to data.
+ 	 */
+ 	for (struct mount_opt *mo = &mount_opt[0]; mo->name != NULL; mo++) {
+-		if (!strnequal(opt, mo->name, strlen(mo->name)))
++		if (!strequal(opt, mo->name))
+ 			continue;
+ 
+ 		/* This is a recursive bind-mount. */
+@@ -2082,7 +2082,7 @@ static int parse_vfs_attr(struct lxc_mount_options *opts, char *opt, size_t size
+ 	}
+ 
+ 	for (struct mount_opt *mo = &propagation_opt[0]; mo->name != NULL; mo++) {
+-		if (!strnequal(opt, mo->name, strlen(mo->name)))
++		if (!strequal(opt, mo->name))
+ 			continue;
+ 
+ 		if (strequal(mo->name, "rslave") ||
+diff --git a/src/lxc/confile.c b/src/lxc/confile.c
+index 5944e04..e3a5b17 100644
+--- a/src/lxc/confile.c
++++ b/src/lxc/confile.c
+@@ -2668,7 +2668,7 @@ static int set_config_console_size(const char *key, const char *value,
+  * lxc.include.
+  * 'x' and 'X' are substituted in-place.
+  */
+-static void update_hwaddr(const char *line)
++static void update_hwaddr(char *line)
+ {
+ 	char *p;
+ 
+@@ -2696,10 +2696,15 @@ static void update_hwaddr(const char *line)
+ 
+ int append_unexp_config_line(const char *line, struct lxc_conf *conf)
+ {
++	__do_free char *line_copy = NULL;
+ 	size_t linelen;
+ 	size_t len = conf->unexpanded_len;
+ 
+-	update_hwaddr(line);
++	line_copy = strdup(line);
++	if (!line_copy)
++		return ret_errno(ENOMEM);
++	update_hwaddr(line_copy);
++	line = line_copy;
+ 
+ 	linelen = strlen(line);
+ 	while (conf->unexpanded_alloced <= len + linelen + 2) {
+@@ -4218,7 +4223,7 @@ static int get_config_uts_name(const char *key, char *retv, int inlen,
+ static int get_config_hooks(const char *key, char *retv, int inlen,
+ 			    struct lxc_conf *c, void *data)
+ {
+-	char *subkey;
++	const char *subkey;
+ 	int len, fulllen = 0, found = -1;
+ 	struct string_entry *entry;
+ 	int i;
+diff --git a/src/lxc/confile_utils.c b/src/lxc/confile_utils.c
+index 7dcd735..1467a11 100644
+--- a/src/lxc/confile_utils.c
++++ b/src/lxc/confile_utils.c
+@@ -903,7 +903,7 @@ int lxc_inherit_namespace(const char *nsfd_path, const char *lxcpath,
+ {
+ 	__do_free char *dup = NULL;
+ 	int fd, pid;
+-	char *lastslash;
++	const char *lastslash;
+ 
+ 	if (nsfd_path[0] == '/') {
+ 		return open(nsfd_path, O_RDONLY | O_CLOEXEC);
+diff --git a/src/lxc/network.c b/src/lxc/network.c
+index d13a614..ea141d0 100644
+--- a/src/lxc/network.c
++++ b/src/lxc/network.c
+@@ -723,11 +723,19 @@ static int netdev_configure_server_veth(struct lxc_handler *handler, struct lxc_
+ 
+ 		/* Don't error if the file doesn't exist. */
+ 		if (disable_ipv6_fd < 0 && errno != ENOENT) {
+-			SYSERROR("Failed to disable IPv6 link-local addresses for veth pair \"%s\"", veth1);
+-			goto out_delete;
++			if (errno == EACCES || errno == EPERM) {
++				SYSWARN("Permission denied disabling optional IPv6 link-local addresses for veth pair \"%s\"; continuing",
++					veth1);
++			} else {
++				SYSERROR("Failed to disable IPv6 link-local addresses for veth pair \"%s\"", veth1);
++				goto out_delete;
++			}
+ 		} else if (disable_ipv6_fd >= 0) {
+ 			err = write(disable_ipv6_fd, "1", 1);
+-			if (err < 0) {
++			if (err < 0 && (errno == EACCES || errno == EPERM)) {
++				SYSWARN("Permission denied disabling optional IPv6 link-local addresses for veth pair \"%s\"; continuing",
++					veth1);
++			} else if (err < 0) {
+ 				SYSERROR("Failed to disable IPv6 link-local addresses for veth pair \"%s\"", veth1);
+ 				goto out_delete;
+ 			}
+@@ -3117,17 +3125,30 @@ int lxc_bridge_attach(const char *bridge, const char *ifname)
+ 	if (strlen(ifname) >= IFNAMSIZ)
+ 		return -EINVAL;
+ 
+-	index = if_nametoindex(ifname);
+-	if (!index)
+-		return -EINVAL;
+-
+ 	if (is_ovs_bridge(bridge))
+ 		return lxc_ovs_attach_bridge(bridge, ifname);
+ 
+-	fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
++	fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+ 	if (fd < 0)
+ 		return -errno;
+ 
++	retlen = strlcpy(ifr.ifr_name, ifname, IFNAMSIZ);
++	if (retlen >= IFNAMSIZ) {
++		close(fd);
++		return -E2BIG;
++	}
++	ifr.ifr_name[IFNAMSIZ - 1] = '\0';
++	if (ioctl(fd, SIOCGIFINDEX, &ifr) < 0) {
++		err = -errno;
++		close(fd);
++		return err;
++	}
++	index = ifr.ifr_ifindex;
++	if (!index) {
++		close(fd);
++		return -EINVAL;
++	}
++
+ 	retlen = strlcpy(ifr.ifr_name, bridge, IFNAMSIZ);
+ 	if (retlen >= IFNAMSIZ) {
+ 		close(fd);
+diff --git a/src/lxc/storage/nbd.c b/src/lxc/storage/nbd.c
+index c35f9e8..73ea19b 100644
+--- a/src/lxc/storage/nbd.c
++++ b/src/lxc/storage/nbd.c
+@@ -291,7 +291,7 @@ static void nbd_detach(const char *path)
+  */
+ static int nbd_get_partition(const char *src)
+ {
+-	char *p = strchr(src, ':');
++	const char *p = strchr(src, ':');
+ 	if (!p)
+ 		return 0;
+ 
+diff --git a/src/lxc/storage/zfs.c b/src/lxc/storage/zfs.c
+index 521a9fd..b8b10b2 100644
+--- a/src/lxc/storage/zfs.c
++++ b/src/lxc/storage/zfs.c
+@@ -426,6 +426,7 @@ int zfs_clonepaths(struct lxc_storage *orig, struct lxc_storage *new,
+ {
+ 	int ret;
+ 	char *dataset, *tmp;
++	const char *tmp_const;
+ 	const char *orig_src;
+ 	size_t dataset_len, len;
+ 	char cmd_output[PATH_MAX] = {0};
+@@ -461,13 +462,13 @@ int zfs_clonepaths(struct lxc_storage *orig, struct lxc_storage *new,
+ 			orig_src = cmd_output;
+ 		}
+ 
+-		tmp = strrchr(orig_src, '/');
+-		if (!tmp) {
++		tmp_const = strrchr(orig_src, '/');
++		if (!tmp_const) {
+ 			ERROR("Failed to detect \"/\" in \"%s\"", orig_src);
+ 			return -1;
+ 		}
+ 
+-		len = tmp - orig_src;
++		len = tmp_const - orig_src;
+ 		dataset = strndup(orig_src, len);
+ 		if (!dataset) {
+ 			ERROR("Failed to duplicate string \"%zu\" "
+diff --git a/src/lxc/utils.c b/src/lxc/utils.c
+index 1e41d64..741a9c7 100644
+--- a/src/lxc/utils.c
++++ b/src/lxc/utils.c
+@@ -10,7 +10,9 @@
+ #include <fcntl.h>
+ #include <grp.h>
+ #include <inttypes.h>
++#include <linux/sockios.h>
+ #include <libgen.h>
++#include <net/if.h>
+ #include <pthread.h>
+ #include <signal.h>
+ #include <stddef.h>
+@@ -21,6 +23,8 @@
+ #include <sys/mount.h>
+ #include <sys/param.h>
+ #include <sys/prctl.h>
++#include <sys/ioctl.h>
++#include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <sys/wait.h>
+@@ -1753,23 +1757,27 @@ int run_command_status(char *buf, size_t buf_size, int (*child_fn)(void *), void
+ 
+ bool lxc_nic_exists(char *nic)
+ {
+-#define __LXC_SYS_CLASS_NET_LEN 15 + IFNAMSIZ + 1
+-	char path[__LXC_SYS_CLASS_NET_LEN];
+-	int ret;
+-	struct stat sb;
++	int fd, ret;
++	struct ifreq ifr = {};
++	size_t length;
+ 
+ 	if (strequal(nic, "none"))
+ 		return true;
+ 
+-	ret = strnprintf(path, sizeof(path), "/sys/class/net/%s", nic);
+-	if (ret < 0)
++	/* if_nametoindex() reads /sys/class/net/<name>/ifindex on glibc.  Use the
++	 * interface ioctl instead so a confined caller does not need to traverse
++	 * the host's sysfs symlink merely to check an interface name. */
++	length = strlcpy(ifr.ifr_name, nic, sizeof(ifr.ifr_name));
++	if (length >= sizeof(ifr.ifr_name))
+ 		return false;
+ 
+-	ret = stat(path, &sb);
+-	if (ret < 0)
++	fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++	if (fd < 0)
+ 		return false;
+ 
+-	return true;
++	ret = ioctl(fd, SIOCGIFINDEX, &ifr);
++	close(fd);
++	return ret == 0;
+ }
+ 
+ uint64_t lxc_find_next_power2(uint64_t n)

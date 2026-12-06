@@ -1,0 +1,507 @@
+--- a/Source/WebCore/Modules/mediastream/gstreamer/GStreamerSctpTransportBackend.cpp
++++ b/Source/WebCore/Modules/mediastream/gstreamer/GStreamerSctpTransportBackend.cpp
+@@ -91,10 +91,11 @@
+         return;
+ 
+     GstWebRTCSCTPTransportState transportState;
+-    guint16 maxChannels;
++    // GObject's guint property writes sizeof(guint), even though its range is 16-bit.
++    guint maxChannels;
+     uint64_t maxMessageSize;
+     g_object_get(m_backend.get(), "state", &transportState, "max-message-size", &maxMessageSize, "max-channels", &maxChannels, nullptr);
+-    GST_DEBUG("Notifying SCTP transport state, max-message-size: %" G_GUINT64_FORMAT " max-channels: %" G_GUINT16_FORMAT, maxMessageSize, maxChannels);
++    GST_DEBUG("Notifying SCTP transport state, max-message-size: %" G_GUINT64_FORMAT " max-channels: %u", maxMessageSize, maxChannels);
+     callOnMainThread([weakClient = m_client, transportState, maxChannels, maxMessageSize] {
+         if (RefPtr client = weakClient.get())
+             client->onStateChanged(toRTCSctpTransportState(transportState), maxMessageSize, maxChannels);
+--- a/Source/WebCore/bindings/js/JSHTMLMediaElementCustom.cpp
++++ b/Source/WebCore/bindings/js/JSHTMLMediaElementCustom.cpp
+@@ -24,6 +24,8 @@
+  */
+ 
+ #include "config.h"
++
++#if ENABLE(VIDEO)
+ #include "JSHTMLMediaElement.h"
+ 
+ #include "TrackOpaqueRoot.h"
+@@ -40,3 +42,5 @@
+ DEFINE_VISIT_ADDITIONAL_CHILDREN_IN_GC_THREAD(JSHTMLMediaElement);
+ 
+ } // namespace WebCore
++
++#endif // ENABLE(VIDEO)
+--- a/Source/WebCore/platform/glib/UserAgentGLib.cpp
++++ b/Source/WebCore/platform/glib/UserAgentGLib.cpp
+@@ -62,7 +62,9 @@
+ {
+ #if OS(UNIX)
+     if (chassisType() == WTF::ChassisType::Mobile)
+-        return "like Android 4.4"_s;
++        // Google serves its legacy mobile page when this says "like Android".
++        // Keep the Android compatibility token while identifying OpenWave.
++        return "Android 17; OpenWave"_s;
+ 
+     struct utsname name;
+     uname(&name);
+--- a/Source/WebCore/platform/graphics/skia/SkiaPaintingEngine.cpp
++++ b/Source/WebCore/platform/graphics/skia/SkiaPaintingEngine.cpp
+@@ -43,6 +43,7 @@
+ #include "SkiaRecordingResult.h"
+ #include "SkiaReplayCanvas.h"
+ #include "SkiaUtilities.h"
++#include "TextureMapperGLHeaders.h"
+ 
+ #if USE(GBM)
+ #include "MemoryMappedGPUBuffer.h"
+@@ -347,6 +348,17 @@
+                 shouldUseDMABufAtlas = false;
+         }
+ 
++        // Virgl can expose a mappable linear DMA-buf whose CPU writes do not
++        // reach the host texture. Use GL uploads for atlases on that renderer;
++        // tile rendering and compositing remain GPU accelerated.
++        if (shouldUseDMABufAtlas) {
++            auto* context = PlatformDisplay::sharedDisplay().skiaGLContext();
++            if (!context || !context->makeContextCurrent())
++                shouldUseDMABufAtlas = false;
++            else if (const char* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER)); renderer && StringView::fromLatin1(renderer).containsIgnoringASCIICase("virgl"_s))
++                shouldUseDMABufAtlas = false;
++        }
++
+         // On systems where allocating/exporting a gbm_bo succeeds but mmap'ing its dma-buf FD
+         // does not, stay on the pure-OpenGL path from the start rather than tripping the
+         // RELEASE_ASSERT in SkiaGPUAtlas::uploadImages() later.
+--- a/Source/WebDriver/WebDriverService.cpp
++++ b/Source/WebDriver/WebDriverService.cpp
+@@ -380,6 +380,7 @@
+ void WebDriverService::handleRequest(HTTPRequestHandler::Request&& request, Function<void (HTTPRequestHandler::Response&&)>&& replyHandler)
+ {
+     Function<void (HTTPRequestHandler::Response&&)> actualReplyHandler = WTF::move(replyHandler);
++#if !LOG_DISABLED || !RELEASE_LOG_DISABLED
+     if (LOG_CHANNEL(WebDriverClassic).state != WTFLogChannelState::Off) {
+         RELEASE_LOG_INFO(WebDriverClassic, "HTTP request %s %s (body=%zu bytes)", request.method.utf8().data(), request.path.utf8().data(), request.dataLength);
+         actualReplyHandler = [startTime = MonotonicTime::now(), replyHandler = WTF::move(actualReplyHandler)](HTTPRequestHandler::Response&& response) mutable {
+@@ -387,6 +388,7 @@
+             replyHandler(WTF::move(response));
+         };
+     }
++#endif
+ 
+     auto method = toCommandHTTPMethod(request.method);
+     if (!method) {
+--- a/Source/WebKit/CMakeLists.txt
++++ b/Source/WebKit/CMakeLists.txt
+@@ -1444,10 +1444,16 @@
+     PREFIX WebKitNetworkProcessPrefix.h
+     PREFIX_LANGUAGES CXX OBJCXX
+     DIRS NetworkProcess)
++if (PORT STREQUAL "WPE")
++    target_include_directories(WebKitNetworkProcess PRIVATE ${PC_GLib_GioUnix_INCLUDE_DIRS})
++endif ()
+ WEBKIT_DEFINE_SUBTARGET_WITH_PREFIX(WebKit WebKitShared
+     PREFIX WebKitSharedPrefix.h
+     PREFIX_LANGUAGES CXX OBJCXX
+     DIRS DerivedSources)
++if (PORT STREQUAL "WPE")
++    target_include_directories(WebKitShared PRIVATE ${PC_GLib_GioUnix_INCLUDE_DIRS})
++endif ()
+ 
+ WEBKIT_FRAMEWORK(WebKit)
+ if (USE_APPLE_INTERNAL_SDK)
+--- a/Source/WebKit/UIProcess/AboutSchemeHandler.cpp
++++ b/Source/WebKit/UIProcess/AboutSchemeHandler.cpp
+@@ -27,6 +27,11 @@
+ #include "AboutSchemeHandler.h"
+ 
+ #include <WebCore/ResourceError.h>
++#include <WebCore/SharedBuffer.h>
++#include <glib.h>
++#include <span>
++#include <string>
++#include <string_view>
+ 
+ #if USE(APPLE_INTERNAL_SDK) && __has_include(<WebKitAdditions/AboutSchemeHandlerAdditions.h>)
+ #include <WebKitAdditions/AboutSchemeHandlerAdditions.h>
+@@ -34,6 +39,39 @@
+ 
+ namespace WebKit {
+ 
++namespace {
++
++class LocalAboutPage final : public AboutSchemeHandler::OpaquePathHandler {
++public:
++    explicit LocalAboutPage(std::string html)
++        : m_html(WTF::move(html))
++    {
++    }
++
++    void loadContent(URL url, CompletionHandler<void(WebCore::ResourceResponse&&, Ref<WebCore::SharedBuffer>&&)>&& completionHandler) override
++    {
++        WebCore::ResourceResponse response(WTF::move(url), "text/html"_s, m_html.size(), "UTF-8"_s);
++        auto bytes = std::span { reinterpret_cast<const uint8_t*>(m_html.data()), m_html.size() };
++        completionHandler(WTF::move(response), WebCore::SharedBuffer::create(bytes));
++    }
++
++private:
++    std::string m_html;
++};
++
++bool isPageName(std::string_view name)
++{
++    if (name.empty())
++        return false;
++    for (char character : name) {
++        if (!((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '-'))
++            return false;
++    }
++    return true;
++}
++
++} // namespace
++
+ Ref<AboutSchemeHandler> AboutSchemeHandler::create()
+ {
+     return adoptRef(*new AboutSchemeHandler());
+@@ -80,6 +118,37 @@
+ #if PLATFORM(COCOA) && HAVE(CUSTOM_ABOUT_SCHEME_HANDLER)
+     registerCocoaAboutHandlers(*this);
+ #endif
++
++    // Ocean Browser supplies internal pages as static HTML files. Discovering
++    // them here lets WebKit authorize each opaque about: URL before loading it.
++    const char* directory = g_getenv("OCEAN_BROWSER_ABOUT_DIRECTORY");
++    if (!directory || !g_path_is_absolute(directory))
++        return;
++
++    GDir* pages = g_dir_open(directory, 0, nullptr);
++    if (!pages)
++        return;
++
++    while (const char* entry = g_dir_read_name(pages)) {
++        std::string_view fileName(entry);
++        if (!fileName.ends_with(".html"))
++            continue;
++        auto pageName = fileName.substr(0, fileName.size() - 5);
++        if (!isPageName(pageName))
++            continue;
++
++        gchar* pagePath = g_build_filename(directory, entry, nullptr);
++        gchar* contents = nullptr;
++        gsize length = 0;
++        bool loaded = g_file_get_contents(pagePath, &contents, &length, nullptr);
++        g_free(pagePath);
++        if (!loaded)
++            continue;
++
++        registerHandler(String::fromUTF8(pageName), makeUnique<LocalAboutPage>(std::string(contents, length)));
++        g_free(contents);
++    }
++    g_dir_close(pages);
+ }
+ 
+ void AboutSchemeHandler::registerHandler(const String& opaquePath, std::unique_ptr<OpaquePathHandler>&& handler)
+--- a/Source/WebKit/UIProcess/AboutSchemeHandler.h
++++ b/Source/WebKit/UIProcess/AboutSchemeHandler.h
+@@ -44,6 +44,7 @@
+ 
+     void registerHandler(const String& opaquePath, std::unique_ptr<OpaquePathHandler>&&);
+     bool canHandleURL(const URL&) const;
++    bool hasRegisteredPages() const { return !m_handlers.isEmpty(); }
+ 
+     static constexpr auto scheme = "about"_s;
+ 
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
+@@ -22,6 +22,7 @@
+ 
+ #include <QQuickItem>
+ #include <QUrl>
++#include <QStringList>
+ 
+ #include <wpe/webkit.h>
+ 
+@@ -38,9 +39,12 @@
+     Q_OBJECT
+     Q_DISABLE_COPY(WPEQtView)
+     Q_PROPERTY(QUrl url READ url WRITE setUrl NOTIFY urlChanged)
++    Q_PROPERTY(qreal zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY zoomLevelChanged)
+     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
+     Q_PROPERTY(int loadProgress READ loadProgress NOTIFY loadProgressChanged)
+     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
++    Q_PROPERTY(bool privateBrowsing READ privateBrowsing WRITE setPrivateBrowsing)
++    Q_PROPERTY(QStringList userScripts READ userScripts WRITE setUserScripts)
+     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY loadingChanged)
+     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY loadingChanged)
+     Q_ENUMS(LoadStatus)
+@@ -61,8 +65,14 @@
+ 
+     QUrl url() const;
+     void setUrl(const QUrl&);
++    qreal zoomLevel() const;
++    void setZoomLevel(qreal);
+     int loadProgress() const;
+     QString title() const;
++    bool privateBrowsing() const;
++    void setPrivateBrowsing(bool);
++    QStringList userScripts() const;
++    void setUserScripts(const QStringList&);
+     bool canGoBack() const;
+     bool isLoading() const;
+     bool canGoForward() const;
+@@ -80,6 +90,7 @@
+ Q_SIGNALS:
+     void webViewCreated();
+     void urlChanged();
++    void zoomLevelChanged();
+     void titleChanged();
+     void loadingChanged(WPEQtViewLoadRequest* loadRequest);
+     void loadProgressChanged();
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtViewPrivate.h
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtViewPrivate.h
+@@ -21,6 +21,7 @@
+ 
+ #include <QSize>
+ #include <QUrl>
++#include <QStringList>
+ #include <wpe/webkit.h>
+ #include <wtf/glib/GRefPtr.h>
+ 
+@@ -34,7 +35,10 @@
+     QString m_html;
+     QUrl m_baseUrl;
+     QSize m_size { 800, 600 };
++    qreal m_zoomLevel { 1.0 };
+     bool m_errorOccured { false };
++    bool m_privateBrowsing { false };
++    QStringList m_userScripts;
+ };
+ 
+ Q_DECLARE_METATYPE(WPEQtViewPrivate)
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.cpp
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.cpp
+@@ -32,6 +32,12 @@
+ 
+ #include <wtf/glib/GUniquePtr.h>
+ 
++namespace {
++GRefPtr<WebKitNetworkSession> oceanRegularSession;
++GRefPtr<WebKitNetworkSession> oceanPrivateSession;
++unsigned oceanPrivateViews = 0;
++}
++
+ /*!
+   \qmltype WPEView
+   \inqmlmodule org.wpewebkit.qtwpe
+@@ -62,6 +68,8 @@
+ 
+     if (d->m_webView)
+         g_signal_handlers_disconnect_by_data(d->m_webView.get(), this);
++    if (d->m_webView && d->m_privateBrowsing && !--oceanPrivateViews)
++        oceanPrivateSession = nullptr;
+ }
+ 
+ bool WPEQtView::event(QEvent* ev)
+@@ -100,11 +108,41 @@
+     connect(win, &QQuickWindow::sceneGraphInvalidated, this, &WPEQtView::invalidateSceneGraph);
+ 
+     if (win->isSceneGraphInitialized())
+-        createWebView();
++        // Allow QML to apply construct-time session properties before creating
++        // a tab in an already initialized window.
++        QMetaObject::invokeMethod(this, &WPEQtView::createWebView, Qt::QueuedConnection);
+     else
+         connect(win, &QQuickWindow::sceneGraphInitialized, this, &WPEQtView::createWebView);
+ }
+ 
++bool WPEQtView::privateBrowsing() const
++{
++    Q_D(const WPEQtView);
++    return d->m_privateBrowsing;
++}
++
++void WPEQtView::setPrivateBrowsing(bool value)
++{
++    Q_D(WPEQtView);
++    // Session isolation is chosen before the native WebKit view is created.
++    if (!d->m_webView)
++        d->m_privateBrowsing = value;
++}
++
++QStringList WPEQtView::userScripts() const
++{
++    Q_D(const WPEQtView);
++    return d->m_userScripts;
++}
++
++void WPEQtView::setUserScripts(const QStringList& scripts)
++{
++    Q_D(WPEQtView);
++    // Construct-time scripts are installed before the first document loads.
++    if (!d->m_webView)
++        d->m_userScripts = scripts;
++}
++
+ void WPEQtView::createWebView()
+ {
+     Q_D(WPEQtView);
+@@ -117,10 +155,45 @@
+         return;
+     }
+ 
++    // Regular Ocean tabs share cookies and website storage. Private tabs
++    // share a separate ephemeral session, with no website data written to disk.
++    WebKitNetworkSession* session = nullptr;
++    if (d->m_privateBrowsing) {
++        if (!oceanPrivateSession)
++            oceanPrivateSession = adoptGRef(webkit_network_session_new_ephemeral());
++        session = oceanPrivateSession.get();
++    } else if (const char* directory = g_getenv("OCEAN_BROWSER_PROFILE_DIRECTORY"); directory && *directory) {
++        if (!oceanRegularSession) {
++            GUniquePtr<char> cache(g_build_filename(g_getenv("OCEAN_BROWSER_DATA_DIRECTORY"), "cache", "HTTP", nullptr));
++            oceanRegularSession = adoptGRef(webkit_network_session_new(directory, cache.get()));
++            GUniquePtr<char> cookies(g_build_filename(directory, "cookies", "cookies.sqlite", nullptr));
++            webkit_cookie_manager_set_persistent_storage(
++                webkit_network_session_get_cookie_manager(oceanRegularSession.get()), cookies.get(),
++                WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
++        }
++        session = oceanRegularSession.get();
++    } else {
++        if (!oceanRegularSession) oceanRegularSession = adoptGRef(webkit_network_session_new_ephemeral());
++        session = oceanRegularSession.get();
++    }
++    webkit_cookie_manager_set_accept_policy(webkit_network_session_get_cookie_manager(session), WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
++    webkit_network_session_set_persistent_credential_storage_enabled(session, FALSE);
++
+     auto settings = adoptGRef(webkit_settings_new_with_settings("enable-developer-extras", TRUE, nullptr));
++    auto content = adoptGRef(webkit_user_content_manager_new());
++    for (const auto& source : d->m_userScripts) {
++        auto utf8 = source.toUtf8();
++        auto* script = webkit_user_script_new(utf8.constData(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
++            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
++        webkit_user_content_manager_add_script(content.get(), script);
++        webkit_user_script_unref(script);
++    }
+     d->m_webView = adoptGRef(WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
+         "display", wpeDisplay,
++        "network-session", session,
++        "user-content-manager", content.get(),
+         "settings", settings.get(), nullptr)));
++    webkit_web_view_set_zoom_level(d->m_webView.get(), d->m_zoomLevel);
+ 
+     auto* wpeView = webkit_web_view_get_wpe_view(d->m_webView.get());
+     if (auto* wpeToplevel = wpe_view_get_toplevel(wpeView))
+@@ -133,6 +206,8 @@
+         d->m_webView = nullptr;
+         return;
+     }
++    if (d->m_privateBrowsing)
++        ++oceanPrivateViews;
+ 
+     g_signal_connect_swapped(d->m_webView.get(), "notify::uri", G_CALLBACK(notifyUrlChangedCallback), this);
+     g_signal_connect_swapped(d->m_webView.get(), "notify::title", G_CALLBACK(notifyTitleChangedCallback), this);
+@@ -152,6 +227,24 @@
+     Q_EMIT webViewCreated();
+ }
+ 
++qreal WPEQtView::zoomLevel() const
++{
++    Q_D(const WPEQtView);
++    return d->m_zoomLevel;
++}
++
++void WPEQtView::setZoomLevel(qreal zoomLevel)
++{
++    Q_D(WPEQtView);
++    if (zoomLevel <= 0 || qFuzzyCompare(d->m_zoomLevel, zoomLevel))
++        return;
++
++    d->m_zoomLevel = zoomLevel;
++    if (d->m_webView)
++        webkit_web_view_set_zoom_level(d->m_webView.get(), zoomLevel);
++    Q_EMIT zoomLevelChanged();
++}
++
+ void WPEQtView::notifyUrlChangedCallback(WPEQtView* view)
+ {
+     Q_EMIT view->urlChanged();
+@@ -196,12 +289,13 @@
+     view->setErrorOccured(true);
+ 
+     WPEQtView::LoadStatus loadStatus;
+-    if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED))
++    bool becameDownload = g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE);
++    if (becameDownload || g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED))
+         loadStatus = WPEQtView::LoadStatus::LoadStoppedStatus;
+     else
+         loadStatus = WPEQtView::LoadStatus::LoadFailedStatus;
+ 
+-    auto loadRequest = std::make_unique<WPEQtViewLoadRequest>(QUrl(QString(failingURI)), loadStatus, error->message);
++    auto loadRequest = std::make_unique<WPEQtViewLoadRequest>(QUrl(QString(failingURI)), loadStatus, becameDownload ? "" : error->message);
+     Q_EMIT view->loadingChanged(loadRequest.get());
+ }
+ 
+--- a/Source/WebKit/UIProcess/wpe/WebPageProxyWPE.cpp
++++ b/Source/WebKit/UIProcess/wpe/WebPageProxyWPE.cpp
+@@ -26,6 +26,7 @@
+ #include "config.h"
+ #include "WebPageProxy.h"
+ 
++#include "AboutSchemeHandler.h"
+ #include "DrawingAreaMessages.h"
+ #include "DrawingAreaProxy.h"
+ #include "EditorState.h"
+@@ -58,6 +59,8 @@
+ 
+ void WebPageProxy::platformInitialize()
+ {
++    if (m_aboutSchemeHandler->hasRegisteredPages())
++        setURLSchemeHandlerForScheme(m_aboutSchemeHandler.copyRef(), AboutSchemeHandler::scheme);
+ }
+ 
+ #if USE(LIBWPE)
+--- a/Source/WebKit/WPEPlatform/wpe/WPESettings.cpp
++++ b/Source/WebKit/WPEPlatform/wpe/WPESettings.cpp
+@@ -34,6 +34,8 @@
+ #include <wtf/glib/WTFGType.h>
+ #include <wtf/text/CString.h>
+ 
++#include <vector>
++
+ 
+ struct SettingEntry {
+     SettingEntry() = default;
+--- a/Source/bmalloc/CMakeLists.txt
++++ b/Source/bmalloc/CMakeLists.txt
+@@ -725,6 +725,12 @@
+ 
+ WEBKIT_FRAMEWORK(bmalloc)
+ 
++# OpenWave's x86_64 QEMU CPU provides CMPXCHG16B. Emit the allocator's
++# 16-byte atomics inline instead of requiring a target libatomic runtime.
++if (PORT STREQUAL "WPE" AND WTF_CPU_X86_64 AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
++    target_compile_options(bmalloc PRIVATE -mcx16)
++endif ()
++
+ # bmalloc is statically linked into JavaScriptCore, so it uses JSC's PGO profile.
+ if (USE_APPLE_INTERNAL_SDK)
+     WEBKIT_TARGET_USE_PGO(bmalloc PROFILE JavaScriptCore)
+--- a/Source/cmake/FindGLib.cmake
++++ b/Source/cmake/FindGLib.cmake
+@@ -128,13 +128,13 @@
+ if (NOT GLib_VERSION AND EXISTS "${GLib_Config_INCLUDE_DIR}/glibconfig.h")
+     file(READ "${GLib_Config_INCLUDE_DIR}/glibconfig.h" GLib_Config_CONTENT)
+ 
+-    string(REGEX MATCH "#define +GLIB_MAJOR_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT")
++    string(REGEX MATCH "#define +GLIB_MAJOR_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT}")
+     set(GLib_VERSION_MAJOR "${CMAKE_MATCH_1}")
+ 
+-    string(REGEX MATCH "#define +GLIB_MINOR_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT")
++    string(REGEX MATCH "#define +GLIB_MINOR_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT}")
+     set(GLib_VERSION_MINOR "${CMAKE_MATCH_1}")
+ 
+-    string(REGEX MATCH "#define +GLIB_MICRO_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT")
++    string(REGEX MATCH "#define +GLIB_MICRO_VERSION +([0-9]+)" _dummy "${GLib_Config_CONTENT}")
+     set(GLib_VERSION_MICRO "${CMAKE_MATCH_1}")
+ 
+     set(GLib_VERSION "${GLib_VERSION_MAJOR}.${GLib_VERSION_MINOR}.${GLib_VERSION_MICRO}")
