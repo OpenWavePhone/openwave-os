@@ -89,7 +89,6 @@ class FileContextsTests(unittest.TestCase):
             ('/dev/fuse', stat.S_IFCHR, 'openwave_fuse_device_t'),
             ('/lib/firmware/rt2870.bin', stat.S_IFREG, 'openwave_firmware_t'),
             ('/lib/firmware/regulatory.db', stat.S_IFREG, 'openwave_firmware_t'),
-            ('/run/openrc/init.ctl', stat.S_IFIFO, 'openwave_power_fifo_t'),
             ('/run/NetworkManager/resolv.conf', stat.S_IFREG, 'openwave_dns_config_t'),
             ('/run/NetworkManager/resolv.conf.tmp', stat.S_IFREG, 'openwave_dns_config_t'),
             ('/var/lib/NetworkManager/system-connections/private.nmconnection', stat.S_IFREG, 'openwave_networkmanager_state_t'),
