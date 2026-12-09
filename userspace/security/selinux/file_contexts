@@ -29,7 +29,6 @@
 /dev/dri(/.*)? system_u:object_r:openwave_gpu_t:s0
 /dev/shm(/.*)? system_u:object_r:openwave_app_data_t:s0
 
-/sbin/openrc-init -- system_u:object_r:openwave_openrc_exec_t:s0
 
 # Writable supervisor and persistent service state, never executable runtime.
 /(run|tmp)(/.*)? system_u:object_r:openwave_run_t:s0
@@ -39,8 +38,6 @@
 /run/udev(/.*)? system_u:object_r:openwave_udev_runtime_t:s0
 /run/dbus(/.*)? system_u:object_r:openwave_dbus_runtime_t:s0
 /run/user/1000/bus -s system_u:object_r:openwave_dbus_runtime_t:s0
-/run/openrc(/.*)? system_u:object_r:openwave_openrc_state_t:s0
-/run/openrc/init\.ctl -p system_u:object_r:openwave_power_fifo_t:s0
 # Canonical runtime links are readable without granting access to /var state.
 /var/(run|lock) -l system_u:object_r:openwave_run_t:s0
 /var/lib/openwave/app-identities(/.*)? system_u:object_r:openwave_appd_state_t:s0

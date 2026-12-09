@@ -357,8 +357,6 @@ class PolicyTests(unittest.TestCase):
                  '(allow openwave_app_t openwave_interface_sysctl_t (file (write)))',
                  '(allow openwave_app_t openwave_system_t (process (transition)))',
                  '(allow openwave_power_t self (capability (sys_boot)))',
-                 '(allow openwave_shell_t openwave_power_fifo_t (fifo_file (write)))',
-                 '(allow openwave_app_t openwave_power_fifo_t (fifo_file (open)))',
                  '(allow openwave_system_t openwave_runtime_t (system (firmware_load)))',
                  '(allow openwave_networkmanager_t openwave_firmware_t (file (write)))']
         for rule in rules:
@@ -413,7 +411,6 @@ class PolicyTests(unittest.TestCase):
         result = self.compile('(neverallow openwave_appd_t openwave_app_data_t (dir (rename)))')
         self.assertNotEqual(result.returncode, 0)
         result = self.compile('''
-            (neverallow openwave_settings_t openwave_power_fifo_t (fifo_file (all)))
             (neverallow openwave_settings_t openwave_system_t (process (signal sigkill)))
         ''')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -603,8 +600,6 @@ class PolicyTests(unittest.TestCase):
         self.assert_exact_permissions('openwave_logger_t', 'openwave_kmsg_device_t', 'chr_file', {'open', 'read', 'getattr'})
         self.assert_no_permissions('openwave_logger_t', 'openwave_device_t', 'chr_file')
         self.assert_no_permissions('openwave_app_t', 'openwave_kmsg_device_t', 'chr_file')
-        self.assert_exact_permissions('openwave_logger_t', 'openwave_openrc_state_t', 'dir', {'search', 'getattr', 'read', 'open', 'watch'})
-        self.assert_no_permissions('openwave_logger_t', 'openwave_openrc_state_t', 'file')
         self.assert_exact_permissions('openwave_xdg_portal_t', 'openwave_user_data_t', 'dir', {'search', 'getattr'})
         self.assert_no_permissions('openwave_xdg_portal_t', 'openwave_user_data_t', 'file')
         self.assert_exact_permissions('openwave_wireplumber_t', 'openwave_shell_state_t', 'dir', {'search', 'getattr'})

@@ -230,7 +230,6 @@
 (neverallow openwave_app_t openwave_waydroid_network_controls (file (write append setattr)))
 (neverallow openwave_app_t openwave_waydroid_net_runtime_t (file (all)))
 (neverallow openwave_app_t openwave_waydroid_lease_t (file (all)))
-(type openwave_openrc_exec_t)
 (typeattribute openwave_system_domain)
 (typeattributeset openwave_system_domain (openwave_power_t))
 (typeattributeset openwave_system_domain (openwave_system_t openwave_appd_t openwave_promptd_t openwave_permissiond_t openwave_portal_t openwave_xdg_portal_t openwave_wallpaper_t openwave_time_t openwave_connectivity_t openwave_audio_t openwave_shell_t openwave_settings_t openwave_files_t))
@@ -415,7 +414,6 @@
 
 (allow openwave_system_t openwave_security_t (file (open read getattr)))
 
-(allow openwave_system_t openwave_openrc_exec_t (file (getattr open read execute execute_no_trans map)))
 
 (allow openwave_system_t openwave_default_t (dir (search getattr)))
 
@@ -581,23 +579,9 @@
 (allow openwave_app_t openwave_dbus_runtime_t (dir (search getattr)))
 (allow openwave_app_t openwave_dbus_runtime_t (sock_file (read write open getattr)))
 
-(type openwave_openrc_state_t)
-(typetransition openwave_system_t openwave_run_t dir "openrc" openwave_openrc_state_t)
-(allow openwave_system_t openwave_openrc_state_t (dir (read open search getattr write add_name remove_name create setattr rmdir lock)))
-(allow openwave_system_t openwave_openrc_state_t (file (read open getattr write append create setattr unlink rename link lock map)))
-(allow openwave_system_t openwave_openrc_state_t (lnk_file (read getattr create unlink rename)))
-(allow openwave_system_t openwave_openrc_state_t (fifo_file (create read write open getattr setattr unlink)))
-(allow openwave_system_t openwave_openrc_state_t (sock_file (create read write open getattr setattr unlink)))
 
-(type openwave_power_fifo_t)
-(typetransition openwave_system_t openwave_openrc_state_t fifo_file "init.ctl" openwave_power_fifo_t)
-(allow openwave_system_t openwave_power_fifo_t (fifo_file (create read write open getattr setattr unlink)))
-(allow openwave_power_t openwave_openrc_state_t (dir (search getattr)))
-(allow openwave_power_t openwave_power_fifo_t (fifo_file (open write getattr)))
 (allow openwave_settings_t openwave_power_t (dir (search getattr)))
 (allow openwave_settings_t openwave_power_t (file (read open getattr)))
-(neverallow openwave_app_t openwave_power_fifo_t (fifo_file (all)))
-(neverallow openwave_native_renderer openwave_power_fifo_t (fifo_file (all)))
 (neverallow openwave_power_t self (capability (sys_boot sys_admin)))
 
 (type openwave_networkmanager_state_t)
@@ -2258,7 +2242,6 @@
 (allow openwave_logger_t openwave_kmsg_device_t (chr_file (open read getattr)))
 (allow openwave_logger_t openwave_device_t (dir (search)))
 (allow openwave_logger_t openwave_system_t (system (syslog_read)))
-(allow openwave_logger_t openwave_openrc_state_t (dir (search getattr read open watch)))
 (allow openwave_logger_t openwave_logger_runtime_t (file (create open read write getattr rename unlink)))
 (allow openwave_system_t openwave_kmsg_device_t (chr_file (read write open getattr setattr ioctl relabelto)))
 (allow openwave_udev_t openwave_kmsg_device_t (chr_file (read write open getattr setattr ioctl)))
