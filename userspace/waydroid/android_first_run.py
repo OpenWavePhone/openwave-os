@@ -99,7 +99,7 @@ def main():
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:
         if stream.read().rstrip(b'\0\n') != b'system_u:system_r:openwave_system_t:s0':
-            print('android-first-run: requires the OpenRC supervisor domain', file=sys.stderr)
+            print('android-first-run: requires the system service supervisor domain', file=sys.stderr)
             return 126
     deadline = time.monotonic() + DEADLINE_SECONDS
     while time.monotonic() < deadline:

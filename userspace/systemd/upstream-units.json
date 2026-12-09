@@ -1,0 +1,85 @@
+[
+  {
+    "source": "third_party/NetworkManager/data/NetworkManager.service.in",
+    "vars": {
+      "DISTRO_NETWORK_SERVICE": "",
+      "sbindir": "/usr/sbin"
+    }
+  },
+  {
+    "source": "third_party/NetworkManager/data/NetworkManager-dispatcher.service.in",
+    "vars": {
+      "libexecdir": "/usr/libexec"
+    }
+  },
+  {
+    "source": "third_party/iwd/src/iwd.service.in",
+    "vars": {
+      "libexecdir": "/usr/libexec"
+    }
+  },
+  {
+    "source": "third_party/bluez/src/bluetooth.service.in",
+    "vars": {
+      "PKGLIBEXECDIR": "/usr/libexec/bluetooth"
+    },
+    "wanted_by": [
+      "multi-user.target"
+    ]
+  },
+  {
+    "source": "third_party/avahi-0.9-rc5/avahi-daemon/avahi-daemon.service.in",
+    "vars": {
+      "sbindir": "/usr/sbin"
+    }
+  },
+  {
+    "source": "third_party/avahi-0.9-rc5/avahi-daemon/avahi-daemon.socket.in",
+    "vars": {
+      "runstatedir": "/run"
+    }
+  },
+  {
+    "source": "third_party/pipewire/src/daemon/systemd/user/pipewire.service.in",
+    "scope": "user",
+    "vars": {
+      "PW_BINARY": "/usr/bin/pipewire",
+      "PW_SERVICE_REQS": ""
+    },
+    "replace": {
+      "Requires=pipewire.socket ": "Requires=dbus.socket"
+    }
+  },
+  {
+    "source": "third_party/pipewire/src/daemon/systemd/user/pipewire-pulse.service.in",
+    "scope": "user",
+    "vars": {
+      "PW_PULSE_BINARY": "/usr/bin/pipewire -c pipewire-pulse.conf"
+    },
+    "replace": {
+      "Requires=pipewire-pulse.socket": "Requires=pipewire.service"
+    }
+  },
+  {
+    "source": "third_party/wireplumber/src/systemd/user/wireplumber.service.in",
+    "scope": "user",
+    "vars": {
+      "WP_BINARY": "/usr/bin/wireplumber -p main-systemwide"
+    }
+  },
+  {
+    "source": "OceanLauncher/OceanLauncher/openwave-ocean.service"
+  },
+  {
+    "source": "userspace/waydroid/systemd/waydroid-runtime.service"
+  },
+  {
+    "source": "userspace/waydroid/systemd/waydroid.service"
+  },
+  {
+    "source": "userspace/waydroid/systemd/waydroid-first-run.service"
+  },
+  {
+    "source": "userspace/waydroid/systemd/waydroid-share.service"
+  }
+]

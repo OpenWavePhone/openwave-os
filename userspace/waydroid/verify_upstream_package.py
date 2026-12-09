@@ -53,7 +53,7 @@ def verify(source, package, no_dbus_activation=False, prefix='usr', sysconfdir='
             raise RuntimeError(f'Upstream D-Bus metadata mismatch: {name}')
     activation = package / prefix / 'share/dbus-1/system-services/id.waydro.Container.service'
     if no_dbus_activation and (activation.exists() or activation.is_symlink()):
-        raise RuntimeError('D-Bus activation conflicts with OpenRC manager ownership')
+        raise RuntimeError('D-Bus activation conflicts with systemd manager ownership')
     return {'upstream': 'Waydroid', 'commit': COMMIT,
             'verified_files': len(records), 'files': records,
             'adjustments': ['config_1/config_3: remove AppArmor assignment only',

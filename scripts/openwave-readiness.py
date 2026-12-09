@@ -15,10 +15,9 @@ import subprocess
 import sys
 
 REQUIRED_COMMANDS = (
-    '/init', '/sbin/openrc-init', '/sbin/openrc-run', '/sbin/rc-service',
-    '/sbin/rc-update', '/sbin/openrc-shutdown', '/usr/bin/rc-status',
+    '/sbin/init', '/usr/bin/systemctl', '/usr/bin/journalctl', '/usr/bin/loginctl',
     '/bin/busybox', '/bin/sh', '/usr/bin/mount', '/usr/bin/umount',
-    '/usr/sbin/acpid', '/usr/bin/dbus-daemon', '/usr/bin/udevadm',
+    '/usr/bin/dbus-daemon', '/usr/bin/udevadm',
     '/usr/bin/pipewire', '/usr/bin/wireplumber',
     '/System/Services/appd', '/System/Services/permissiond',
     '/System/Services/promptd', '/System/Services/audiod',
@@ -89,18 +88,16 @@ class Audit:
             return False
 
     def run_validator(self):
-        tool = self.repo / 'userspace/openrc/validate_openrc.py'
+        tool = self.repo / 'scripts/validate-systemd-rootfs.py'
         if not tool.is_file():
-            self.fail('OpenRC validator', f'missing {tool}')
+            self.fail('systemd validator', f'missing {tool}')
             return
-        env = os.environ.copy()
-        env['OPENWAVE_OPENRC_ROOT'] = str(self.root)
-        result = subprocess.run([sys.executable, str(tool)], cwd=self.repo, env=env,
+        result = subprocess.run([sys.executable, str(tool), str(self.root)], cwd=self.repo,
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:
-            self.fail('OpenRC validator', result.stdout.strip()[-1400:] or f'exit {result.returncode}')
+            self.fail('systemd validator', result.stdout.strip()[-1400:] or f'exit {result.returncode}')
         else:
-            self.pass_('OpenRC validator', result.stdout.strip().replace('\n', ' | '))
+            self.pass_('systemd validator', result.stdout.strip().replace('\n', ' | '))
 
     def check_core(self):
         missing = [x for x in REQUIRED_COMMANDS if not self.exists(x, executable=True)]
@@ -267,8 +264,8 @@ def main():
     args = ap.parse_args()
     repo = args.repo.absolute()
     root = (args.rootfs or repo / 'rootfs').absolute()
-    if not (repo / 'userspace/openrc').is_dir() or not root.is_dir():
-        print('Missing repository userspace/openrc or rootfs directory', file=sys.stderr)
+    if not (repo / 'scripts/validate-systemd-rootfs.py').is_file() or not root.is_dir():
+        print('Missing scripts/validate-systemd-rootfs.py or rootfs directory', file=sys.stderr)
         return 2
     audit = Audit(repo, root)
     print(f'OpenWave repository: {repo}\nRootfs: {root}\nREAD-ONLY: no files will be modified.\n')

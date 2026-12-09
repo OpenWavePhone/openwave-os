@@ -40,7 +40,7 @@ class WaydroidReportTests(unittest.TestCase):
     def test_guest_qa_collects_failed_lxc_and_overlay_evidence_read_only(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[2]
-        script = (root / 'userspace/openrc/qa/waydroid.start').read_text()
+        script = (root / 'userspace/qa/waydroid.start').read_text()
         self.assertIn('WAYDROID_QA overlay_path=%s status=missing-or-inaccessible', script)
         self.assertIn('WAYDROID_QA mountinfo START', script)
         self.assertIn('WAYDROID_QA LXC_LOG', script)
@@ -48,7 +48,7 @@ class WaydroidReportTests(unittest.TestCase):
         self.assertNotIn('setenforce 0', script)
         self.assertNotIn('MNT_DETACH', script)
         import subprocess
-        check = subprocess.run(['/bin/sh', '-n', str(root / 'userspace/openrc/qa/waydroid.start')], capture_output=True, text=True)
+        check = subprocess.run(['/bin/sh', '-n', str(root / 'userspace/qa/waydroid.start')], capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stderr)
 
     def test_lxc_policy_root_access_is_search_only(self):

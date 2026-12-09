@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild the small early-boot binaries and policy into runtime staging.
 
-Requires an already assembled OpenRC runtime and the target SDK. Compilation
+Requires an already assembled runtime and the target SDK. Compilation
 never uses rootfs as a sysroot. Failed builds are not installed.
 """
 import argparse
@@ -48,19 +48,14 @@ def guest_path(root, path):
 
 
 def validate(root):
-    for name in ('bin/busybox', 'bin/sh', 'sbin/openrc-init', 'sbin/openrc-run',
-                 'usr/bin/rc-status', 'usr/sbin/acpid', 'usr/bin/mount', 'usr/bin/umount'):
+    for name in ('bin/busybox', 'bin/sh', 'usr/bin/mount', 'usr/bin/umount'):
         path = guest_path(root, name)
         if not path.is_file() or not os.access(path, os.X_OK):
-            raise RuntimeError(f'Missing target prerequisite: /{name}; stage OpenRC first')
+            raise RuntimeError(f'Missing target prerequisite: /{name}')
         with path.open('rb') as stream:
             header = stream.read(20)
         if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
             raise RuntimeError(f'Expected an x86_64 target ELF: /{name}')
-    for path in (root / 'etc/runlevels').glob('*/*'):
-        guest = '/' + path.relative_to(root).as_posix()
-        if not path.is_symlink() or not guest_path(root, guest).is_file():
-            raise RuntimeError(f'Invalid guest runlevel symlink: {guest}')
 
 
 def runtime_root(path):
@@ -169,7 +164,7 @@ def migrate_accounts(root, contents):
 
 def prepare_layout(root):
     root = runtime_root(root)
-    for relative in ('var/log', 'var/lib/misc', 'var/cache/rc',
+    for relative in ('var/log', 'var/lib/misc',
                      'var/openwave/wallpaper', ACCOUNT_DIRECTORY, 'etc'):
         require_directory_path(root, relative)
     accounts = account_layout_plan(root)
@@ -184,7 +179,7 @@ def prepare_layout(root):
         elif destination.exists():
             if not destination.is_dir() or any(destination.iterdir()):
                 raise RuntimeError(f'Refusing to replace {relative}')
-    for relative in ('var/log', 'var/lib/misc', 'var/cache/rc',
+    for relative in ('var/log', 'var/lib/misc',
                      'var/openwave', 'var/openwave/wallpaper', ACCOUNT_DIRECTORY):
         destination = root / relative
         if guest_path(root, relative) != destination:
@@ -217,56 +212,31 @@ def main():
     validate(root)
     verify_mesa_runtime(root)
     prepare_layout(root)
-    for line in (ROOT / 'userspace/openrc/disabled-services.txt').read_text().splitlines():
-        if not line.strip() or line.lstrip().startswith('#'):
-            continue
-        level, service = line.split()
-        relative = f'etc/runlevels/{level}/{service}'
-        require_directory_path(root, f'etc/runlevels/{level}')
-        link = root / relative
-        if link.is_symlink():
-            link.unlink()
-        elif link.exists():
-            raise RuntimeError(f'Disabled service entry is not a runlevel link: {relative}')
-    for service in (ROOT / 'userspace/openrc/default-services.txt').read_text().split():
-        if not (root / 'etc/init.d' / service).is_file():
-            raise RuntimeError(f'Default service has no init script: {service}')
-        require_directory_path(root, 'etc/runlevels/default')
-        link = root / 'etc/runlevels/default' / service
-        if link.is_symlink():
-            continue
-        if link.exists():
-            raise RuntimeError(f'Default service entry is not a runlevel link: {service}')
-        link.symlink_to('/etc/init.d/' + service)
     output = ROOT / 'out/boot-build' / args.target
     output.mkdir(parents=True, exist_ok=True)
     common = [str(sdk / 'bin/clang'), '--target=' + args.target,
               '--sysroot=' + str(sdk / 'sysroot' / args.target),
               '-O2', '-Wall', '-Wextra', '-Werror',
               '-I' + str(ROOT / 'userspace/security/selinux')]
-    for source, name in (('bootstrap.c', 'init'), ('runtime-check.c', 'openwave-runtime-check'),
-                         ('register-service-identity.c', 'openwave-register-service-identity')):
-        support = []
-        if source == 'bootstrap.c':
-            support.append(str(ROOT / 'userspace/security/selinux/OpenWaveSELinux.c'))
-        if source != 'register-service-identity.c':
-            support.append('-lselinux')
-        subprocess.run(common + [str(ROOT / 'userspace/openrc' / source)]
-                       + support + ['-o', str(output / name)], check=True)
+    subprocess.run(common + [str(ROOT / 'userspace/boot/runtime-check.c'), '-lselinux',
+                             '-o', str(output / 'openwave-runtime-check')], check=True)
+    stage = [sys.executable, str(ROOT / 'scripts/stage-systemd-rootfs.py'), '--rootfs', str(root)]
+    userspace = Path(os.environ.get('OPENWAVE_RUNTIME_STAGE', ROOT / 'out/staging' / args.target / 'userspace'))
+    if (userspace / 'System/Services').is_dir():
+        stage += ['--daemons-stage', str(userspace)]
+    subprocess.run(stage, check=True)
     subprocess.run(['python3', str(ROOT / 'scripts/build-openwave-selinux.py'),
                     '--sdk', str(sdk), '--target', args.target,
                     '--stage', str(output / 'stage'), '--output', str(output / 'policy')], check=True)
     for source, relative in (
-            (output / 'init', 'init'),
             (output / 'openwave-runtime-check', 'System/Services/openwave-runtime-check'),
-            (output / 'openwave-register-service-identity', 'System/Services/openwave-register-service-identity'),
             (ROOT / 'config/display/kms.json', 'etc/openwave/kms.json'),
             (ROOT / 'config/network/NetworkManager.conf', 'etc/NetworkManager/NetworkManager.conf'),
             (ROOT / 'config/waydroid/zz-openwave-waydroid.conf',
              'etc/dbus-1/system.d/zz-openwave-waydroid.conf'),
             (ROOT / 'config/waydroid/20-waydroid-unmanaged.conf',
              'etc/NetworkManager/conf.d/20-waydroid-unmanaged.conf'),
-            (ROOT / 'userspace/openrc/openwave-wait-dbus',
+            (ROOT / 'userspace/boot/openwave-wait-dbus',
              'System/Services/openwave-wait-dbus'),
             (ROOT / 'config/udev/70-openwave-drm.rules',
              'etc/udev/rules.d/70-openwave-drm.rules'),
@@ -275,10 +245,7 @@ def main():
             (ROOT / 'config/udev/70-openwave-input.rules',
              'etc/udev/rules.d/70-openwave-input.rules'),
             (ROOT / 'config/udev/70-openwave-diagnostics.rules',
-             'etc/udev/rules.d/70-openwave-diagnostics.rules')) + tuple(
-                (source, 'etc/init.d/' + source.name)
-                for source in sorted((ROOT / 'userspace/openrc/etc/init.d').iterdir())
-                if source.is_file()):
+             'etc/udev/rules.d/70-openwave-diagnostics.rules')):
         destination = root / relative
         if guest_path(root, relative) != destination or destination.is_symlink():
             raise RuntimeError(f'Refusing symlinked boot destination: {destination}')
@@ -296,45 +263,6 @@ def main():
     policy.verify(root, args.target)
     subprocess.run([sys.executable, str(ROOT / 'scripts/install-appdeploy.py'), '--rootfs', str(root),
                     '--sdk', str(sdk), '--target', args.target], check=True)
-    for source, name in (('boot-report.start', 'openwave-boot-report.start'),
-                         ('dns.start', 'openwave-dns.start'),
-                         ('app-launch.start', 'zz-openwave-app-launch.start'),
-                         ('portal.start', 'zz-openwave-portal.start'),
-                         ('power.start', 'zz-openwave-power.start'),
-                         ('keyboard.start', 'zz-openwave-keyboard.start'),
-                         ('browser-actions.start', 'zz-openwave-browser-actions.start'),
-                         ('browser-ui.start', 'zz-openwave-browser-ui.start'),
-                         ('browser-download.start', 'zz-openwave-browser-download.start'),
-                         ('android-package.start', 'zz-openwave-android-package.start'),
-                         ('files.start', 'zz-openwave-files.start'),
-                         ('files-transfer.start', 'zz-openwave-files-transfer.start'),
-                         ('gallery.start', 'zz-openwave-gallery.start'),
-                         ('gapless.start', 'zz-openwave-gapless.start'),
-                         ('unarchiver.start', 'zz-openwave-unarchiver.start'),
-                         ('logger.start', 'zz-openwave-logger.start'),
-                         ('diagnostics.start', 'zz-openwave-diagnostics.start'),
-                         ('bluetooth.start', 'zz-openwave-bluetooth.start'),
-                         ('bt-audio.start', 'zz-openwave-bt-audio.start'),
-                         ('android-start.start', 'zz-openwave-android-start.start'),
-                         ('waydroid.start', 'zz-openwave-waydroid.start'),
-                         ('waydroid-mount-preflight.start', 'zzz-openwave-mount-preflight.start'),
-                         ('wifi.start', 'zz-openwave-wifi.start'),
-                         ('wifi-module.start', 'zz-openwave-wifi-module.start'),
-                         ('quickmenu.start', 'zz-openwave-quickmenu.start'),
-                         ('baseline.start', 'zz-openwave-baseline.start'),
-                         ('wifi-settings.start', 'zzz-openwave-wifi-settings.start'),
-                         ('wifi-association.start', 'zzz-openwave-wifi-association.start')):
-        report = root / 'etc/local.d' / name
-        if guest_path(root, 'etc/local.d') != report.parent or report.is_symlink():
-            raise RuntimeError('Unsafe boot report destination')
-        report.parent.mkdir(exist_ok=True)
-        shutil.copyfile(ROOT / 'userspace/openrc/qa' / source, report)
-        report.chmod(0o755)
-    android = root / 'etc/local.d/zy-openwave-android.start'
-    if guest_path(root, 'etc/local.d') != android.parent:
-        raise RuntimeError('Unsafe Android start destination')
-    if android.is_symlink() or android.exists():
-        android.unlink()
     aliases = library_aliases(root, args.target)
     count = verify_core_loader(root)
     print(f'Loader defaults: {len(aliases)} aliases added; {count} core ELF programs checked')

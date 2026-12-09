@@ -63,7 +63,7 @@ class MountPreflightReportTests(unittest.TestCase):
 
     def test_guest_inline_python_is_syntactically_valid(self):
         script = (Path(__file__).resolve().parents[2] /
-                  "userspace/openrc/qa/waydroid-mount-preflight.start").read_text()
+                  "userspace/qa/waydroid-mount-preflight.start").read_text()
         self.assertIn("openwave.qa=mount-preflight", script)
         source = script.split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
         compile(source, "waydroid-mount-preflight.start", "exec")
@@ -90,7 +90,7 @@ class MountPreflightReportTests(unittest.TestCase):
 
     def test_observer_never_executes_privileged_helper_during_preflight(self):
         shell = (Path(__file__).resolve().parents[2] /
-                 "userspace/openrc/qa/waydroid-mount-preflight.start").read_text()
+                 "userspace/qa/waydroid-mount-preflight.start").read_text()
         source = shell.split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
         self.assertIn("def helper_inode_ok(path):", source)
         self.assertIn("st.st_mode & 0o111", source)

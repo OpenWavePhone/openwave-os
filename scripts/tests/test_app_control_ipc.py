@@ -62,7 +62,7 @@ class AppControlTests(unittest.TestCase):
         self.assertFalse(evaluate(forged_summary)["passed"])
 
     def test_guest_script_only_checks_apps_with_real_qa_control_channels(self):
-        guest = (ROOT / "userspace/openrc/qa/app-launch.start").read_text()
+        guest = (ROOT / "userspace/qa/app-launch.start").read_text()
         for app in ("com.openwave.files", "com.openwave.photos", "com.openwave.ocean"):
             self.assertIn(f"{app}:stop", guest)
         self.assertNotIn("com.openwave.settings:stop", guest)
@@ -75,7 +75,7 @@ class AppControlTests(unittest.TestCase):
         self.assertIn('while [ "$ack_attempt" -lt 30 ]', guest)
         self.assertIn("APP_CONTROL_PASS authenticated quit acknowledgements and clean exits", guest)
         self.assertEqual(subprocess.run(
-            ["/bin/sh", "-n", str(ROOT / "userspace/openrc/qa/app-launch.start")],
+            ["/bin/sh", "-n", str(ROOT / "userspace/qa/app-launch.start")],
             capture_output=True).returncode, 0)
 
     def test_broker_checks_peer_pid_uid_and_reports_fallback(self):

@@ -8,7 +8,7 @@ TARGET="${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}"
 SDK="${OPENWAVE_SDK:-$ROOT/toolchain}"
 SYSROOT="${OPENWAVE_SYSROOT:-$SDK/sysroot/$TARGET}"
 SOURCE="${OPENWAVE_BUSYBOX_SOURCE:-$ROOT/third_party/busybox-1.37.0}"
-CONFIG="${OPENWAVE_BUSYBOX_CONFIG:-$ROOT/userspace/openrc/busybox.config}"
+CONFIG="${OPENWAVE_BUSYBOX_CONFIG:-$ROOT/userspace/boot/busybox.config}"
 OUT="${OPENWAVE_DEPENDENCY_BUILD:-$ROOT/out/sdk-dependencies/$TARGET}/busybox-openwave"
 BUILD="$OUT/build"
 RAW="$OUT/raw-install"
@@ -120,7 +120,7 @@ build() {
     elif [[ $# -ne 0 ]]; then usage >&2; exit 2; fi
     fetch_source
     mkdir -p "$BUILD"
-    # Keep the authoritative, intentional OpenWave OpenRC applet selection.
+    # Keep the authoritative, intentional OpenWave applet selection.
     if ! cmp -s "$CONFIG" "$BUILD/.config"; then
         cp "$CONFIG" "$BUILD/.config"
     fi
