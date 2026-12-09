@@ -144,13 +144,13 @@ int main(int argc, char **argv)
         return 2;
     }
     policydb_t *policy = &wrapped->p;
-    const char *executables[] = {"openwave_elf_loader_t", "openwave_openrc_exec_t"};
+    const char *executables[] = {"openwave_elf_loader_t"};
     const char *exec_permissions[] = {"read", "open", "getattr", "map", "execute", "execute_no_trans"};
     int boot_exec = 1;
-    for (size_t i = 0; i < 2; ++i)
+    for (size_t i = 0; i < 1; ++i)
         for (size_t j = 0; j < 6; ++j)
             boot_exec &= has(policy, "openwave_system_t", executables[i], "file", exec_permissions[j]);
-    check(boot_exec, "PID 1 can execute OpenRC and the separately labeled ELF interpreter");
+    check(boot_exec, "PID 1 can execute the separately labeled ELF interpreter");
 
     /* The dynamic loader and mapped libraries must be available in each
      * actual process domain. The labels do not authorize filesystem mutation. */
@@ -219,7 +219,7 @@ int main(int argc, char **argv)
         "openwave_run_t", "openwave-logs", "openwave_qa_evidence_t") &&
         !has(policy, "openwave_system_t", "openwave_runtime_t", "dir", "relabelfrom") &&
         !has(policy, "openwave_system_t", "openwave_qa_evidence_t", "dir", "relabelto");
-    check(ocean_log_transition, "OpenRC creates only the named Ocean log directory with the evidence type and has no general directory relabel access");
+    check(ocean_log_transition, "The service manager creates only the named Ocean log directory with the evidence type and has no general directory relabel access");
 
     int transitions = type_transition(policy, "openwave_system_t", "openwave_appd_exec_t", "openwave_appd_t") &&
         type_transition(policy, "openwave_system_t", "openwave_wallpaper_exec_t", "openwave_wallpaper_t") &&
