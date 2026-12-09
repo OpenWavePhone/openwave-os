@@ -97,7 +97,7 @@ def main():
     sock = Path('/tmp') / f'openwave-appdeploy-{os.getpid()}.qmp'
     acceleration = ['-accel', 'kvm', '-cpu', 'host'] if os.access('/dev/kvm', os.R_OK | os.W_OK) \
         else ['-accel', 'tcg,thread=multi', '-cpu', 'max']
-    append = ('root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 console=ttyS0,115200 loglevel=7 '
+    append = ('root=/dev/vda rw rootfstype=ext4 init=/sbin/init console=tty0 console=ttyS0,115200 loglevel=7 '
               'ignore_loglevel audit_backlog_limit=32768 openwave.audit=verbose openwave.qa=appdeploy '
               'OPENWAVE_QEMU_POINTER=1 video=Virtual-1:544x960@60e OPENWAVE_DISPLAY_MODE=544x960 '
               f'adqa.cancel={args.cancel} adqa.accept={args.accept}' + (' audit=1' if args.audit else '') + (f' adqa.only={args.only}' if args.only else ''))

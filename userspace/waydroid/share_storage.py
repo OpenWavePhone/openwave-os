@@ -164,7 +164,7 @@ def unmount_share(source=SOURCE, **share):
 
 def main():
     if sys.argv[1:] not in ([], ['unmount']) or os.getuid() or os.geteuid() or os.getgid() or os.getegid():
-        print('openwave-waydroid-share: needs the root OpenRC identity; argument: unmount (optional)',
+        print('openwave-waydroid-share: needs the root service identity; argument: unmount (optional)',
               file=sys.stderr)
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:

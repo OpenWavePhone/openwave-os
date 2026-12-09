@@ -1,0 +1,12 @@
+[Unit]
+Description=Provision Android after the Waydroid manager starts
+BindsTo=waydroid.service
+After=waydroid.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/first-run.py
+StandardInput=null
+
+[Install]
+WantedBy=waydroid.service

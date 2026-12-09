@@ -78,7 +78,7 @@ def evaluate(serial):
     container = exact('container', 'RUNNING')
     stages = {'container': 'PASS' if container else 'FAIL'}
     manager = probes.get('startup', {})
-    # OpenRC starting the manager is not equivalent to the manager's D-Bus
+    # systemd starting the manager is not equivalent to the manager's D-Bus
     # Start(session) call succeeding or LXC entering RUNNING.
     stages['manager'] = 'PASS' if (manager.get('exit_code') == 0
         and 'could not allocate closure' not in serial) else 'FAIL'

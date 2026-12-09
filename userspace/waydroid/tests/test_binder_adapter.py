@@ -66,7 +66,7 @@ assert 'devices.allow = a' not in content and ' b ' not in content, content
             result = subprocess.run([sys.executable, '-I', str(adapter), *args],
                                     capture_output=True, text=True, timeout=3)
             self.assertEqual(result.returncode, 126, result.stderr)
-            self.assertIn('root OpenRC identity and no arguments', result.stderr)
+            self.assertIn('root service identity and no arguments', result.stderr)
             self.assertNotIn('Traceback', result.stderr)
 
 

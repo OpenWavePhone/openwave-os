@@ -7,7 +7,7 @@ image mounts, LXC, networking, sessions and Android package operations.
 `waydroidd` executes only the upstream `container start` entrypoint with a fixed
 environment. It accepts no user-supplied operations or arguments. It is wired
 into the userspace CMake build; it is not a replacement container manager.
-OpenRC logs are `/run/openwave/waydroid.stdout.log` and
+Service logs are `/run/openwave/waydroid.stdout.log` and
 `/run/openwave/waydroid.stderr.log` (tmpfs). Upstream uses
 `/var/lib/waydroid/waydroid.log` (persistent when the guest writes it).
 

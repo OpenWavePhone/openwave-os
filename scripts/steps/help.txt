@@ -27,7 +27,6 @@ Usage: ninja TARGET...
   modem                 Build ModemManager, libqmi and libmbim
   waydroid-host-deps    Stage iproute2 and iptables
   waydroid-bindings     Build target Python GI bindings
-  openrc openrc-clean   Cross-build and stage OpenRC
   sdk                   Build and install the public API client libraries
   userspace             Build system apps and services into staging
   kernel                Build the kernel

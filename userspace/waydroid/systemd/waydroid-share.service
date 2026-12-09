@@ -1,0 +1,12 @@
+[Unit]
+Description=Share the Android storage folders with the system
+BindsTo=waydroid.service
+After=waydroid.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/share.py
+StandardInput=null
+
+[Install]
+WantedBy=waydroid.service

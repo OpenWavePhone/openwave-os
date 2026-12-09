@@ -18,15 +18,20 @@ int main(void)
         for (int j = 0; secclass_map[i].perms[j]; ++j)
             printf("%s ", secclass_map[i].perms[j]);
 
+        if (!strcmp(secclass_map[i].name, "system"))
+            fputs("halt reboot status start stop enable disable reload ", stdout);
+
         puts("))");
     }
+
+    puts("(class service (start stop status reload enable disable))");
 
     printf("(classorder (");
 
     for (int i = 0; secclass_map[i].name; ++i)
         printf("%s ", secclass_map[i].name);
 
-    puts("))");
+    puts("service ))");
 
     size_t count = sizeof(initial_sid_to_string) /
                    sizeof(*initial_sid_to_string);

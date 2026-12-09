@@ -103,7 +103,7 @@ def debugfs_quote(value):
     # Reject newline/control characters to keep the batch file unambiguous.
     require(all(ord(c) >= 32 and ord(c) != 127 for c in value),
             f"Unsafe path in debugfs command: {value!r}")
-    return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    return '"' + value.replace('"', '""') + '"'
 
 
 def check_label(image, guest_path):

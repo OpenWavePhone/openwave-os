@@ -9,7 +9,7 @@ if [[ -L "$RUNTIME_INPUT" ]]; then
 fi
 RUNTIME="$(realpath -- "$RUNTIME_INPUT")"
 IMAGE="${2:?Specify a new image path}"
-[[ -f "$RUNTIME/init" && -f "$RUNTIME/System/Applications/com.openwave.shell/bin/ocean-launcher" ]]
+[[ -f "$RUNTIME/System/Applications/com.openwave.shell/bin/ocean-launcher" ]]
 if [[ -e "$IMAGE" || -L "$IMAGE" ]]; then
     echo "Refusing to overwrite existing image: $IMAGE" >&2
     exit 1
@@ -17,7 +17,7 @@ fi
 python3 "$ROOT/scripts/prepare-openwave-boot.py" --rootfs "$RUNTIME" \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}"
-OPENWAVE_OPENRC_ROOT="$RUNTIME" python3 "$ROOT/userspace/openrc/validate_openrc.py"
+python3 "$ROOT/scripts/validate-systemd-rootfs.py" "$RUNTIME"
 mkdir -p -- "$(dirname -- "$IMAGE")"
 TEMP_IMAGE="$(mktemp "${IMAGE}.tmp.XXXXXX")"
 LABELED_IMAGE="${TEMP_IMAGE}.labeled"
