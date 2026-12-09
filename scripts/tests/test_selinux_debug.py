@@ -111,7 +111,7 @@ class SelinuxDebugTests(unittest.TestCase):
             source.write_text(program)
             build = subprocess.run([
                 compiler, '-std=c11', '-Wall', '-Wextra', '-Werror',
-                '-I', str(ROOT / 'userspace/openrc'),
+                '-I', str(ROOT / 'userspace/qa'),
                 str(source), '-o', str(binary)
             ], capture_output=True, text=True, timeout=20)
             self.assertEqual(build.returncode, 0, build.stderr)
@@ -135,7 +135,7 @@ class SelinuxDebugTests(unittest.TestCase):
                     self.assertEqual(subprocess.run([str(binary), bad]).returncode, 1)
 
     def test_runtime_gate_default_is_enforcing(self):
-        source = (ROOT / 'userspace/openrc/runtime-check.c').read_text()
+        source = (ROOT / 'userspace/boot/runtime-check.c').read_text()
         qemu = (ROOT / 'scripts/test-openwave-boot.py').read_text()
         self.assertIn('selinux_mode == 0 && permissive_snapshot_qa_selected()', source)
         self.assertIn('selinux_mode != 1 && !debug_mode', source)
@@ -144,7 +144,7 @@ class SelinuxDebugTests(unittest.TestCase):
         self.assertIn('openwave.qa=mount-preflight', qemu)
 
     def test_debug_options_do_not_execute_mount_calls(self):
-        guest = (ROOT / 'userspace/openrc/qa/waydroid-mount-preflight.start').read_text()
+        guest = (ROOT / 'userspace/qa/waydroid-mount-preflight.start').read_text()
         self.assertIn('openwave.qa=mount-preflight', guest)
         self.assertIn('loop_block_nodes', guest)
         self.assertNotIn('os.system(', guest)

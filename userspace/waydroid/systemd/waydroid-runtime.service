@@ -1,0 +1,11 @@
+[Unit]
+Description=Provision optional upstream Waydroid runtime directories
+ConditionPathExists=/Applications/org.openwave.androidsupport/libexec/waydroidd
+After=local-fs.target systemd-tmpfiles-setup.service
+Requires=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/System/Services/openwave-runtime-check --waydroid
+ExecStart=/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/binder.py

@@ -132,7 +132,7 @@ class Runner:
             ("file_contexts", ROOT / "userspace/security/selinux/file_contexts"),
             ("source_builder", ROOT / "scripts/build-openwave-selinux.py"),
             ("image_builder", ROOT / "scripts/openwave-label-ext4.py"),
-            ("openrc_waydroid", ROOT / "userspace/openrc/etc/init.d/waydroid"),
+            ("waydroid_unit", ROOT / "userspace/waydroid/systemd/waydroid.service"),
             ("waydroid_shim", ROOT / "userspace/waydroid/waydroidd.c"),
             ("waydroid_qemu_runner", ROOT / "scripts/test-openwave-boot.py"),
         ):
@@ -258,9 +258,9 @@ class Runner:
                 sys.executable, ROOT / "scripts/build-openwave-selinux.py",
                 "--verify-only", "--sdk", ROOT / "toolchain",
                 "--target", TRIPLE, "--stage", self.rootfs], timeout=120) and good
-            good = self.run("openrc_validate", [
-                sys.executable, ROOT / "userspace/openrc/validate_openrc.py"
-            ], timeout=180, env=dict(env, OPENWAVE_OPENRC_ROOT=str(self.rootfs))) and good
+            good = self.run("systemd_validate", [
+                sys.executable, ROOT / "scripts/validate-systemd-rootfs.py", self.rootfs
+            ], timeout=180) and good
         else:
             good = self.gate("rootfs_tests", "BLOCKED",
                              f"rootfs unavailable: {self.rootfs}") and good

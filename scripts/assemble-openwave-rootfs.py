@@ -28,12 +28,11 @@ SDK = Path(os.environ.get('OPENWAVE_SDK', ROOT / 'toolchain'))
 SYSROOT = Path(os.environ.get('OPENWAVE_SYSROOT', SDK / 'sysroot' / TRIPLE)).resolve()
 RPATH_FIXES = []
 STAGE = Path(os.environ.get('OPENWAVE_RUNTIME_STAGE', ROOT / 'out/staging' / TRIPLE / 'userspace')).resolve()
-OPENRC_STAGE = ROOT / 'out/sdk-dependencies' / TRIPLE / 'openrc-openwave/stage'
 RUNTIME = Path(os.environ.get('OPENWAVE_ROOTFS', ROOT / 'rootfs')).resolve()
-BIN = { 'busybox', 'sh', 'env', 'ip', 'mount', 'umount', 'rc-status', 'rc-depend', 'dbus-daemon', 'udevadm', 'pipewire', 'wireplumber',
+BIN = { 'busybox', 'sh', 'env', 'ip', 'mount', 'umount', 'dbus-daemon', 'udevadm', 'pipewire', 'wireplumber',
        'wpctl', 'nm-online', 'getent', 'iconv', 'locale', 'gsettings', 'gio', 'gdbus',
        'bwrap', 'python3', 'python3.14'}
-SBIN = {'acpid', 'NetworkManager', 'udevd', 'udevadm', 'avahi-daemon', 'iconvconfig',
+SBIN = {'NetworkManager', 'avahi-daemon', 'iconvconfig',
         'iptables-apply',
         'xtables-legacy-multi', 'iptables', 'iptables-legacy',
         'iptables-restore', 'iptables-legacy-restore', 'iptables-save',
@@ -312,7 +311,7 @@ def assemble(base):
     resources = {}
     library_priorities = {}
     try:
-        for source_index, source in enumerate((base, SYSROOT, OPENRC_STAGE, STAGE)):
+        for source_index, source in enumerate((base, SYSROOT, STAGE)):
             if not source.exists():
                 continue
             for directory, dirs, names in os.walk(source):
@@ -350,7 +349,7 @@ def assemble(base):
             copied = bundle_deploy.deploy_payload(engine, f'/System/Applications/{ENGINE_BUNDLE}', [SYSROOT, base], patchelf=patchelf)
             print(f'Web engine deployed into {ENGINE_BUNDLE}: {len(copied)} files')
         normalize_python_launcher(build)
-        for source_index, source in enumerate((base, SYSROOT, OPENRC_STAGE, STAGE)):
+        for source_index, source in enumerate((base, SYSROOT, STAGE)):
             if not source.exists():
                 continue
             for directory, dirs, names in os.walk(source):

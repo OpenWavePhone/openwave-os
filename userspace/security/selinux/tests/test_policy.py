@@ -19,7 +19,7 @@ class PolicyTests(unittest.TestCase):
             (neverallow openwave_system_t openwave_waydroid_mount_exec_t
                         (file (execute execute_no_trans entrypoint write append setattr)))
             (neverallow openwave_system_t openwave_loop_control_t
-                        (chr_file (open read write ioctl setattr)))
+                        (chr_file (open read write ioctl)))
         ''')
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
         for denied in (
@@ -862,7 +862,8 @@ class PolicyTests(unittest.TestCase):
         for domain in ('openwave_lxc_t', 'openwave_android_t'):
             with self.subTest(domain=domain):
                 self.assert_exact_permissions(domain, 'openwave_sysrq_t', 'file', {'getattr', 'mounton'})
-        for domain in ('openwave_system_t', 'openwave_app_t', 'openwave_appd_t', 'openwave_waydroid_manager_t'):
+        self.assert_exact_permissions('openwave_system_t', 'openwave_sysrq_t', 'file', {'getattr', 'mounton'})
+        for domain in ('openwave_app_t', 'openwave_appd_t', 'openwave_waydroid_manager_t'):
             with self.subTest(domain=domain):
                 self.assert_no_permissions(domain, 'openwave_sysrq_t', 'file')
         mutated = self.compile('(allow openwave_system_t openwave_sysrq_t (file (write)))')
@@ -890,7 +891,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_fuse_device_is_only_labelled_by_the_host(self):
         self.assert_exact_permissions('openwave_system_t', 'openwave_fuse_device_t', 'chr_file',
-                                      {'getattr', 'relabelto'})
+                                      {'getattr', 'relabelto', 'setattr'})
         self.assert_exact_permissions('openwave_udev_t', 'openwave_fuse_device_t', 'chr_file', {'getattr'})
         self.assert_exact_permissions('openwave_android_t', 'openwave_fuse_device_t', 'chr_file',
                                       {'getattr', 'open', 'read', 'write', 'ioctl'})

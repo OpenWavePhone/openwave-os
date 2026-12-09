@@ -32,7 +32,7 @@ def write_device_rules(paths, destination):
 
 def main():
     if len(sys.argv) != 1 or os.getuid() or os.geteuid() or os.getgid() or os.getegid():
-        print('Waydroid Binder preparation requires the root OpenRC identity and no arguments', file=sys.stderr)
+        print('Waydroid Binder preparation requires the root service identity and no arguments', file=sys.stderr)
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:
         context = stream.read().rstrip(b'\0\n')

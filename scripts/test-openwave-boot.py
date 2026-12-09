@@ -248,7 +248,7 @@ def main():
     qmp = Path('/tmp') / f'openwave-boot-{os.getpid()}.qmp'
     if qmp.exists():
         raise RuntimeError(f'QMP path already exists: {qmp}')
-    append = ('root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 '
+    append = ('root=/dev/vda rw rootfstype=ext4 init=/sbin/init console=tty0 '
               'console=ttyS0,115200 loglevel=7 ignore_loglevel audit_backlog_limit=32768 '
               'openwave.audit=verbose openwave.qa=boot OPENWAVE_QEMU_POINTER=1 '
               'video=Virtual-1:544x960@60e OPENWAVE_DISPLAY_MODE=544x960')

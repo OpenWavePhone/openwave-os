@@ -1,0 +1,107 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=bluetooth '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+FAILED=0
+say() { printf 'BLUETOOTH_QA %s\n' "$*"; }
+fail() { printf 'BLUETOOTH_QA_FAIL %s\n' "$*"; FAILED=1; }
+bluez() { /usr/bin/gdbus call --system --timeout 10 --dest org.bluez "$@" 2>&1; }
+adapter() { bluez --object-path / --method org.freedesktop.DBus.ObjectManager.GetManagedObjects | $B grep -o "/org/bluez/hci[0-9]*" | $B head -n 1; }
+label() { /usr/bin/python3 -c 'import os,sys; print(os.getxattr(sys.argv[1], "security.selinux").rstrip(b"\0").decode())' "$1" 2>&1; }
+property() { bluez --object-path "$1" --method org.freedesktop.DBus.Properties.Get org.bluez.Adapter1 "$2"; }
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+$B sleep 20
+say "usb: $($B ls /sys/bus/usb/devices/ | $B tr '\n' ' ')"
+say "hci: $($B ls /sys/class/bluetooth 2>&1 | $B tr '\n' ' ')"
+say "rfkill: $(for r in /sys/class/rfkill/rfkill*; do [ -e "$r" ] && printf '%s type=%s soft=%s hard=%s; ' "${r##*/}" "$($B cat $r/type)" "$($B cat $r/soft)" "$($B cat $r/hard)"; done)"
+PID=$($B pidof bluetoothd | $B cut -d' ' -f1)
+if [ -n "$PID" ]; then
+    say "PASS bluetoothd running pid=$PID context=$($B cat /proc/$PID/attr/current | $B tr -d '\0')"
+else
+    fail "bluetoothd is not running"
+fi
+systemctl status bluetooth 2>&1 | $B sed 's/^/BLUETOOTH_QA SERVICE /'
+PATH_HCI=
+tries=0
+while [ -z "$PATH_HCI" ] && [ "$tries" -lt 20 ]; do PATH_HCI=$(adapter); tries=$((tries + 1)); [ -n "$PATH_HCI" ] || $B sleep 1; done
+if [ -z "$PATH_HCI" ]; then
+    fail "no Bluetooth adapter on D-Bus"
+    say "managed objects: $(bluez --object-path / --method org.freedesktop.DBus.ObjectManager.GetManagedObjects | $B head -c 400)"
+else
+    say "PASS adapter $PATH_HCI address=$(property "$PATH_HCI" Address)"
+    bluez --object-path "$PATH_HCI" --method org.freedesktop.DBus.Properties.Set org.bluez.Adapter1 Powered '<true>' >/dev/null
+    $B sleep 2
+    case "$(property "$PATH_HCI" Powered)" in *true*) say "PASS adapter powered on" ;; *) fail "adapter did not power on: $(property "$PATH_HCI" Powered)" ;; esac
+    stored=$($B ls /var/lib/bluetooth 2>/dev/null | $B grep -E '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' | $B head -n 1)
+    [ -n "$stored" ] && say "PASS bluetoothd created its adapter storage /var/lib/bluetooth/$stored ($(label /var/lib/bluetooth))" || fail "bluetoothd stored nothing in /var/lib/bluetooth ($(label /var/lib/bluetooth))"
+    /usr/bin/python3 - "$PATH_HCI" > /run/bluetooth-qa-scan.log 2>&1 <<'PY' &
+import os, socket, struct, sys, time
+def message(serial, path, interface, member, destination):
+    fields = b''
+    def add(code, signature, value):
+        nonlocal fields
+        fields += b'\0' * ((-(16 + len(fields))) % 8)
+        fields += bytes([code, 1]) + signature.encode() + b'\0'
+        fields += b'\0' * ((-(16 + len(fields))) % 4)
+        data = value.encode()
+        fields += struct.pack('<I', len(data)) + data + b'\0'
+    add(1, 'o', path); add(2, 's', interface); add(3, 's', member); add(6, 's', destination)
+    data = b'l\x01\x00\x01' + struct.pack('<III', 0, serial, len(fields)) + fields
+    return data + b'\0' * ((-len(data)) % 8)
+bus = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+bus.connect('/run/dbus/system_bus_socket')
+bus.sendall(b'\0AUTH EXTERNAL ' + str(os.getuid()).encode().hex().encode() + b'\r\n')
+print('auth', bus.recv(256).split(b' ')[0].decode(), flush=True)
+bus.sendall(b'BEGIN\r\n')
+bus.sendall(message(1, '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus'))
+bus.sendall(message(2, sys.argv[1], 'org.bluez.Adapter1', 'StartDiscovery', 'org.bluez'))
+bus.settimeout(3)
+reply = b''
+try:
+    while len(reply) < 4096:
+        chunk = bus.recv(4096)
+        if not chunk: break
+        reply += chunk
+except socket.timeout:
+    pass
+print('error' if b'org.bluez.Error' in reply else 'started', flush=True)
+time.sleep(15)
+PY
+    $B sleep 8
+    $B cat /run/bluetooth-qa-scan.log | $B sed 's/^/BLUETOOTH_QA SCAN /'
+    case "$(property "$PATH_HCI" Discovering)" in *true*) say "PASS adapter is discovering while the client stays connected" ;; *) fail "adapter is not discovering: $(property "$PATH_HCI" Discovering)" ;; esac
+    connectivity() { /usr/bin/gdbus call --system --timeout 20 --dest org.openwave.Connectivity --object-path /org/openwave/Connectivity --method org.openwave.Connectivity1."$1" 2>&1; }
+    wait
+    sequence=
+    for step in StopBluetoothDiscovery StartBluetoothDiscovery StopBluetoothDiscovery StopBluetoothDiscovery; do
+        reply=$(connectivity $step)
+        say "connectivityd $step: $reply"
+        case "$reply" in *rror*) sequence="$sequence $step" ;; esac
+        $B sleep 1
+    done
+    [ -z "$sequence" ] && say "PASS Settings-style stop/start/stop/stop sequence returns no errors" || fail "connectivityd returned errors for:$sequence"
+    devices=$(bluez --object-path / --method org.freedesktop.DBus.ObjectManager.GetManagedObjects | $B grep -o "$PATH_HCI/dev_[0-9A-F_]*" | $B sort -u | $B wc -l)
+    say "devices seen: $devices"
+    wait
+fi
+CTL=/System/Services/loggerctl
+if $CTL --source kernel --code selinux.denied 2>/dev/null | $B grep -q 'xdg-portal\].*watch'; then
+    fail "the xdg portal still retries a watch on /"
+else
+    say "PASS the xdg portal watches the settings directory (no watch denials)"
+fi
+kernel=$($CTL --source kernel --json 2>/dev/null | $B wc -l)
+[ "$kernel" -gt 0 ] && say "PASS Logger recorded $kernel kernel records" || fail "Logger recorded no kernel records"
+$CTL --source kernel -n 8 2>&1 | $B sed 's/^/BLUETOOTH_QA LOGGER /'
+$CTL --code service.failed 2>&1 | $B sed 's/^/BLUETOOTH_QA LOGGER /'
+if $CTL --source kernel --code selinux.denied 2>/dev/null | $B grep -q 'bluetoothd'; then
+    fail "Logger shows Bluetooth denials: $($CTL --source kernel --code selinux.denied | $B grep bluetoothd | $B head -n 2)"
+else
+    say "PASS Logger shows no Bluetooth denials"
+fi
+$B dmesg | $B grep -a 'avc:' | $B grep -a -E 'bluetooth|rfkill|hci|logger|kmsg' | $B sed 's/^/BLUETOOTH_QA AVC /'
+[ "$FAILED" = 0 ] && say "PASS Bluetooth checks complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

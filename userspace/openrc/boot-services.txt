@@ -1,2 +1,0 @@
-openwave-runtime
-acpid

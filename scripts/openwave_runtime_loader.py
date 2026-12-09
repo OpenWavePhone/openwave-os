@@ -168,9 +168,13 @@ def loader_list(root, program):
 
 
 def verify_core_loader(root):
-    programs = {'/init', '/sbin/openrc-init', '/sbin/openrc-run', '/bin/busybox',
-                '/usr/bin/dbus-daemon', '/usr/bin/gdbus', '/usr/bin/udevadm',
-                '/usr/sbin/udevd', '/usr/sbin/acpid', '/usr/bin/mount', '/usr/bin/umount'}
+    programs = {'/bin/busybox', '/usr/bin/dbus-daemon', '/usr/bin/gdbus', '/usr/bin/mount', '/usr/bin/umount'}
+    for name in ('systemd', 'systemd-udevd', 'systemd-journald', 'systemd-logind', 'systemd-tmpfiles'):
+        if (root / 'usr/lib/systemd' / name).is_file():
+            programs.add('/usr/lib/systemd/' + name)
+    for name in ('systemctl', 'udevadm', 'journalctl', 'loginctl'):
+        if (root / 'usr/bin' / name).is_file():
+            programs.add('/usr/bin/' + name)
     for relative in ('System/Services', 'System/Applications'):
         for path in (root / relative).rglob('*'):
             if os.access(path, os.X_OK) and x86_64_elf(path):

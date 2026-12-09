@@ -1,0 +1,141 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in *' openwave.qa=logger '*) ;; *) exit 0 ;; esac
+exec >/dev/console 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+B=/bin/busybox
+CTL=/System/Services/loggerctl
+OCEAN_LOG=/run/user/1000/openwave-logs/ocean.stderr.log
+FRAME_TEXT="presenting the application's first frame"
+APP=com.openwave.files
+FAILED=0
+say() { printf 'LOGGER_QA %s\n' "$*"; }
+fail() { printf 'LOGGER_QA_FAIL %s\n' "$*"; FAILED=1; }
+now() { read -r value rest < /proc/uptime; printf '%s' "$value"; }
+frames() { n=$($B grep -c "$FRAME_TEXT" "$OCEAN_LOG" 2>/dev/null); printf '%s' "${n:-0}"; }
+logger_pid() { $B pidof loggerd | $B cut -d' ' -f1; }
+label() { /usr/bin/python3 -c 'import os,sys; print(os.getxattr(sys.argv[1], "security.selinux").rstrip(b"\0").decode())' "$1" 2>&1; }
+apps() {
+    /usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications \
+        --method org.openwave.Applications1."$@" 2>&1
+}
+wait_for() {
+    limit=$1; shift
+    waited=0
+    while ! "$@"; do
+        waited=$((waited + 1))
+        [ "$waited" -le $((limit * 4)) ] || return 1
+        $B sleep 0.25
+    done
+}
+frame_after() { [ "$(frames)" -gt "$FRAME_BEFORE" ]; }
+app_gone() { ! $B pidof ocean-files >/dev/null 2>&1; }
+socket_gone() { [ ! -S /run/openwave/logger/socket ]; }
+socket_back() { [ -S /run/openwave/logger/socket ]; }
+new_logger() { p=$(logger_pid); [ -n "$p" ] && [ "$p" != "$OLD_PID" ]; }
+
+launch_files() {
+    FRAME_BEFORE=$(frames)
+    request=$(now)
+    if ! /System/Services/openwave-launch "$APP" >/dev/null 2>&1; then fail "$1 launch was rejected"; return 1; fi
+    if wait_for 25 frame_after; then
+        say "$1 launch first_frame_after=$($B awk -v a="$request" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }')s"
+    else
+        fail "$1 launch never presented a frame"
+    fi
+    $B sleep 1
+    apps Terminate "$APP" >/dev/null
+    wait_for 10 app_gone || fail "$1 instance did not exit"
+    $B sleep 1.5
+}
+
+dmesg -n 1
+say "BEGIN enforcing=$(cat /sys/fs/selinux/enforce)"
+tries=0
+until apps ListApplications | $B grep -q "$APP"; do
+    tries=$((tries + 1)); [ "$tries" -lt 90 ] || { fail "appd never became ready"; break; }
+    $B sleep 1
+done
+tries=0
+until $B grep -q "presenting\|session ready\|SetSessionReady" "$OCEAN_LOG" 2>/dev/null || [ -S /run/openwave/wayland-0 ]; do
+    tries=$((tries + 1)); [ "$tries" -lt 60 ] || break
+    $B sleep 1
+done
+$B sleep 30
+
+PID=$(logger_pid)
+[ -n "$PID" ] && say "PASS loggerd running pid=$PID context=$($B cat /proc/$PID/attr/current | $B tr -d '\0')" || fail "loggerd is not running"
+case "$($B cat /proc/$PID/attr/current 2>/dev/null)" in *openwave_logger_t*) ;; *) fail "loggerd is not in openwave_logger_t" ;; esac
+say "socket label=$(label /run/openwave/logger/socket) mode=$($B stat -c %a /run/openwave/logger/socket 2>&1)"
+say "runtime label=$(label /run/openwave/logger) log label=$(label /var/log/openwave) log mode=$($B stat -c %a /var/log/openwave 2>&1)"
+say "store label=$(label /var/log/openwave/current.jsonl) mode=$($B stat -c %a /var/log/openwave/current.jsonl 2>&1)"
+$CTL status 2>&1 | $B sed 's/^/LOGGER_QA STATUS /'
+
+launch_files first
+LAUNCH=$($CTL --source appd --code app.launch.request -n 1 --json 2>/dev/null | $B sed -n 's/.*"launch":"\([^"]*\)".*/\1/p')
+if [ -z "$LAUNCH" ]; then
+    fail "T01 no app.launch.request event from appd"
+else
+    say "T01 launch=$LAUNCH"
+    $CTL launch "$LAUNCH" 2>&1 | $B sed 's/^/LOGGER_QA EVENT /'
+    chain=$($CTL launch "$LAUNCH" --json 2>/dev/null)
+    missing=
+    for code in app.launch.request app.launch.commit app.launch.sandbox app.launch.exec app.instance.exit; do
+        printf '%s\n' "$chain" | $B grep -q "\"code\":\"$code\"" || missing="$missing $code"
+    done
+    [ -z "$missing" ] && say "PASS T01 launch events correlate across request, handoff, sandbox, exec and exit" || fail "T01 missing:$missing"
+    printf '%s\n' "$chain" | $B grep -q '"source":"appd","pid":[0-9]*,"uid":0,"context":"system_u:system_r:openwave_appd_t:s0"' \
+        && say "PASS T02 appd identity comes from the kernel (domain, pid, uid)" || fail "T02 appd events lack the kernel identity"
+fi
+
+forged=$(/usr/bin/python3 - <<'EOF' 2>&1
+import socket
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+try:
+    s.sendto(b'CODE=qa.forged\nSOURCE=appd\nMESSAGE=forged by the QA shell\n', '/run/openwave/logger/socket')
+    print('sent')
+except OSError as error:
+    print('refused', error.errno)
+EOF
+)
+say "T02 unapproved domain send: $forged"
+$B sleep 1.5
+if $CTL --code qa.forged --json 2>/dev/null | $B grep -q 'qa.forged'; then
+    if $CTL --code qa.forged --json | $B grep -q '"source":"appd"'; then fail "T02 forged event was attributed to appd"
+    else say "T02 forged event was stored under its real source: $($CTL --code qa.forged --json | $B head -n 1)"; fi
+else
+    case "$forged" in refused*) say "PASS T02 a domain without the approved rule cannot send to Logger" ;; *) fail "T02 send succeeded but nothing was stored" ;; esac
+fi
+
+OLD_PID=$(logger_pid)
+systemctl stop loggerd >/dev/null 2>&1
+wait_for 10 socket_gone && say "T03 loggerd stopped" || fail "T03 loggerd did not stop"
+launch_files outage
+started_at=$(now)
+apps ListApplications | $B grep -q "$APP" && say "PASS T03 appd still answers while Logger is down" || fail "T03 appd stopped answering"
+systemctl start loggerd >/dev/null 2>&1
+wait_for 10 socket_back && say "T03 loggerd started again" || fail "T03 loggerd did not restart"
+launch_files after-outage
+if $CTL --source appd -n 6 --json 2>/dev/null | $B grep -q '"producer_dropped":[1-9]'; then
+    say "PASS T03 appd reported the events it dropped during the outage: $($CTL --source appd --json 2>/dev/null | $B grep -o '"producer_dropped":[0-9]*' | $B head -n 1)"
+else
+    fail "T03 no producer_dropped count after the outage"
+fi
+
+OLD_PID=$(logger_pid)
+starts_before=$($CTL --code logger.start --json 2>/dev/null | $B wc -l)
+kill -9 "$OLD_PID"
+if wait_for 10 new_logger && wait_for 10 socket_back; then
+    $B sleep 1
+    starts_after=$($CTL --code logger.start --json 2>/dev/null | $B wc -l)
+    [ "$starts_after" -gt "$starts_before" ] && say "PASS T04 supervisor restarted loggerd after SIGKILL pid=$(logger_pid)" || fail "T04 restarted loggerd wrote no start record"
+else
+    fail "T04 loggerd was not restarted after SIGKILL"
+fi
+seqs=$($CTL --json 2>/dev/null | $B sed -n 's/.*"seq":\([0-9]*\).*/\1/p')
+printf '%s\n' "$seqs" | $B awk 'NR > 1 && $1 != prev + 1 { bad = 1 } { prev = $1 } END { exit bad }' \
+    && say "PASS T04 sequence numbers are continuous across restarts ($(printf '%s\n' "$seqs" | $B wc -l) records)" || fail "T04 sequence has gaps"
+
+$CTL --json 2>&1 | $B tail -n 120 | $B sed 's/^/LOGGER_QA RECORD /'
+$B dmesg | $B grep -a 'avc:' | $B grep -a -E 'logger|openwave_log_t' | $B sed 's/^/LOGGER_QA AVC /'
+[ "$FAILED" = 0 ] && say "PASS Logger checks complete"
+say "END enforcing=$(cat /sys/fs/selinux/enforce)"

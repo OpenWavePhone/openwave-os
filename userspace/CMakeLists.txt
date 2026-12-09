@@ -5,20 +5,10 @@ install(DIRECTORY dbus/interfaces/ DESTINATION share/dbus-1/interfaces
     FILES_MATCHING PATTERN "*.xml")
 add_subdirectory(security/selinux)
 
-add_executable(openwave-bootstrap openrc/bootstrap.c)
-target_compile_options(openwave-bootstrap PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(openwave-bootstrap PRIVATE openwave-selinux)
-set_target_properties(openwave-bootstrap PROPERTIES OUTPUT_NAME init)
-install(TARGETS openwave-bootstrap RUNTIME DESTINATION /)
-
 add_library(openwave-logger STATIC daemons/logger/liblogger.c)
 target_include_directories(openwave-logger PUBLIC daemons/logger/include)
 target_compile_options(openwave-logger PRIVATE -Wall -Wextra -Werror)
 set_target_properties(openwave-logger PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_executable(openwave-service-guard openrc/service-guard.c)
-target_compile_options(openwave-service-guard PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(openwave-service-guard PRIVATE openwave-logger)
-install(TARGETS openwave-service-guard RUNTIME DESTINATION /System/Services)
 
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanLauncher"
                  "OceanLauncher")
@@ -38,8 +28,6 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/waydroid/zz-openwave-waydro
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/waydroid/id.waydro.Container.conf" DESTINATION /usr/share/dbus-1/system.d)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/system/machine-info" DESTINATION /etc)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/system/fstab" DESTINATION /etc)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/system/rc.conf" DESTINATION /etc)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/dbus/openwave-openrc-session.conf" DESTINATION /etc/dbus-1)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/audio/10-openwave-audio.conf"
         DESTINATION /etc/wireplumber/wireplumber.conf.d RENAME 10-openwave.conf)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/network/NetworkManager.conf" DESTINATION /etc/NetworkManager)

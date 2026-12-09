@@ -1,2 +1,0 @@
-event=button/power
-action=if grep -qsE '^(LNXPWRBN|PNP0C0C)/' /sys/class/input/input*/phys; then /sbin/openrc-shutdown -p now; fi

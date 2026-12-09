@@ -13,7 +13,7 @@ stage)
     mkdir -p "$ROOTFS/opt/openwave-test" && printf 'precious\n' > "$ROOTFS/opt/openwave-test/unowned.txt"
     install -m 644 "$DATA/keys/application/app.asc" "$ROOTFS/etc/appdeploy/keys/application/test-application.asc"
     install -m 644 "$DATA/keys/system/system.asc" "$ROOTFS/etc/appdeploy/keys/system/test-system.asc"
-    install -m 755 "$ROOT/userspace/openrc/qa/appdeploy.start" "$ROOTFS/etc/local.d/zz-openwave-appdeploy.start"
+    install -m 755 "$ROOT/userspace/qa/appdeploy.start" "$ROOTFS/etc/local.d/zz-openwave-appdeploy.start"
     "$ROOT/userspace/appdeploy/tests/make-qa-webapp.py" "$ROOTFS" "http://127.0.0.1/" "QA Site" >"$DATA/qa-webapp-id"
     echo "staged appdeploy QA data in $ROOTFS" ;;
 unstage)

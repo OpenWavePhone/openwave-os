@@ -93,7 +93,7 @@ def main():
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:
         if stream.read().rstrip(b'\0\n') != b'system_u:system_r:openwave_system_t:s0':
-            print('install-home requires the OpenRC supervisor domain', file=sys.stderr)
+            print('install-home requires the system service supervisor domain', file=sys.stderr)
             return 126
     try:
         changed = install()

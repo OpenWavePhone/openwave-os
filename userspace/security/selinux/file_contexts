@@ -167,3 +167,19 @@
 /Applications/org\.openwave\.androidsupport/libexec/openwave-waydroid/android-apps -- system_u:object_r:openwave_waydroid_apps_exec_t:s0
 /Applications/org\.openwave\.androidsupport/libexec/openwave-waydroid/android-install -- system_u:object_r:openwave_android_install_exec_t:s0
 /var/lib/openwave-android(/.*)? system_u:object_r:openwave_waydroid_state_t:s0
+/sys system_u:object_r:openwave_sysfs_t:s0
+/sys/fs/cgroup system_u:object_r:openwave_cgroup_t:s0
+/sys/fs/bpf system_u:object_r:openwave_sysfs_t:s0
+/sys/fs/selinux system_u:object_r:openwave_security_t:s0
+/run/systemd/inaccessible(/.*)? system_u:object_r:openwave_inaccessible_t:s0
+/usr/lib/systemd/systemd-journald -- system_u:object_r:openwave_journald_exec_t:s0
+/run/systemd/journal(/.*)? system_u:object_r:openwave_journal_runtime_t:s0
+/run/log/journal(/.*)? system_u:object_r:openwave_journal_t:s0
+/var/log/journal(/.*)? system_u:object_r:openwave_journal_t:s0
+/etc/machine-id -- system_u:object_r:openwave_machine_id_t:s0
+/usr/lib/systemd/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/usr/lib/systemd/user(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/etc/systemd/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/etc/systemd/user(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/System/Services/openwave-identityd system_u:object_r:openwave_identityd_exec_t:s0
+/usr/lib/systemd/systemd-logind -- system_u:object_r:openwave_logind_exec_t:s0

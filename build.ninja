@@ -21,6 +21,7 @@ build $builddir/step/check-sources: plain
   run = python3 -B scripts/sync-sources.py --check
 build check-sources: phony $builddir/step/check-sources
 
+
 build $builddir/step/llvm-patch: step
   name = llvm-patch
   run = bash scripts/steps/llvm-patch.sh
@@ -106,6 +107,11 @@ build $builddir/step/qtwayland: step
   run = bash scripts/steps/qtwayland.sh
 build qtwayland: phony $builddir/step/qtwayland
 
+build $builddir/step/systemd: step
+  name = systemd
+  run = bash scripts/steps/systemd.sh
+build systemd: phony $builddir/step/systemd
+
 build $builddir/step/util-linux: step
   name = util-linux
   run = bash scripts/steps/util-linux.sh
@@ -130,16 +136,6 @@ build $builddir/step/userspace: step
   name = userspace
   run = bash scripts/steps/userspace.sh
 build userspace: phony $builddir/step/userspace
-
-build $builddir/step/openrc: step
-  name = openrc
-  run = bash userspace/openrc/build-openrc.sh
-build openrc: phony $builddir/step/openrc
-
-build $builddir/step/openrc-clean: step
-  name = openrc-clean
-  run = bash userspace/openrc/build-openrc.sh --clean
-build openrc-clean: phony $builddir/step/openrc-clean
 
 build $builddir/step/sdk: step
   name = sdk
