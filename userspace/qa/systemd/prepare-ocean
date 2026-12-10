@@ -1,0 +1,25 @@
+#!/bin/busybox sh
+log=/run/user/1000/openwave-logs
+[ ! -L "$log" ] || exit 1
+/bin/busybox mkdir -p "$log" || exit 1
+/bin/busybox chown ocean:ocean "$log" && /bin/busybox chmod 0700 "$log" || exit 1
+env=/run/openwave-qa-ocean.env
+: > "$env"
+cmdline=" $(/bin/busybox cat /proc/cmdline) "
+case "$cmdline" in
+*" openwave.qa=boot "*) printf 'OPENWAVE_QA_GRAPHICS=1\nQT_LOGGING_RULES=qt.qpa.eglfs.kms.debug=true\n' >> "$env" ;;
+esac
+case "$cmdline" in
+*" openwave.qa=wayland-debug "*) printf 'WAYLAND_DEBUG=server\n' >> "$env" ;;
+esac
+for name_path in /sys/class/input/event*/device/name; do
+    [ -r "$name_path" ] || continue
+    IFS= read -r event_name < "$name_path" || continue
+    case "$event_name" in *"QEMU USB Tablet"*) ;; *) continue ;; esac
+    event=${name_path#/sys/class/input/}; event=${event%/device/name}
+    case "$event" in event[0-9]*) ;; *) continue ;; esac
+    [ -e "/dev/input/$event" ] || continue
+    printf 'QT_QPA_EVDEV_MOUSE_PARAMETERS=/dev/input/%s:abs\n' "$event" >> "$env"
+    break
+done
+exit 0

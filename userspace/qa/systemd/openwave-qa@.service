@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenWave QA hook %i
+ConditionKernelCommandLine=openwave.qa=%i
+After=graphical.target openwave-ocean.service appd.service permissiond.service
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/libexec/openwave-qa/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+ExecStart=/usr/libexec/openwave-qa/%i.start
+TimeoutStartSec=infinity
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

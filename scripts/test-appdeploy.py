@@ -83,6 +83,8 @@ def screenshot(path, name, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--image', type=Path, required=True)
+    parser.add_argument('--data-image', type=Path, required=True, help='userdata image holding /Data, /Applications and /var')
+    parser.add_argument('--gtk', action='store_true', help='show a GTK window instead of running without a display')
     parser.add_argument('--kernel', type=Path, default=ROOT / 'out/linux/arch/x86/boot/bzImage')
     parser.add_argument('--output', type=Path, required=True, help='New evidence directory')
     parser.add_argument('--seconds', type=int, default=900)
@@ -92,21 +94,28 @@ def main():
     parser.add_argument('--accept', default='425,565', help='screen position of the Install/Update/Remove button')
     args = parser.parse_args()
     image, kernel = args.image.resolve(strict=True), args.kernel.resolve(strict=True)
+    data_image = args.data_image.resolve(strict=True)
     output = args.output.absolute()
     output.mkdir(parents=True, exist_ok=False)
     sock = Path('/tmp') / f'openwave-appdeploy-{os.getpid()}.qmp'
     acceleration = ['-accel', 'kvm', '-cpu', 'host'] if os.access('/dev/kvm', os.R_OK | os.W_OK) \
         else ['-accel', 'tcg,thread=multi', '-cpu', 'max']
-    append = ('root=/dev/vda rw rootfstype=ext4 init=/sbin/init console=tty0 console=ttyS0,115200 loglevel=7 '
-              'ignore_loglevel audit_backlog_limit=32768 openwave.audit=verbose openwave.qa=appdeploy '
+    append = ('root=/dev/vda rw rootfstype=ext4 console=ttyS0,115200 loglevel=7 ignore_loglevel '
+              'systemd.log_target=console systemd.journald.forward_to_console=1 '
+              'audit=1 audit_backlog_limit=32768 security=selinux selinux=1 enforcing=1 openwave.qa=appdeploy '
               'OPENWAVE_QEMU_POINTER=1 video=Virtual-1:544x960@60e OPENWAVE_DISPLAY_MODE=544x960 '
-              f'adqa.cancel={args.cancel} adqa.accept={args.accept}' + (' audit=1' if args.audit else '') + (f' adqa.only={args.only}' if args.only else ''))
+              f'adqa.cancel={args.cancel} adqa.accept={args.accept}' + (f' adqa.only={args.only}' if args.only else '')
+              + ' init=/bin/sh -- -c "mount -t proc proc /proc; echo 0 > /proc/sys/kernel/printk_ratelimit; exec /sbin/init"')
+    display = ['-device', f'virtio-vga-gl,xres={WIDTH},yres={HEIGHT}', '-display', 'gtk,gl=on,zoom-to-fit=off'] if args.gtk \
+        else ['-device', f'virtio-vga,xres={WIDTH},yres={HEIGHT}', '-display', 'none']
     command = ['qemu-system-x86_64', '-name', 'OpenWave appdeploy validation', '-machine', 'q35', *acceleration,
-               '-smp', '4', '-m', '2048', '-kernel', str(kernel), '-append', append,
+               '-smp', '4', '-m', '3072', '-kernel', str(kernel), '-append', append,
                '-drive', f'if=none,id=openwave-root,file={image},format=raw',
-               '-device', 'virtio-blk-pci,drive=openwave-root', '-snapshot', '-nic', 'none',
+               '-device', 'virtio-blk-pci,drive=openwave-root',
+               '-drive', f'if=none,id=openwave-data,file={data_image},format=raw',
+               '-device', 'virtio-blk-pci,drive=openwave-data', '-snapshot', '-nic', 'none', '-no-reboot',
                '-audiodev', 'none,id=openwave-audio', '-device', 'virtio-sound-pci,audiodev=openwave-audio',
-               '-device', f'virtio-vga-gl,xres={WIDTH},yres={HEIGHT}', '-display', 'gtk,gl=on,zoom-to-fit=off',
+               *display,
                '-device', 'virtio-keyboard-pci', '-device', 'qemu-xhci,id=openwave-usb',
                '-device', 'usb-tablet,bus=openwave-usb.0', '-serial', f'file:{output}/serial.log',
                '-monitor', 'none', '-qmp', f'unix:{sock},server=on,wait=off']
