@@ -1,0 +1,14 @@
+[Unit]
+Description=Files of system packages (/opt)
+DefaultDependencies=no
+Conflicts=umount.target
+RequiresMountsFor=/Data
+After=Data.mount
+Before=local-fs.target umount.target
+ConditionPathIsDirectory=/Data/SystemData/opt
+
+[Mount]
+What=/Data/SystemData/opt
+Where=/opt
+Type=none
+Options=bind

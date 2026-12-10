@@ -1,0 +1,14 @@
+[Unit]
+Description=Services installed by packages (/Data/Services/system)
+DefaultDependencies=no
+Conflicts=umount.target
+RequiresMountsFor=/Data
+After=Data.mount
+Before=local-fs.target umount.target
+ConditionPathIsDirectory=/Data/Services/system
+
+[Mount]
+What=/Data/Services/system
+Where=/usr/local/lib/systemd/system
+Type=none
+Options=bind,ro

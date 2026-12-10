@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenWave installed applications (/Applications)
+DefaultDependencies=no
+Conflicts=umount.target
+RequiresMountsFor=/Data
+Before=local-fs.target umount.target
+OnFailure=emergency.target
+OnFailureJobMode=isolate
+
+[Mount]
+What=/Data/Applications
+Where=/Applications
+Type=none
+Options=bind
