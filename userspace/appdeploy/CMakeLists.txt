@@ -27,7 +27,7 @@ add_executable(appdeploy-helper tools/helper.cpp)
 target_compile_options(appdeploy-helper PRIVATE -Wall -Wextra)
 target_link_libraries(appdeploy-helper PRIVATE appdeploy)
 set_target_properties(appdeploy-helper PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "/usr/lib64;/usr/lib")
-install(TARGETS appdeploy-helper RUNTIME DESTINATION /usr/libexec/openwave-appdeploy)
+install(TARGETS appdeploy-helper RUNTIME DESTINATION /System/Services/com.openwave.appdeploy/bin)
 
 pkg_check_modules(GIO IMPORTED_TARGET gio-unix-2.0)
 if(GIO_FOUND)
@@ -54,3 +54,7 @@ add_executable(appdeploy-register EXCLUDE_FROM_ALL tests/register_tool.cpp)
 target_link_libraries(appdeploy-register PRIVATE appdeploy)
 
 install(FILES config/rpm-macros.appdeploy DESTINATION /etc/rpm RENAME macros.appdeploy)
+install(FILES keys/application/openwave-developer.asc DESTINATION /etc/appdeploy/keys/application)
+install(FILES keys/system/openwave-system.asc DESTINATION /etc/appdeploy/keys/system)
+install(FILES config/com.openwave.appdeploy.tmpfiles DESTINATION /usr/lib/tmpfiles.d
+        RENAME com.openwave.appdeploy.conf)

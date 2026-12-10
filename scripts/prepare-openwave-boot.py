@@ -263,8 +263,6 @@ def main():
     policy.prepare_stage_etc(root)
     shutil.copytree(output / 'stage/etc/selinux', root / 'etc/selinux', dirs_exist_ok=True)
     policy.verify(root, args.target)
-    subprocess.run([sys.executable, str(ROOT / 'scripts/install-appdeploy.py'), '--rootfs', str(root),
-                    '--sdk', str(sdk), '--target', args.target], check=True)
     aliases = library_aliases(root, args.target)
     count = verify_core_loader(root)
     print(f'Loader defaults: {len(aliases)} aliases added; {count} core ELF programs checked')
