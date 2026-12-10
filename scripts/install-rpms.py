@@ -42,18 +42,21 @@ def remove_legacy(root, registry, names):
 
 def apply_presets(root, names, host):
     """Enable what the installed packages' presets enable. Nothing is started: the root is offline."""
-    units = []
+    scopes = {'system': ('/usr/lib/systemd/system-preset/', []), 'user': ('/usr/lib/systemd/user-preset/', [])}
     for name in names:
         listing = subprocess.run(['unshare', '-Ur', 'rpm', '--root', str(root), '--dbpath', DBPATH, '-ql', name],
                                  check=True, capture_output=True, text=True, env=tools(host)).stdout.split()
         for path in listing:
-            if path.startswith('/usr/lib/systemd/system-preset/') and path.endswith('.preset'):
-                for line in (root / path.lstrip('/')).read_text().splitlines():
-                    fields = line.split()
-                    if len(fields) == 2 and fields[0] == 'enable':
-                        units.append(fields[1])
-    if units:
-        subprocess.run(['systemctl', f'--root={root}', 'preset', *units], check=True)
+            for directory, units in scopes.values():
+                if path.startswith(directory) and path.endswith('.preset'):
+                    for line in (root / path.lstrip('/')).read_text().splitlines():
+                        fields = line.split()
+                        if len(fields) == 2 and fields[0] == 'enable':
+                            units.append(fields[1])
+    if scopes['system'][1]:
+        subprocess.run(['systemctl', f'--root={root}', 'preset', *scopes['system'][1]], check=True)
+    if scopes['user'][1]:
+        subprocess.run(['systemctl', f'--root={root}', '--global', 'preset', *scopes['user'][1]], check=True)
 
 
 def main():

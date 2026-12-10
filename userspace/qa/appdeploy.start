@@ -394,7 +394,8 @@ for pkg in unsigned untrusted; do
     [ -e /Applications/org.openwave.test.$pkg ] && bad "$pkg-not-installed-early" "installed" || ok "$pkg-not-installed-early"
     shot_flush
     shot_capture "prompt-$pkg-ready"
-    ui tap $ACCEPT_WARN; sleep 2
+    # The button enables when the countdown ends; a slow guest can still be counting, so tap until the install finishes.
+    n=0; while kill -0 $BG 2>/dev/null && [ $n -lt 6 ]; do ui tap $ACCEPT_WARN; sleep 3; n=$((n + 1)); done
     shot_flush
     bg_finish 90
     [ $RC = 0 ] && ok "$pkg-installed-after-delay" || bad "$pkg-installed-after-delay" "rc=$RC $OUT"
