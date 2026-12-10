@@ -15,6 +15,7 @@
 %_ow_unitdir            /usr/lib/systemd/system
 %_ow_userunitdir        /usr/lib/systemd/user
 %_ow_presetdir          /usr/lib/systemd/system-preset
+%_ow_userpresetdir      /usr/lib/systemd/user-preset
 %_ow_tmpfilesdir        /usr/lib/tmpfiles.d
 
 # The RPM database of the system image lives inside the read-only system image
@@ -42,6 +43,18 @@ fi \
 if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then \
     systemctl stop %{*} >/dev/null 2>&1 || : \
     systemctl --no-reload disable %{*} >/dev/null 2>&1 || : \
+fi \
+%{nil}
+
+%ow_user_service_post() \
+if [ -d /run/systemd/system ]; then \
+    if [ "$1" -eq 1 ]; then systemctl --global preset %{*} >/dev/null 2>&1 || : ; fi \
+fi \
+%{nil}
+
+%ow_user_service_preun() \
+if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then \
+    systemctl --global disable %{*} >/dev/null 2>&1 || : \
 fi \
 %{nil}
 

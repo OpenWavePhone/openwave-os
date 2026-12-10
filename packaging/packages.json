@@ -43,6 +43,34 @@
         "usr/lib/systemd/system/permissiond.service",
         "usr/lib/systemd/system/multi-user.target.wants/permissiond.service"
       ]
+    },
+    "openwave-promptd": {
+      "version": "1.0.0",
+      "spec": "userspace/daemons/promptd/openwave-promptd.spec",
+      "build": {
+        "type": "meson",
+        "path": "userspace/daemons/promptd"
+      },
+      "replaces_paths": [
+        "System/Services/promptd",
+        "usr/lib/systemd/user/promptd.service",
+        "usr/lib/systemd/user/default.target.wants/promptd.service"
+      ]
+    },
+    "openwave-appd": {
+      "version": "1.0.0",
+      "spec": "userspace/daemons/appd/openwave-appd.spec",
+      "build": {
+        "type": "make",
+        "path": "userspace/daemons/appd"
+      },
+      "replaces_paths": [
+        "System/Services/appd",
+        "System/Services/openwave-namespace-keeper",
+        "System/Services/openwave-launch",
+        "usr/lib/systemd/system/appd.service",
+        "usr/lib/systemd/system/multi-user.target.wants/appd.service"
+      ]
     }
   }
 }

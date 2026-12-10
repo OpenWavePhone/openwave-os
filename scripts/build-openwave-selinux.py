@@ -12,8 +12,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'userspace/security/selinux'
 DOMAINS = {
-    'appd': ('appd', '/System/Services/appd'),
-    'promptd': ('promptd', '/System/Services/promptd'),
+    'appd': ('appd', '/System/Services/com.openwave.appd/bin/appd'),
+    'promptd': ('promptd', '/System/Services/com.openwave.promptd/bin/promptd'),
     'permissiond': ('permissiond', '/System/Services/com.openwave.permissiond/bin/permissiond'),
     'portal': ('openwave-portal', '/System/Services/openwave-portal'),
     'xdg_portal': ('xdg-desktop-portal-openwave', '/System/Services/xdg-desktop-portal-openwave'),

@@ -1,4 +1,4 @@
 [D-BUS Service]
 Name=org.openwave.Prompt
-Exec=/System/Services/promptd
-SystemdService=promptd.service
+Exec=/System/Services/com.openwave.promptd/bin/promptd
+SystemdService=com.openwave.promptd.service
