@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_UNITS = ('dbus.socket', 'systemd-journald.service', 'systemd-logind.service', 'systemd-udevd.service',
                   'openwave-selinux-enforcing.service', 'openwave-identityd.socket', 'appd.service',
-                  'permissiond.service', 'powerd.service', 'connectivityd.service', 'timed.service',
+                  'com.openwave.permissiond.service', 'powerd.service', 'connectivityd.service', 'timed.service',
                   'loggerd.service', 'audiod.service', 'openwave-ocean.service', 'NetworkManager.service')
 REQUIRED_USER_UNITS = ('promptd.service', 'wallpaperagentd.service', 'openwave-portal.service')
 EXEC_KEYS = ('ExecStart', 'ExecStartPre', 'ExecStartPost', 'ExecStop', 'ExecStopPost', 'ExecReload')

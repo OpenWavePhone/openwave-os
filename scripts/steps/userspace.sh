@@ -54,6 +54,8 @@ DESTDIR="$OPENWAVE_RUNTIME_STAGE" cmake --install "$BUILD"
 progress_part userspace/daemons
 make -C "$ROOT/userspace/daemons" -j"${OPENWAVE_BUILD_JOBS:-4}"
 make -C "$ROOT/userspace/daemons" install DESTDIR="$OPENWAVE_RUNTIME_STAGE"
+progress_part userspace/rpms
+python3 "$ROOT/scripts/build-rpms.py"
 
 if [[ -f "$ROOT/Marisa Stole Her Precious Thing.mp3" ]]; then
     install -d -m755 "$OPENWAVE_RUNTIME_STAGE/Data/Users/root/Musics"

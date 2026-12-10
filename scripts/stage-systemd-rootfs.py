@@ -252,6 +252,7 @@ def main():
     parser.add_argument('--units', type=Path, default=UNITS)
     parser.add_argument('--dbus-stage', type=Path, default=DEFAULT_DBUS_STAGE)
     parser.add_argument('--daemons-stage', type=Path)
+    parser.add_argument('--rpms', type=Path, help='install the OpenWave system packages from this directory')
     args = parser.parse_args()
     rootfs = args.rootfs
     if rootfs.is_symlink() or not rootfs.is_dir():
@@ -268,6 +269,8 @@ def main():
     overlay_dbus(args.dbus_stage, rootfs, count)
     if args.daemons_stage:
         overlay_daemons(args.daemons_stage, rootfs, count)
+    if args.rpms:
+        subprocess.run([sys.executable, str(ROOT / 'scripts/install-rpms.py'), '--root', str(rootfs), '--rpms', str(args.rpms)], check=True)
     place(ROOT / 'config/network/NetworkManager.conf', rootfs / 'etc/NetworkManager/NetworkManager.conf')
     place(ROOT / 'userspace/waydroid/systemd/waydroid.tmpfiles.conf', rootfs / 'usr/lib/tmpfiles.d/waydroid.conf')
     count[0] += 2
