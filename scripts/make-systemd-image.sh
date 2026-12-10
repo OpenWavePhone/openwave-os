@@ -23,7 +23,27 @@ if [[ "$(realpath -- "$SOURCE_ROOTFS")" != "$(realpath -m -- "$RUNTIME")" ]]; th
     rm -rf -- "$RUNTIME"
     cp -a -- "$SOURCE_ROOTFS" "$RUNTIME"
 fi
-python3 "$ROOT/scripts/stage-systemd-rootfs.py" --rootfs "$RUNTIME" ${OPENWAVE_DAEMONS_STAGE:+--daemons-stage "$OPENWAVE_DAEMONS_STAGE"}
+python3 "$ROOT/scripts/stage-systemd-rootfs.py" --rootfs "$RUNTIME" ${OPENWAVE_DAEMONS_STAGE:+--daemons-stage "$OPENWAVE_DAEMONS_STAGE"} --rpms "${OPENWAVE_RPM_DIR:-$ROOT/out/rpms/x86_64-unknown-openwave}"
+if [[ -n "${OPENWAVE_SHELL_BINARY:-}" ]]; then
+    # Test-only: run the launcher under test from the current build instead of the one in the source rootfs.
+    install -m 0755 "$OPENWAVE_SHELL_BINARY" "$RUNTIME/System/Applications/com.openwave.shell/bin/ocean-launcher"
+fi
+if [[ "${OPENWAVE_TEST_RPM:-0}" == 1 ]]; then
+    # Test-only: run the RPM lifecycle checks of the packaged permissiond inside the guest.
+    install -D -m 0755 "$ROOT/userspace/qa/rpm-lifecycle.sh" "$RUNTIME/usr/libexec/openwave-test-rpm"
+    mkdir -p -- "$RUNTIME/etc/systemd/system/multi-user.target.wants"
+    cat > "$RUNTIME/etc/systemd/system/test-rpm.service" <<'UNIT'
+[Unit]
+Description=Test-only: RPM lifecycle checks
+After=multi-user.target
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+ExecStart=/usr/libexec/openwave-test-rpm
+UNIT
+    ln -sf ../test-rpm.service "$RUNTIME/etc/systemd/system/multi-user.target.wants/test-rpm.service"
+fi
 if [[ "${OPENWAVE_TEST_CRASH:-0}" == 1 ]]; then
     mkdir -p -- "$RUNTIME/etc/systemd/system/multi-user.target.wants"
     printf '[Unit]\nDescription=Test-only crashing process\nAfter=systemd-coredump.socket multi-user.target\nWants=systemd-coredump.socket\n\n[Service]\nType=simple\nExecStart=/usr/bin/busybox timeout -s SEGV 1 /usr/bin/busybox sleep 30\n\n[Install]\nWantedBy=multi-user.target\n' > "$RUNTIME/etc/systemd/system/test-crash.service"

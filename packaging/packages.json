@@ -1,0 +1,48 @@
+{
+  "release": "1",
+  "packages": {
+    "openwave-platform": {
+      "version": "1.0.0",
+      "spec": "packaging/specs/openwave-platform.spec",
+      "build": {
+        "type": "tree",
+        "path": "packaging/platform"
+      }
+    },
+    "openwave-filesystem": {
+      "version": "1.0.0",
+      "spec": "packaging/specs/openwave-filesystem.spec",
+      "build": {
+        "type": "tree",
+        "path": "packaging/filesystem"
+      }
+    },
+    "openwave-runtime": {
+      "version": "1.0.0",
+      "spec": "packaging/specs/openwave-runtime.spec",
+      "build": {
+        "type": "make",
+        "path": "userspace/daemons/identityd",
+        "files": {
+          "userspace/boot/openwave-wait-dbus": "System/Services/openwave-wait-dbus"
+        }
+      },
+      "replaces_paths": [
+        "usr/lib/systemd/system/sockets.target.wants/openwave-identityd.socket"
+      ]
+    },
+    "openwave-permissiond": {
+      "version": "1.0.0",
+      "spec": "userspace/daemons/permissiond/openwave-permissiond.spec",
+      "build": {
+        "type": "meson",
+        "path": "userspace/daemons/permissiond"
+      },
+      "replaces_paths": [
+        "System/Services/permissiond",
+        "usr/lib/systemd/system/permissiond.service",
+        "usr/lib/systemd/system/multi-user.target.wants/permissiond.service"
+      ]
+    }
+  }
+}

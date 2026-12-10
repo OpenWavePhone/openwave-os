@@ -63,11 +63,14 @@ def main():
     parser.add_argument('--audit-unlimited', action='store_true', help='lift the kernel audit printk rate limit before systemd starts, to see every denial')
     parser.add_argument('--graphics', action='store_true',
                         help='attach a virtio-vga display without opening a window; screenshots are taken over QMP')
+    parser.add_argument('--window', action='store_true',
+                        help='show the guest display in a GTK window on this desktop (implies --graphics)')
     parser.add_argument('--screenshot', type=int, action='append', default=[], metavar='SECONDS',
                         help='take a screenshot this many seconds after start (repeatable; needs --graphics)')
     parser.add_argument('--smp', type=int, default=2)
     parser.add_argument('--keep-changes', action='store_true', help='write guest changes into the image instead of discarding them')
     args = parser.parse_args()
+    args.graphics = args.graphics or args.window
     if args.screenshot and not args.graphics:
         parser.error('--screenshot needs --graphics')
     image = args.image.resolve()
@@ -117,11 +120,11 @@ def main():
                *(['-drive', f'if=none,id=data,file={data_image},format=raw',
                   '-device', 'virtio-blk-pci,drive=data'] if data_image else []),
                *([] if args.keep_changes else ['-snapshot']),
-               '-nic', 'none', '-display', 'none', '-monitor', 'none', '-serial', f'file:{serial}',
+               '-nic', 'none', '-display', 'gtk,gl=on,zoom-to-fit=off' if args.window else 'none', '-monitor', 'none', '-serial', f'file:{serial}',
                '-no-reboot']
     sock = Path('/tmp') / f'openwave-systemd-boot-{os.getpid()}.qmp'
     if args.graphics:
-        command += ['-device', 'virtio-vga,xres=544,yres=960', '-device', 'virtio-keyboard-pci',
+        command += ['-device', ('virtio-vga-gl' if args.window else 'virtio-vga') + ',xres=544,yres=960', '-device', 'virtio-keyboard-pci',
                     '-device', 'qemu-xhci,id=usb', '-device', 'usb-tablet,bus=usb.0',
                     '-qmp', f'unix:{sock},server=on,wait=off']
     (args.output / 'command.txt').write_text(' '.join(shlex.quote(part) for part in command) + '\n')
