@@ -1,0 +1,10 @@
+[Unit]
+Description=Prepare the Ocean QA log directory and environment
+Requires=user@1000.service
+After=user@1000.service systemd-udevd.service
+Before=openwave-ocean.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/openwave-qa/prepare-ocean
