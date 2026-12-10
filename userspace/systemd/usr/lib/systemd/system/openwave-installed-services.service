@@ -1,0 +1,13 @@
+[Unit]
+Description=Load the services installed by packages
+ConditionPathIsMountPoint=/usr/local/lib/systemd/system
+After=usr-local-lib-systemd-system.mount
+Requires=usr-local-lib-systemd-system.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl daemon-reload
+ExecStart=/usr/bin/systemctl --no-block start multi-user.target
+
+[Install]
+WantedBy=multi-user.target

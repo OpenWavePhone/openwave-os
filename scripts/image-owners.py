@@ -20,16 +20,20 @@ def no_symlink_path(root: Path, relative: str) -> Path:
     return root / relative
 
 
-def accounts(root: Path) -> dict[str, tuple[int, int]]:
+def accounts(root: Path, database: Path | None = None) -> dict[str, tuple[int, int]]:
     no_symlink_path(root, "etc")
     passwd = root / "etc/passwd"
-    if passwd.is_symlink():
+    if database is not None:
+        if passwd.is_symlink() and os.readlink(passwd) != "../var/lib/openwave-accounts/passwd":
+            raise RuntimeError("Unexpected passwd symlink in ownership model")
+        passwd = database
+    elif passwd.is_symlink():
         if os.readlink(passwd) != "../var/lib/openwave-accounts/passwd":
             raise RuntimeError("Unexpected passwd symlink in ownership model")
         passwd = no_symlink_path(root, "var/lib/openwave-accounts/passwd")
     else:
         passwd = no_symlink_path(root, "etc/passwd")
-    if not passwd.is_file():
+    if passwd.is_symlink() or not passwd.is_file():
         raise RuntimeError("Missing rootfs/etc/passwd")
     result = {}
     for line in passwd.read_text().splitlines():
@@ -54,12 +58,25 @@ def chown_tree(path: Path, uid: int, gid: int) -> None:
 def main() -> int:
     if "FAKEROOTKEY" not in os.environ:
         raise RuntimeError("Requires fakeroot; refusing to change host ownership")
-    if len(sys.argv) != 2:
-        raise RuntimeError("Usage: image-owners.py ROOTFS")
-    root = Path(sys.argv[1]).resolve(strict=True)
+    arguments = sys.argv[1:]
+    data_tree = database = None
+    while len(arguments) > 1 and arguments[-2] in ("--data-tree", "--accounts"):
+        if arguments[-2] == "--data-tree":
+            data_tree = Path(arguments[-1])
+        else:
+            database = Path(arguments[-1])
+        arguments = arguments[:-2]
+    if len(arguments) != 1 or (data_tree is None) != (database is None):
+        raise RuntimeError("Usage: image-owners.py ROOTFS [--data-tree DIR --accounts PASSWD]")
+    root = Path(arguments[0]).resolve(strict=True)
     if not root.is_dir():
         raise RuntimeError("ROOTFS must be a directory")
-    users = accounts(root)
+    if data_tree is not None:
+        if data_tree.is_symlink() or not data_tree.is_dir():
+            raise RuntimeError("--data-tree must be a directory")
+        data_tree = data_tree.resolve(strict=True)
+        database = database.resolve(strict=True)
+    users = accounts(root, database)
     # Developer-owned staging files represent system installations. Preserve
     # other numeric owners rather than destroying service-specific metadata.
     if not all(os.environ.get(key, '').isdigit() for key in
@@ -67,14 +84,16 @@ def main() -> int:
         raise RuntimeError('Pass the real builder UID/GID captured before entering fakeroot')
     builder_uid = int(os.environ['OPENWAVE_IMAGE_BUILDER_UID'])
     builder_gid = int(os.environ['OPENWAVE_IMAGE_BUILDER_GID'])
-    for base, dirs, files in os.walk(root, followlinks=False):
-        for entry in [Path(base)] + [Path(base) / name for name in dirs + files]:
-            info = entry.lstat()
-            uid = 0 if info.st_uid == builder_uid else info.st_uid
-            gid = 0 if info.st_gid == builder_gid else info.st_gid
-            if (uid, gid) != (info.st_uid, info.st_gid):
-                os.lchown(entry, uid, gid)
-    homes = no_symlink_path(root, "Data/Users")
+    for tree in (root,) + ((data_tree,) if data_tree is not None else ()):
+        for base, dirs, files in os.walk(tree, followlinks=False):
+            for entry in [Path(base)] + [Path(base) / name for name in dirs + files]:
+                info = entry.lstat()
+                uid = 0 if info.st_uid == builder_uid else info.st_uid
+                gid = 0 if info.st_gid == builder_gid else info.st_gid
+                if (uid, gid) != (info.st_uid, info.st_gid):
+                    os.lchown(entry, uid, gid)
+    homes = no_symlink_path(data_tree if data_tree is not None else root,
+                            "Users" if data_tree is not None else "Data/Users")
     if homes.exists():
         if not homes.is_dir():
             raise RuntimeError("Data/Users is not a directory")

@@ -4,6 +4,7 @@ set -Eeuo pipefail
 ROOT="${OPENWAVE_ROOT:-$(pwd)}"
 KERNEL=""
 IMAGE=""
+DATA_IMAGE=""
 IMAGE_FORMAT="${OPENWAVE_QEMU_IMAGE_FORMAT:-raw}"
 QEMU="${QEMU_BIN:-qemu-system-x86_64}"
 MEMORY="${OPENWAVE_QEMU_MEMORY:-2048}"
@@ -36,6 +37,7 @@ Options:
   --root PATH       OpenWave repository root
   --kernel PATH     Kernel bzImage path (default: out/linux/arch/x86/boot/bzImage)
   --image PATH      OpenWave root filesystem image
+  --data-image PATH OpenWave userdata image (second disk, mounted at /Data; raw)
   --image-format FORMAT  Root image format: raw or qcow2 (default: raw)
   --memory MB       Guest RAM in MiB (default: 2048)
   --cpus N          Guest vCPU count (default: 4)
@@ -103,7 +105,7 @@ fi
 i=0
 while [[ $i -lt ${#args[@]} ]]; do
     case "${args[$i]}" in
-        --root|--kernel|--image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
+        --root|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
             if ((i + 1 >= ${#args[@]})); then
                 echo "Missing value for ${args[$i]}" >&2
                 exit 2
@@ -131,6 +133,10 @@ while [[ $i -lt ${#args[@]} ]]; do
         --image)
             ((i+=1))
             IMAGE="${args[$i]}"
+            ;;
+        --data-image)
+            ((i+=1))
+            DATA_IMAGE="${args[$i]}"
             ;;
         --image-format)
             ((i+=1))
@@ -438,6 +444,7 @@ preflight() {
 
     require_file "$KERNEL" "Linux kernel"
     require_file "$IMAGE" "OpenWave disk image"
+    [[ -z "$DATA_IMAGE" ]] || require_file "$DATA_IMAGE" "OpenWave userdata image"
     check_usb_device "Wi-Fi" "$USB_WIFI"
     check_usb_device "Bluetooth" "$USB_BLUETOOTH"
 
@@ -519,6 +526,10 @@ run_openwave() {
     preflight
 
     local gpu display accel audio
+    local -a data_drive=()
+    if [[ -n "$DATA_IMAGE" ]]; then
+        data_drive=(-drive "if=none,id=openwave-data,file=$DATA_IMAGE,format=raw" -device virtio-blk-pci,drive=openwave-data)
+    fi
     gpu="$(detect_gpu_device)"
     display="$(detect_display_backend)"
     accel="$(detect_acceleration)"
@@ -599,6 +610,7 @@ run_openwave() {
         -append "$kernel_append" \
         -drive if=none,id=openwave-root,file="$IMAGE",format="$IMAGE_FORMAT" \
         -device virtio-blk-pci,drive=openwave-root \
+        "${data_drive[@]}" \
         -nic none \
         -audiodev "$audio,id=openwave-audio" \
         -device virtio-sound-pci,audiodev=openwave-audio \
