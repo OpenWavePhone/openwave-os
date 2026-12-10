@@ -212,6 +212,12 @@ std::vector<Violation> Policy::declaration(const PackageInfo &info, const std::o
         else if (!executable->regular() || !(executable->mode & 0100))
             add(out, "toml", "the executable " + descriptor.executable + " is not an executable regular file");
     }
+    for (const auto &service : descriptor.services) {
+        const FileEntry *executable = find(service.executable);
+        if (!executable) add(out, "toml", "the service executable " + service.executable + " is not in the package");
+        else if (!executable->regular() || !(executable->mode & 0100))
+            add(out, "toml", "the service executable " + service.executable + " is not an executable regular file");
+    }
     if (!descriptor.icon.empty()) {
         const FileEntry *icon = find(descriptor.icon);
         if (!icon || !icon->regular()) add(out, "toml", "the icon " + descriptor.icon + " is not a regular file in the package");
