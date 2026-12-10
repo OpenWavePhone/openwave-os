@@ -1,3 +1,54 @@
+# Turn a prepared runtime tree into a read-only system image and a persistent
+# userdata image. Neither path may exist. Does not run the boot preparation.
+make_split_images() (
+RUNTIME="${1:?runtime tree}"
+IMAGE="${2:?system image path}"
+DATA_IMAGE="${3:?userdata image path}"
+for existing in "$IMAGE" "$DATA_IMAGE"; do
+    if [[ -e "$existing" || -L "$existing" ]]; then
+        echo "Refusing to overwrite existing image: $existing" >&2
+        exit 1
+    fi
+done
+[[ "$IMAGE" != "$DATA_IMAGE" ]] || { echo "System and userdata images need different paths" >&2; exit 1; }
+mkdir -p -- "$(dirname -- "$IMAGE")" "$(dirname -- "$DATA_IMAGE")"
+TREES="$(mktemp -d "${IMAGE}.trees.XXXXXX")"
+TEMP_IMAGE="$(mktemp "${IMAGE}.tmp.XXXXXX")"
+TEMP_DATA="$(mktemp "${DATA_IMAGE}.tmp.XXXXXX")"
+LABELED_IMAGE="${TEMP_IMAGE}.labeled"
+LABELED_DATA="${TEMP_DATA}.labeled"
+trap 'rm -rf -- "$TREES" "$TEMP_IMAGE" "$LABELED_IMAGE" "$TEMP_DATA" "$LABELED_DATA"' EXIT
+python3 "$ROOT/scripts/split-rootfs.py" "$RUNTIME" "$TREES/system" "$TREES/data"
+truncate -s "${OPENWAVE_IMAGE_SIZE:-2G}" "$TEMP_IMAGE"
+truncate -s "${OPENWAVE_DATA_SIZE:-4G}" "$TEMP_DATA"
+OPENWAVE_IMAGE_BUILDER_UID="$(id -u)" OPENWAVE_IMAGE_BUILDER_GID="$(id -g)" fakeroot -- bash -Eeuo pipefail -c '
+    python3 "$5" "$1" --data-tree "$3" --accounts "$3/SystemData/var/lib/openwave-accounts/passwd"
+    if [[ -x "$1/usr/libexec/dbus-daemon-launch-helper" ]]; then
+        messagebus_gid="$(awk -F: '\''$1 == "messagebus" { print $3; exit }'\'' "$1/etc/group")"
+        [[ "$messagebus_gid" =~ ^[0-9]+$ ]]
+        chown 0:"$messagebus_gid" "$1/usr/libexec/dbus-daemon-launch-helper"
+        chmod 4750 "$1/usr/libexec/dbus-daemon-launch-helper"
+    fi
+    mke2fs -q -t ext4 -L OpenWave -d "$1" "$2"
+    mke2fs -q -t ext4 -m 1 -L OpenWaveData -d "$3" "$4"
+' _ "$TREES/system" "$TEMP_IMAGE" "$TREES/data" "$TEMP_DATA" "$ROOT/scripts/image-owners.py"
+debugfs -w -R 'sif <2> mode 040755' "$TEMP_IMAGE" >/dev/null
+debugfs -w -R 'sif <2> mode 040755' "$TEMP_DATA" >/dev/null
+e2fsck -fn "$TEMP_IMAGE"
+e2fsck -fn "$TEMP_DATA"
+python3 "$ROOT/scripts/openwave-label-ext4.py" --rootfs "$TREES/system" \
+    --image "$TEMP_IMAGE" --output "$LABELED_IMAGE"
+python3 "$ROOT/scripts/openwave-label-ext4.py" --rootfs "$TREES/data" \
+    --image "$TEMP_DATA" --output "$LABELED_DATA" --contexts-root "$TREES/system" \
+    --guest-prefix /Data --alias /Applications=/Applications \
+    --alias /SystemData/var=/var --alias /SystemData/opt=/opt
+[[ -s "$LABELED_IMAGE" && -s "$LABELED_DATA" ]] || { echo "ERROR: a labeled image was not produced; no image written" >&2; exit 1; }
+ln -- "$LABELED_IMAGE" "$IMAGE"
+ln -- "$LABELED_DATA" "$DATA_IMAGE"
+mv -- "${LABELED_IMAGE}.label.log" "${IMAGE}.label.log"
+mv -- "${LABELED_DATA}.label.log" "${DATA_IMAGE}.label.log"
+)
+
 build_image() (
 RUNTIME_INPUT="${1:?Usage: scripts/make-image.sh ROOTFS NEW_IMAGE}"
 while [[ "$RUNTIME_INPUT" != / && "$RUNTIME_INPUT" == */ ]]; do
@@ -9,44 +60,27 @@ if [[ -L "$RUNTIME_INPUT" ]]; then
 fi
 RUNTIME="$(realpath -- "$RUNTIME_INPUT")"
 IMAGE="${2:?Specify a new image path}"
+DATA_IMAGE="${OPENWAVE_DATA_IMAGE:-${IMAGE%.img}-data.img}"
 [[ -f "$RUNTIME/System/Applications/com.openwave.shell/bin/ocean-launcher" ]]
-if [[ -e "$IMAGE" || -L "$IMAGE" ]]; then
-    echo "Refusing to overwrite existing image: $IMAGE" >&2
-    exit 1
-fi
+for existing in "$IMAGE" "$DATA_IMAGE"; do
+    if [[ -e "$existing" || -L "$existing" ]]; then
+        echo "Refusing to overwrite existing image: $existing" >&2
+        exit 1
+    fi
+done
 python3 "$ROOT/scripts/prepare-openwave-boot.py" --rootfs "$RUNTIME" \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}"
 python3 "$ROOT/scripts/validate-systemd-rootfs.py" "$RUNTIME"
-mkdir -p -- "$(dirname -- "$IMAGE")"
-TEMP_IMAGE="$(mktemp "${IMAGE}.tmp.XXXXXX")"
-LABELED_IMAGE="${TEMP_IMAGE}.labeled"
-trap 'rm -f -- "$TEMP_IMAGE" "$LABELED_IMAGE"' EXIT
-truncate -s "${OPENWAVE_IMAGE_SIZE:-2G}" "$TEMP_IMAGE"
-OPENWAVE_IMAGE_BUILDER_UID="$(id -u)" OPENWAVE_IMAGE_BUILDER_GID="$(id -g)" fakeroot -- bash -Eeuo pipefail -c '
-    python3 "$3" "$1"
-    if [[ -x "$1/usr/libexec/dbus-daemon-launch-helper" ]]; then
-        messagebus_gid="$(awk -F: '\''$1 == "messagebus" { print $3; exit }'\'' "$1/etc/group")"
-        [[ "$messagebus_gid" =~ ^[0-9]+$ ]]
-        chown 0:"$messagebus_gid" "$1/usr/libexec/dbus-daemon-launch-helper"
-        chmod 4750 "$1/usr/libexec/dbus-daemon-launch-helper"
-    fi
-    mke2fs -q -t ext4 -L OpenWave -d "$1" "$2"
-' _ "$RUNTIME" "$TEMP_IMAGE" "$ROOT/scripts/image-owners.py"
-debugfs -w -R 'sif <2> mode 040755' "$TEMP_IMAGE" >/dev/null
-e2fsck -fn "$TEMP_IMAGE"
 python3 "$ROOT/scripts/build-openwave-selinux.py" --verify-only \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" --stage "$RUNTIME"
-python3 "$ROOT/scripts/openwave-label-ext4.py" --rootfs "$RUNTIME" \
-    --image "$TEMP_IMAGE" --output "$LABELED_IMAGE"
+make_split_images "$RUNTIME" "$IMAGE" "$DATA_IMAGE"
 python3 "$ROOT/scripts/build-openwave-selinux.py" --verify-only \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" --stage "$RUNTIME"
-[[ -s "$LABELED_IMAGE" ]] || { echo "ERROR: the labeled image was not produced; no image written" >&2; exit 1; }
-ln -- "$LABELED_IMAGE" "$IMAGE"
-mv -- "${LABELED_IMAGE}.label.log" "${IMAGE}.label.log"
-echo "Created runtime image: $IMAGE"
+echo "Created system image:   $IMAGE"
+echo "Created userdata image: $DATA_IMAGE"
 )
 
 rootfs_digest() {
@@ -76,6 +110,7 @@ build_image_auto() (
     existing="$(compgen -G "$images/OpenWave-*-$digest.img" | sort | tail -n 1 || true)"
     if [[ -n "$existing" ]]; then
         ln -sfn -- "$(basename -- "$existing")" "$images/OpenWave-latest.img"
+        [[ -f "${existing%.img}-data.img" ]] && ln -sfn -- "$(basename -- "${existing%.img}-data.img")" "$images/OpenWave-latest-data.img"
         echo "rootfs is unchanged since $existing"
         exit 0
     fi
@@ -100,15 +135,21 @@ build_image_auto() (
     existing="$(compgen -G "$images/OpenWave-*-$digest.img" | sort | tail -n 1 || true)"
     if [[ -n "$existing" ]]; then
         ln -sfn -- "$(basename -- "$existing")" "$images/OpenWave-latest.img"
+        [[ -f "${existing%.img}-data.img" ]] && ln -sfn -- "$(basename -- "${existing%.img}-data.img")" "$images/OpenWave-latest-data.img"
         echo "rootfs is unchanged since $existing"
         exit 0
     fi
     local image
     image="$images/OpenWave-$(date -u +%Y%m%d-%H%M%S)-$digest.img"
-    OPENWAVE_IMAGE_SIZE="${OPENWAVE_IMAGE_SIZE:-8G}" build_image "$snapshot" "$image" || { echo "Image build failed; nothing was published." >&2; exit 5; }
+    OPENWAVE_IMAGE_SIZE="${OPENWAVE_IMAGE_SIZE:-3G}" OPENWAVE_DATA_SIZE="${OPENWAVE_DATA_SIZE:-8G}" build_image "$snapshot" "$image" || { echo "Image build failed; nothing was published." >&2; exit 5; }
     [[ -s "$image" ]] || { echo "Image build reported success but $image does not exist." >&2; exit 6; }
+    local data_image="${image%.img}-data.img"
+    [[ -s "$data_image" ]] || { echo "Image build reported success but $data_image does not exist." >&2; exit 6; }
     ln -sfn -- "$(basename -- "$image")" "$images/OpenWave-latest.img"
+    ln -sfn -- "$(basename -- "$data_image")" "$images/OpenWave-latest-data.img"
     printf '%s\n' "$digest" > "$image.rootfs-digest"
-    echo "New image for rootfs $digest: $image"
-    echo "Boot it with: ./run-openwave --image $image run"
+    echo "New images for rootfs $digest:"
+    echo "  system:   $image"
+    echo "  userdata: $data_image"
+    echo "Boot them with: ./run-openwave --image $image --data-image $data_image run"
 )

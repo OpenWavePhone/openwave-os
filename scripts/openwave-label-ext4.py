@@ -98,6 +98,20 @@ def label_lookup(library, handle, guest_path, mode):
         library.freecon(ctypes.cast(result, ctypes.c_void_p))
 
 
+def lookup_path(guest_path, prefix, aliases):
+    """Path whose file-context rule applies to a path inside the image.
+
+    The userdata image is mounted at /Data, and two of its directories are
+    bind-mounted elsewhere, so they take the rules of the place they appear.
+    """
+    if prefix is None:
+        return guest_path
+    for source, destination in aliases:
+        if guest_path == source or guest_path.startswith(source + "/"):
+            return destination + guest_path[len(source):]
+    return prefix.rstrip("/") + guest_path if guest_path != "/" else prefix
+
+
 def debugfs_quote(value):
     # debugfs's ss parser understands quoted filenames (including spaces).
     # Reject newline/control characters to keep the batch file unambiguous.
@@ -120,7 +134,22 @@ def main():
     parser.add_argument("--rootfs", type=Path, required=True)
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--contexts-root", type=Path,
+                        help="rootfs holding the SELinux policy, when IMAGE is not the system image")
+    parser.add_argument("--guest-prefix", help="where the image is mounted, e.g. /Data")
+    parser.add_argument("--alias", action="append", default=[], metavar="TREE=GUEST",
+                        help="label TREE path like GUEST path (repeatable, needs --guest-prefix)")
     args = parser.parse_args()
+    aliases = []
+    for item in args.alias:
+        source, separator, destination = item.partition("=")
+        require(separator and source.startswith("/") and destination.startswith("/"),
+                f"Bad --alias: {item!r}")
+        aliases.append((source.rstrip("/"), destination.rstrip("/")))
+    aliases.sort(key=lambda pair: -len(pair[0]))
+    require(args.guest_prefix is not None or not aliases, "--alias needs --guest-prefix")
+    require((args.contexts_root is None) == (args.guest_prefix is None),
+            "--contexts-root and --guest-prefix go together")
     rootfs = args.rootfs.resolve(strict=True)
     image = args.image.resolve(strict=True)
     output = args.output.absolute()
@@ -129,8 +158,9 @@ def main():
     require(not output.exists() and not output.is_symlink(),
             f"Refusing to overwrite an existing destination: {output}")
     require(image != output, "Input and output must differ")
-    fc = rootfs / "etc/selinux/openwave/contexts/files/file_contexts"
-    policy = rootfs / "etc/selinux/openwave/policy/policy.35"
+    contexts_root = args.contexts_root.resolve(strict=True) if args.contexts_root else rootfs
+    fc = contexts_root / "etc/selinux/openwave/contexts/files/file_contexts"
+    policy = contexts_root / "etc/selinux/openwave/policy/policy.35"
     require(fc.is_file() and fc.stat().st_size > 0, f"Missing file_contexts: {fc}")
     require(policy.is_file() and policy.stat().st_size > 0, f"Missing policy.35: {policy}")
     for tool in ("debugfs", "e2fsck", "cp"):
@@ -151,8 +181,9 @@ def main():
             expected = []
             inode_contexts = {}
             # Refuse a rootfs/image mismatch before changing any inode labels.
-            for source, guest in ((policy, '/etc/selinux/openwave/policy/policy.35'),
-                                  (fc, '/etc/selinux/openwave/contexts/files/file_contexts')):
+            for source, guest in (() if args.contexts_root else
+                                  ((policy, '/etc/selinux/openwave/policy/policy.35'),
+                                   (fc, '/etc/selinux/openwave/contexts/files/file_contexts'))):
                 extracted = tmp / source.name
                 subprocess.run(['debugfs', '-R', f'dump {debugfs_quote(guest)} {debugfs_quote(str(extracted))}', str(image)],
                                check=True, capture_output=True)
@@ -166,7 +197,8 @@ def main():
                 for guest_path, mode in objects:
                     if stat.S_ISSOCK(mode):
                         raise RuntimeError(f"Cannot label socket in staging tree: {guest_path}")
-                    context = label_lookup(library, handle, guest_path, mode)
+                    context = label_lookup(library, handle,
+                                           lookup_path(guest_path, args.guest_prefix, aliases), mode)
                     source_path = rootfs / guest_path.lstrip('/')
                     if source_path.exists() or source_path.is_symlink():
                         info = source_path.lstat()
@@ -217,9 +249,10 @@ def main():
             require(values == [context.decode() + r'\000' for _, context in expected],
                     'Full inode-label readback failed')
             print("Checking representative file attributes...", flush=True)
-            for guest in ("/", "/init", "/etc/init.d/appd",
-                          "/etc/runlevels/default/appd", "/System/Services/appd",
-                          "/usr/sbin/acpid", "/etc/selinux/openwave/policy/policy.35"):
+            for guest in (("/", "/Users", "/Applications", "/SystemData/var")
+                          if args.guest_prefix else
+                          ("/", "/init", "/sbin/init", "/System/Services/appd",
+                           "/etc/selinux/openwave/policy/policy.35")):
                 if (rootfs / guest.lstrip("/")).is_symlink() or \
                    (rootfs / guest.lstrip("/")).exists():
                     check_label(output, guest)
