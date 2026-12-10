@@ -19,7 +19,7 @@ public:
 struct Config {
     std::string root;
     std::string applications = "/Applications";
-    std::vector<std::string> system_roots = {"/opt", "/usr/local"};
+    std::vector<std::string> system_roots = {"/opt"};
     std::vector<std::string> system_bundles = {"org.openwave.androidsupport"};
     std::string system_bundle(const std::string &name) const
     {
@@ -28,12 +28,15 @@ struct Config {
     }
     std::vector<std::string> protected_paths = {
         "/boot", "/dev", "/proc", "/sys", "/run", "/tmp", "/var/lib/appdeploy", "/var/cache/appdeploy",
-        "/etc/appdeploy", "/etc/selinux", "/etc/init.d", "/etc/runlevels", "/lib/modules", "/usr/lib/modules",
+        "/etc/appdeploy", "/etc/selinux", "/etc/systemd", "/usr/lib/systemd", "/usr/local/lib/systemd", "/lib/modules", "/usr/lib/modules",
         "/System", "/Data", "/Applications", "/usr/lib/rpm"};
     std::string keys_dir = "/etc/appdeploy/keys";
     std::string state_dir = "/var/lib/appdeploy";
     std::string cache_dir = "/var/cache/appdeploy";
     std::string users_dir = "/Data/Users";
+    // System-wide services declared by packages: the generated units live below services_dir
+    // and run as a dynamic user that systemd allocates, never as root.
+    std::string services_dir = "/Data/Services/system";
     std::string selinux_file_contexts;
     std::uint32_t owner_uid = 0;
     std::uint64_t max_package_bytes = 512ull << 20;
@@ -147,6 +150,11 @@ private:
     const Config &config_;
 };
 
+struct ServiceDescriptor {
+    std::string name, executable, restart = "on-failure";
+    std::vector<std::string> arguments;
+};
+
 struct ApplicationDescriptor {
     std::string id, name, version, kind;
     std::string executable, icon;
@@ -157,11 +165,17 @@ struct ApplicationDescriptor {
     std::int64_t ui_scale = 1;
     std::string runtime = "openwave-qt", profile = "standard";
     std::vector<std::string> requires_;
+    std::vector<ServiceDescriptor> services;
 
     static ApplicationDescriptor parse(const std::string &text, const std::string &expected_id);
     std::string manifest_json() const;
     std::string desktop_entry(const std::string &bundle_path) const;
     bool launchable() const { return kind == "application"; }
+    std::string unit_name(const ServiceDescriptor &service) const { return id + "." + service.name + ".service"; }
+    // The unit text appdeploy generates for one declared service. The package never supplies it.
+    std::string service_unit(const ServiceDescriptor &service, const std::string &bundle_path) const;
+    // The dynamic user's name: fixed by the application ID, short, and never an existing account.
+    std::string service_user() const;
 };
 
 class Registry {

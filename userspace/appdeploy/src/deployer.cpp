@@ -909,6 +909,9 @@ Deployer::VerifyReport Deployer::verify(const std::string &spec)
                 struct stat info;
                 if (::lstat(p->config.path(child).c_str(), &info)) continue;
                 if (child == bundle + "/manifest.json" || child == bundle + "/.manifest.appdeploy") continue;
+                // appdeploy generates the desktop entry, and the directories that hold it, at registration.
+                if (child == bundle + "/share" || child == bundle + "/share/applications" ||
+                    child == bundle + "/share/applications/" + name + ".desktop") continue;
                 if (!owned.count(child)) {
                     report.ok = false;
                     report.problems.push_back(child + ": not part of the package");
