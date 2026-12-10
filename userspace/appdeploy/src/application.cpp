@@ -4,6 +4,7 @@
 #include <toml.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <regex>
 #include <set>
 
@@ -11,6 +12,7 @@ namespace appdeploy {
 
 namespace {
 constexpr std::size_t kMaxToml = 64 * 1024;
+constexpr std::size_t kMaxServices = 4;
 
 bool relative_path(const std::string &value)
 {
@@ -56,7 +58,7 @@ ApplicationDescriptor ApplicationDescriptor::parse(const std::string &text, cons
     static const std::set<std::string> top = {"schema", "id", "name", "version", "kind", "executable", "icon",
                                               "runtime", "single_instance", "accepts_paths", "arguments",
                                               "sandbox", "permissions", "opens", "mime_types", "developer",
-                                              "categories", "uri_schemes", "comment", "draw_under_status_bar", "ui_scale"};
+                                              "categories", "uri_schemes", "comment", "draw_under_status_bar", "ui_scale", "service"};
     std::vector<std::string> problems;
     for (const auto &[key, value] : root.as_table()) {
         (void)value;
@@ -94,6 +96,43 @@ ApplicationDescriptor ApplicationDescriptor::parse(const std::string &text, cons
             }
             typed(sandbox, "profile", d.profile);
             typed(sandbox, "requires", d.requires_);
+        }
+    }
+    if (root.contains("service")) {
+        const auto &services = root.at("service");
+        if (!services.is_array()) problems.push_back("service must be an array of tables ([[service]])");
+        else if (services.as_array().size() > kMaxServices) problems.push_back("at most " + std::to_string(kMaxServices) + " services");
+        else {
+            std::set<std::string> names;
+            for (const auto &entry : services.as_array()) {
+                if (!entry.is_table()) { problems.push_back("each service must be a table"); continue; }
+                bool known = true;
+                for (const auto &[key, value] : entry.as_table()) {
+                    (void)value;
+                    if (key != "name" && key != "executable" && key != "arguments" && key != "restart") {
+                        problems.push_back("unknown key service." + key);
+                        known = false;
+                    }
+                }
+                if (!known) continue;
+                ServiceDescriptor service;
+                if (!typed(entry, "name", service.name)) problems.push_back("service.name is required");
+                if (!typed(entry, "executable", service.executable)) problems.push_back("service.executable is required");
+                typed(entry, "arguments", service.arguments);
+                typed(entry, "restart", service.restart);
+                static const std::regex service_name("^[a-z0-9][a-z0-9-]{0,31}$");
+                if (!std::regex_match(service.name, service_name)) problems.push_back("service name \"" + service.name + "\" is invalid (a-z, 0-9 and -, at most 32)");
+                else if (!names.insert(service.name).second) problems.push_back("service \"" + service.name + "\" is declared twice");
+                if (!relative_path(service.executable) || service.executable.rfind("bin/", 0) != 0 || service.executable.size() <= 4
+                    || service.executable.size() > 256)
+                    problems.push_back("service executable must be a relative path below bin/");
+                if (service.restart != "no" && service.restart != "on-failure" && service.restart != "always")
+                    problems.push_back("service.restart must be \"no\", \"on-failure\" or \"always\"");
+                if (service.arguments.size() > 16) problems.push_back("at most 16 service arguments");
+                for (const auto &argument : service.arguments)
+                    if (argument.size() > 4096 || has_control(argument)) problems.push_back("a service argument is too long or has control characters");
+                d.services.push_back(std::move(service));
+            }
         }
     }
     if (root.contains("permissions")) {
@@ -239,6 +278,59 @@ std::string ApplicationDescriptor::desktop_entry(const std::string &bundle_path)
     }
     out += "X-OpenWave-AppId=" + id + "\n";
     if (accepts_paths) out += "X-OpenWave-AcceptsPaths=true\n";
+    return out;
+}
+
+namespace {
+// systemd command-line quoting: the whole word is double-quoted, and %, $ and \ are escaped
+// so that a declared argument is always one literal word.
+std::string unit_word(const std::string &word)
+{
+    std::string out = "\"";
+    for (const char c : word) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+        if (c == '%' || c == '$') out += c;
+    }
+    return out + "\"";
+}
+std::string unit_text(const std::string &value)
+{
+    std::string clean;
+    for (const char c : value) clean += (static_cast<unsigned char>(c) < 32 || c == 127 || c == '%') ? ' ' : c;
+    return clean;
+}
+}
+
+std::string ApplicationDescriptor::service_user() const
+{
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char c : id) hash = (hash ^ c) * 1099511628211ull;
+    char name[32];
+    std::snprintf(name, sizeof(name), "svc-%016llx", static_cast<unsigned long long>(hash));
+    return name;
+}
+
+std::string ApplicationDescriptor::service_unit(const ServiceDescriptor &service, const std::string &bundle_path) const
+{
+    std::string exec = unit_word(bundle_path + "/" + service.executable);
+    for (const auto &argument : service.arguments) exec += " " + unit_word(argument);
+    std::string out = "# Generated by appdeploy from " + bundle_path + "/Application.toml. Do not edit.\n";
+    out += "[Unit]\nDescription=" + unit_text(name) + " (" + service.name + ")\n";
+    out += "RequiresMountsFor=/Data /Applications\nAfter=local-fs.target\n\n";
+    out += "[Service]\nType=simple\n";
+    out += "DynamicUser=yes\nUser=" + service_user() + "\n";
+    out += "SELinuxContext=system_u:system_r:openwave_app_service_t:s0\n";
+    out += "ExecStart=" + exec + "\n";
+    out += "Restart=" + service.restart + "\n";
+    out += "StateDirectory=" + id + "\nStateDirectoryMode=0700\nUMask=0077\n";
+    out += "NoNewPrivileges=yes\nCapabilityBoundingSet=\nAmbientCapabilities=\n";
+    out += "ProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\n";
+    out += "ProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectKernelLogs=yes\nProtectControlGroups=yes\nProtectClock=yes\n";
+    out += "NoExecPaths=/Applications\nExecPaths=" + bundle_path + "\n";
+    out += "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nRestrictNamespaces=yes\nRestrictRealtime=yes\nRestrictSUIDSGID=yes\n";
+    out += "LockPersonality=yes\nMemoryDenyWriteExecute=yes\nSystemCallArchitectures=native\nSystemCallFilter=@system-service\n\n";
+    out += "[Install]\nWantedBy=multi-user.target\n";
     return out;
 }
 
