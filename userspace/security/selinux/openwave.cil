@@ -2708,3 +2708,17 @@
 
 (allow openwave_system_t openwave_sound_device_t (lnk_file (read)))
 (allow openwave_system_t openwave_gpu_t (dir (rmdir)))
+
+; Persistent data of native system services (/Data/System/Services/<id>) is kept
+; apart from /Data/Users and the application data that applications may touch.
+(type openwave_system_data_t)
+(typetransition openwave_system_t openwave_user_data_t dir "System" openwave_system_data_t)
+(typetransition openwave_system_t openwave_system_data_t dir "Services" openwave_system_data_t)
+(typetransition openwave_system_t openwave_system_data_t dir "com.openwave.permissiond" openwave_permission_state_t)
+(allow openwave_system_t openwave_system_data_t (dir (search read open getattr create setattr write add_name)))
+(allow openwave_permissiond_t openwave_system_data_t (dir (search getattr)))
+(neverallow openwave_app_t openwave_system_data_t (dir (create write add_name remove_name setattr rmdir)))
+(neverallow openwave_app_t openwave_system_data_t (file (all)))
+
+; permissiond reaches /Data/System/Services/com.openwave.permissiond through /Data itself.
+(allow openwave_permissiond_t openwave_user_data_t (dir (search getattr)))

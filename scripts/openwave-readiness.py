@@ -19,7 +19,7 @@ REQUIRED_COMMANDS = (
     '/bin/busybox', '/bin/sh', '/usr/bin/mount', '/usr/bin/umount',
     '/usr/bin/dbus-daemon', '/usr/bin/udevadm',
     '/usr/bin/pipewire', '/usr/bin/wireplumber',
-    '/System/Services/appd', '/System/Services/permissiond',
+    '/System/Services/appd', '/System/Services/com.openwave.permissiond/bin/permissiond',
     '/System/Services/promptd', '/System/Services/audiod',
     '/System/Services/connectivityd', '/System/Services/timed',
     '/System/Services/wallpaperagentd', '/System/Services/openwave-portal',
@@ -135,7 +135,7 @@ class Audit:
             content = context.read_text()
             for fragment in ('/System/Services/openwave-register-service-identity', '/System(/.*)?', '/dev/dri'):
                 if fragment not in content: self.warn('SELinux file_contexts', f'missing pattern {fragment}')
-        for path in ('/init', '/System/Services/appd', '/System/Services/permissiond'):
+        for path in ('/init', '/System/Services/appd', '/System/Services/com.openwave.permissiond/bin/permissiond'):
             if not self.exists(path): continue
             try:
                 label = os.getxattr(self.virtual(path), 'security.selinux').decode('ascii', errors='replace')

@@ -43,6 +43,8 @@
 /var/(run|lock) -l system_u:object_r:openwave_run_t:s0
 /var/lib/openwave/app-identities(/.*)? system_u:object_r:openwave_appd_state_t:s0
 /var/lib/openwave/permissions(/.*)? system_u:object_r:openwave_permission_state_t:s0
+/Data/System(/.*)? system_u:object_r:openwave_system_data_t:s0
+/Data/System/Services/com\.openwave\.permissiond(/.*)? system_u:object_r:openwave_permission_state_t:s0
 /var/lib/waydroid(/.*)? system_u:object_r:openwave_waydroid_state_t:s0
 /var/lib/waydroid-user(/.*)? system_u:object_r:openwave_waydroid_user_t:s0
 /var/lib/misc system_u:object_r:openwave_misc_t:s0

@@ -93,10 +93,14 @@ class FileContextsTests(unittest.TestCase):
             ('/run/NetworkManager/resolv.conf.tmp', stat.S_IFREG, 'openwave_dns_config_t'),
             ('/var/lib/NetworkManager/system-connections/private.nmconnection', stat.S_IFREG, 'openwave_networkmanager_state_t'),
             ('/run/user/1000/openwave-logs/ocean.stderr.log', stat.S_IFREG, 'openwave_qa_evidence_t'),
+            ('/Data/System/Services', stat.S_IFDIR, 'openwave_system_data_t'),
+            ('/Data/System/Services/com.openwave.permissiond', stat.S_IFDIR, 'openwave_permission_state_t'),
+            ('/Data/System/Services/com.openwave.permissiond/policies.json', stat.S_IFREG, 'openwave_permission_state_t'),
         ]
         if 'OPENWAVE_FILE_CONTEXTS' in os.environ:
             cases.extend([
                 ('/System/Services/appd', stat.S_IFREG, 'openwave_appd_exec_t'),
+                ('/System/Services/com.openwave.permissiond/bin/permissiond', stat.S_IFREG, 'openwave_permissiond_exec_t'),
                 ('/System/Applications/com.openwave.shell/bin/ocean-launcher',
                  stat.S_IFREG, 'openwave_shell_exec_t'),
                 ('/Applications/org.openwave.androidsupport/libexec/waydroidd', stat.S_IFREG,

@@ -69,7 +69,7 @@ ENGINE_BUNDLE = 'com.openwave.ocean'
 DEVEL_EXT = {'.a', '.o', '.la', '.prl', '.pc', '.cmake', '.h', '.hpp', '.qmltypes'}
 
 LEGACY_APPS = {'ocean-launcher', 'ocean-browser', 'ocean-files', 'ocean-settings', 'openwave-shell'}
-SERVICES = {'appd', 'permissiond', 'promptd', 'openwave-portal', 'wallpaperagentd', 'timed', 'connectivityd', 'audiod', 'xdg-desktop-portal-openwave'}
+SERVICES = {'appd', 'promptd', 'openwave-portal', 'wallpaperagentd', 'timed', 'connectivityd', 'audiod', 'xdg-desktop-portal-openwave'}
 BUNDLES = {'com.openwave.shell': 'ocean-launcher', 'com.openwave.ocean': 'ocean',
            'com.openwave.files': 'ocean-files', 'com.openwave.settings': 'ocean-settings',
            'com.openwave.photos': 'ocean-photos', 'com.openwave.unarchiver': 'ocean-unarchiver'}

@@ -224,6 +224,10 @@ def main():
     userspace = Path(os.environ.get('OPENWAVE_RUNTIME_STAGE', ROOT / 'out/staging' / args.target / 'userspace'))
     if (userspace / 'System/Services').is_dir():
         stage += ['--daemons-stage', str(userspace)]
+    packages = ROOT / 'out/rpms' / args.target
+    if not any(packages.glob('openwave-*.rpm')):
+        raise SystemExit(f'No OpenWave system packages in {packages}; run scripts/build-rpms.py')
+    stage += ['--rpms', str(packages)]
     subprocess.run(stage, check=True)
     subprocess.run(['python3', str(ROOT / 'scripts/build-openwave-selinux.py'),
                     '--sdk', str(sdk), '--target', args.target,
@@ -236,8 +240,6 @@ def main():
              'etc/dbus-1/system.d/zz-openwave-waydroid.conf'),
             (ROOT / 'config/waydroid/20-waydroid-unmanaged.conf',
              'etc/NetworkManager/conf.d/20-waydroid-unmanaged.conf'),
-            (ROOT / 'userspace/boot/openwave-wait-dbus',
-             'System/Services/openwave-wait-dbus'),
             (ROOT / 'config/udev/70-openwave-drm.rules',
              'etc/udev/rules.d/70-openwave-drm.rules'),
             (ROOT / 'config/udev/70-openwave-sound.rules',
