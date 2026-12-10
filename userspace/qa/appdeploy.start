@@ -70,8 +70,8 @@ done
 [ $n -lt 120 ] && ok appd-ready || { bad appd-ready "appd did not answer"; printf 'ADQA_DONE pass=%s fail=%s\n' $pass $fail; exit 1; }
 
 
-DRAWER_HANDLE="272 835"; HELLO_ICON="402 258"; DOCK_FILES="142 893"
-MENU_UNINSTALL="330 382"; MENU_DETAILS="330 447"; MENU_MOVE="330 512"
+DRAWER_HANDLE="272 808"; HELLO_ICON="62 308"; DOCK_FILES="62 125"
+MENU_UNINSTALL="85 394"; MENU_DETAILS="100 459"; MENU_MOVE="95 524"
 UNINSTALL_CANCEL="288 565"; UNINSTALL_ACCEPT="412 565"; DETAILS_CLOSE="272 656"
 menu_section() {
     printf '\n== Dock and Drawer menu\n'
@@ -79,7 +79,7 @@ menu_section() {
     run --yes install $PKG/org.openwave.test.hello-1.0.0-1.x86_64.rpm
     n=0; while [ $n -lt 90 ] && [ -z "$(/bin/busybox pidof ocean-launcher)" ]; do n=$((n + 1)); sleep 1; done
     sleep 8
-    ui swipe $DRAWER_HANDLE 272 150; sleep 3
+    ui tap $DRAWER_HANDLE; sleep 3
     shot menu-drawer-open
     ui hold $DOCK_FILES; sleep 2; shot menu-system-app; ui tap 272 700; sleep 1
     ui hold $HELLO_ICON; sleep 2; shot menu-installed-app
