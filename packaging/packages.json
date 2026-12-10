@@ -71,6 +71,65 @@
         "usr/lib/systemd/system/appd.service",
         "usr/lib/systemd/system/multi-user.target.wants/appd.service"
       ]
+    },
+    "openwave-appdeploy": {
+      "version": "1.0.0",
+      "spec": "userspace/appdeploy/openwave-appdeploy.spec",
+      "build": {
+        "type": "cmake",
+        "path": "userspace/appdeploy",
+        "elf": [
+          "usr/bin/appdeploy",
+          "System/Services/com.openwave.appdeploy/bin/appdeploy-helper",
+          "usr/lib64/libappdeploy.so.0"
+        ],
+        "libraries": [
+          "libcurl.so.4",
+          "libdnf5.so.2",
+          "libfmt.so.12",
+          "libjson-c.so.5",
+          "libpopt.so.0",
+          "librepo.so.0",
+          "librpm.so.10",
+          "librpmio.so.10",
+          "libsolv.so.1",
+          "libsolvext.so.1"
+        ],
+        "base_provided": [
+          "libc++.so.1",
+          "libc++abi.so.1",
+          "libcap.so.2",
+          "libcrypto.so.3",
+          "libffi.so.7",
+          "libgio-2.0.so.0",
+          "libglib-2.0.so.0",
+          "libgmodule-2.0.so.0",
+          "libgobject-2.0.so.0",
+          "liblzma.so.5",
+          "libselinux.so.1",
+          "libsqlite3.so.3",
+          "libssl.so.3",
+          "libunwind.so.1",
+          "libxml2.so.16",
+          "libz.so.1",
+          "libzstd.so.1"
+        ],
+        "sysroot_files": [
+          "usr/lib/rpm/macros",
+          "usr/lib/rpm/rpmrc",
+          "usr/lib/rpm/platform",
+          "usr/lib/rpm/lua",
+          "usr/lib/rpm/macros.d"
+        ],
+        "prune": [
+          "usr/include",
+          "usr/lib64/libappdeploy.so"
+        ]
+      },
+      "replaces_paths": [
+        "usr/libexec/openwave-appdeploy/appdeploy-helper",
+        "usr/libexec/openwave-appdeploy"
+      ]
     }
   }
 }
