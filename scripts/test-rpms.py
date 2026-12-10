@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DBPATH = '/usr/lib/sysimage/rpm'
-PACKAGES = ['openwave-platform', 'openwave-filesystem', 'openwave-runtime', 'openwave-appd', 'openwave-promptd', 'openwave-permissiond']
+PACKAGES = ['openwave-platform', 'openwave-filesystem', 'openwave-runtime', 'openwave-appdeploy', 'openwave-appd', 'openwave-promptd', 'openwave-permissiond']
 BINARY = 'System/Services/com.openwave.permissiond/bin/permissiond'
 UNIT = 'usr/lib/systemd/system/com.openwave.permissiond.service'
 VENDOR_LINK = 'usr/lib/systemd/system/multi-user.target.wants/com.openwave.permissiond.service'
@@ -119,7 +119,16 @@ def main():
         check(root.has('usr/lib/systemd/user/com.openwave.promptd.service') and root.has('usr/lib/systemd/user-preset/50-com.openwave.promptd.preset')
               and not root.has('usr/lib/systemd/user/default.target.wants'),
               'promptd ships a user unit and a user preset, with no hard-wired enablement link')
-        for package in ('openwave-appd', 'openwave-promptd'):
+        check(root.has('System/Services/com.openwave.appdeploy/bin/appdeploy-helper') and root.has('usr/bin/appdeploy')
+              and root.has('usr/lib64/libappdeploy.so.0') and root.has('usr/lib64/librpm.so.10') and root.has('usr/lib/rpm/macros')
+              and not root.has('usr/libexec/openwave-appdeploy') and not root.has('usr/include'),
+              'appdeploy installs its helper below the service directory, with its private libraries and rpm data')
+        check(root.has('etc/appdeploy/keys/application/openwave-developer.asc') and root.has('etc/rpm/macros.appdeploy')
+              and root.has('usr/lib/tmpfiles.d/com.openwave.appdeploy.conf') and not root.has('var/lib/appdeploy') and not root.has('var/cache/appdeploy'),
+              'appdeploy ships its trust keys and macros, and creates no state in the system image')
+        check(not root.has('usr/lib64/libselinux.so.1') and not root.has('usr/lib64/libcrypto.so.3'),
+              'appdeploy does not carry libraries the platform provides')
+        for package in ('openwave-appdeploy', 'openwave-appd', 'openwave-promptd'):
             result = root.rpm('-V', package, check_exit=False)
             check(result.returncode == 0 and not result.stdout.strip(), f'rpm -V reports no differences for {package}')
         check(root.has('usr/lib/tmpfiles.d/com.openwave.permissiond.conf'), 'tmpfiles rule is installed')
@@ -181,6 +190,8 @@ def main():
         check(refused.returncode != 0 and root.has('System/Services/openwave-identityd'), 'openwave-runtime cannot be removed while permissiond needs it')
         refused = root.rpm('-e', 'openwave-appd', check_exit=False)
         check(refused.returncode != 0 and root.has('System/Services/com.openwave.appd/bin/appd'), 'openwave-appd cannot be removed while permissiond needs it')
+        refused = root.rpm('-e', 'openwave-appdeploy', check_exit=False)
+        check(refused.returncode != 0 and root.has('System/Services/com.openwave.appdeploy/bin/appdeploy-helper'), 'openwave-appdeploy cannot be removed while appd needs it')
         bare = Root(work / 'bare', host)
         (work / 'bare').mkdir()
         refused = bare.rpm('-i', str(permissiond_rpm), check_exit=False)

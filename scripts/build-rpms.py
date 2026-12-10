@@ -51,6 +51,103 @@ def stage_make(build, stage, triple):
         shutil.copy2(ROOT / origin, target)
 
 
+def stage_cmake(build, stage, name, arch, triple):
+    source = ROOT / build['path']
+    sdk = Path(os.environ.get('OPENWAVE_SDK', ROOT / 'toolchain'))
+    toolchain = sdk / 'cmake' / f'openwave-{arch}.cmake'
+    if not toolchain.is_file():
+        sys.exit(f'Missing CMake toolchain file {toolchain}')
+    directory = ROOT / 'out/cmake' / triple / name
+    run(['cmake', '-S', source, '-B', directory, '-G', 'Ninja', f'-DCMAKE_TOOLCHAIN_FILE={toolchain}',
+         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr'])
+    run(['cmake', '--build', directory])
+    run(['cmake', '--install', directory], env=dict(os.environ, DESTDIR=str(stage)))
+
+
+GLIBC = ('libc.so', 'libm.so', 'ld-linux', 'libdl', 'libpthread', 'librt', 'libgcc_s', 'libresolv', 'libutil',
+         'libanl', 'libnss')
+
+
+def needed_libraries(readelf, path):
+    result = subprocess.run([str(readelf), '-d', str(path)], capture_output=True, text=True, check=True)
+    return [line.split('[', 1)[1].split(']', 1)[0] for line in result.stdout.splitlines()
+            if '(NEEDED)' in line and '[' in line]
+
+
+def copy_library_chain(sysroot, name, stage):
+    """Copy a library and the symlinks leading to it from the sysroot; return the real file in the stage."""
+    for directory in ('usr/lib64', 'usr/lib', 'lib64', 'lib'):
+        current = sysroot / directory / name
+        if current.exists() or current.is_symlink():
+            break
+    else:
+        sys.exit(f'{name} is not in the sysroot')
+    while True:
+        destination = stage / directory / current.name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.is_symlink() or destination.exists():
+            destination.unlink()
+        if current.is_symlink():
+            target = os.readlink(current)
+            destination.symlink_to(target)
+            current = current.parent / target
+            continue
+        shutil.copy2(current, destination)
+        destination.chmod(0o755)
+        return destination
+
+
+def finish_stage(name, build, stage, triple):
+    """Bundle private libraries and sysroot data, then prune what the package must not ship.
+
+    Every library a packaged binary needs must be named either in `libraries` (shipped by this
+    package) or in `base_provided` (shipped by the platform); anything else fails the build.
+    """
+    sdk = Path(os.environ.get('OPENWAVE_SDK', ROOT / 'toolchain'))
+    sysroot = sdk / 'sysroot' / triple
+    readelf = sdk / 'bin/llvm-readelf'
+    for relative in build.get('sysroot_files', []):
+        source = sysroot / relative
+        if not source.exists():
+            sys.exit(f'{name}: {relative} is not in the sysroot')
+        destination = stage / relative
+        if source.is_dir():
+            shutil.copytree(source, destination, dirs_exist_ok=True)
+            for path in [destination, *destination.rglob('*')]:
+                if not path.is_symlink():
+                    path.chmod(0o755 if path.is_dir() else 0o644)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            destination.chmod(0o644)
+    private, provided = set(build.get('libraries', [])), set(build.get('base_provided', []))
+    queue = [stage / relative for relative in build.get('elf', [])]
+    seen = set()
+    while queue:
+        binary = queue.pop()
+        if binary in seen:
+            continue
+        seen.add(binary)
+        if not binary.exists():
+            sys.exit(f'{name}: {binary.relative_to(stage)} is missing from the stage')
+        for library in needed_libraries(readelf, binary):
+            if library.startswith(GLIBC) or library in provided:
+                continue
+            existing = stage / 'usr/lib64' / library
+            if existing.exists():
+                queue.append(existing.resolve())
+            elif library in private:
+                queue.append(copy_library_chain(sysroot, library, stage))
+            else:
+                sys.exit(f'{name}: {binary.name} needs {library}, which is neither bundled nor provided by the platform')
+    for relative in build.get('prune', []):
+        target = stage / relative
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        else:
+            shutil.rmtree(target, ignore_errors=True)
+
+
 def stage_meson(build, stage, name, arch, triple):
     source = ROOT / build['path']
     sdk = Path(os.environ.get('OPENWAVE_SDK', ROOT / 'toolchain'))
@@ -79,8 +176,11 @@ def build_package(name, entry, release, arch, triple, output, environment):
         stage_make(build, stage, triple)
     elif build['type'] == 'meson':
         stage_meson(build, stage, name, arch, triple)
+    elif build['type'] == 'cmake':
+        stage_cmake(build, stage, name, arch, triple)
     else:
         sys.exit(f'{name}: unknown build type {build["type"]}')
+    finish_stage(name, build, stage, triple)
     top = ROOT / 'out/rpm-top' / triple / name
     shutil.rmtree(top, ignore_errors=True)
     top.mkdir(parents=True)

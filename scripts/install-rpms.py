@@ -38,6 +38,9 @@ def remove_legacy(root, registry, names):
             if path.is_symlink() or path.is_file():
                 path.unlink()
                 print(f'removed legacy {relative}')
+            elif path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+                print(f'removed legacy directory {relative}')
 
 
 def apply_presets(root, names, host):

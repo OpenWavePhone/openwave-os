@@ -144,7 +144,7 @@
 /usr/libexec/openwave-waydroid/waydroid-mount -- system_u:object_r:openwave_waydroid_mount_exec_t:s0
 /usr/libexec/openwave-waydroid/android-apps -- system_u:object_r:openwave_waydroid_apps_exec_t:s0
 /usr/share/waydroid-extra/images(/.*)? system_u:object_r:openwave_android_imagefile_t:s0
-/usr/libexec/openwave-appdeploy/appdeploy-helper -- system_u:object_r:openwave_appdeploy_exec_t:s0
+/System/Services/com\.openwave\.appdeploy/bin/appdeploy-helper -- system_u:object_r:openwave_appdeploy_exec_t:s0
 /var/lib/appdeploy(/.*)? system_u:object_r:openwave_appdeploy_state_t:s0
 /var/cache/appdeploy(/.*)? system_u:object_r:openwave_appdeploy_state_t:s0
 /run/dnf(/.*)? system_u:object_r:openwave_appdeploy_state_t:s0

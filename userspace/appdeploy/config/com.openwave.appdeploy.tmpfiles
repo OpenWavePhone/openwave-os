@@ -1,0 +1,9 @@
+# State of the package manager for applications. Persistent: lives on the userdata image.
+d /var/lib/appdeploy 0700 root root -
+d /var/lib/appdeploy/rpmdb 0700 root root -
+d /var/lib/appdeploy/state 0700 root root -
+d /var/lib/appdeploy/staging 0700 root root -
+d /var/lib/appdeploy/log 0700 root root -
+d /var/lib/appdeploy/persist 0700 root root -
+d /var/lib/appdeploy/inbox 0755 root root -
+d /var/cache/appdeploy 0700 root root -

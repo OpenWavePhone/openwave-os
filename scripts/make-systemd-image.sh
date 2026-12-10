@@ -65,11 +65,6 @@ fi
 if [[ "${OPENWAVE_TEST_APPDEPLOY_QA:-0}" == 1 ]]; then
     # Test-only: stage the appdeploy acceptance hook, test packages and keys into the scratch root.
     OPENWAVE_ROOTFS="$RUNTIME" bash "$ROOT/userspace/appdeploy/tests/stage-qa.sh" stage
-    if [[ -n "${OPENWAVE_APPDEPLOY_BUILD:-}" ]]; then
-        # Run the package manager under test from the current sources, not from the staged rootfs.
-        install -m 0755 "$OPENWAVE_APPDEPLOY_BUILD/libappdeploy.so.0.1.0" "$RUNTIME/usr/lib64/libappdeploy.so.0.1.0"
-        install -m 0755 "$OPENWAVE_APPDEPLOY_BUILD/appdeploy-helper" "$RUNTIME/usr/libexec/openwave-appdeploy/appdeploy-helper"
-    fi
 fi
 if [[ "${OPENWAVE_TEST_HOSTILE:-0}" == 1 ]]; then
     # Test-only package whose service tries things a package service must not be able to do.
