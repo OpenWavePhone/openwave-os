@@ -251,7 +251,7 @@ def main():
             print("Checking representative file attributes...", flush=True)
             for guest in (("/", "/Users", "/Applications", "/SystemData/var")
                           if args.guest_prefix else
-                          ("/", "/init", "/sbin/init", "/System/Services/appd",
+                          ("/", "/init", "/sbin/init", "/System/Services/com.openwave.appd/bin/appd",
                            "/etc/selinux/openwave/policy/policy.35")):
                 if (rootfs / guest.lstrip("/")).is_symlink() or \
                    (rootfs / guest.lstrip("/")).exists():

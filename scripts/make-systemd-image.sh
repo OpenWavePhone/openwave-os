@@ -128,7 +128,7 @@ ExecStart=-/usr/bin/journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=wallpaperage
 ExecStart=-/bin/busybox ls -ln /var/openwave /var/openwave/wallpaper
 ExecStart=-/bin/busybox ls -ln /run/openwave
 ExecStart=-/bin/busybox ls -ln /run/user/1000
-ExecStart=-/usr/bin/journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=promptd.service -n 20
+ExecStart=-/usr/bin/journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=com.openwave.promptd.service -n 20
 ExecStart=-/bin/busybox tail -n 40 /run/user/1000/openwave-logs/ocean.stderr.log
 ExecStart=-/bin/busybox sh -c 'for f in /run/openwave/*.identity; do echo "$f: $(cat $f)"; done; for p in $(pidof ocean-launcher openwave-portal); do echo "pid $p exe=$(readlink /proc/$p/exe) uid=$(stat -c %u /proc/$p) start=$(cut -d" " -f22 /proc/$p/stat)"; done'
 ExecStart=-/usr/bin/systemctl --no-pager status user@1000.service

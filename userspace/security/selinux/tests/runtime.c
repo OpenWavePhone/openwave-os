@@ -51,7 +51,7 @@ static int confined(void)
           "deny relabeling own data to runtime type");
     check(mount("tmpfs", "/tmp/selinux-qa/data", "tmpfs", 0, NULL) < 0 && errno == EPERM,
           "deny mounting filesystems");
-    check(access("/System/Services/appd", X_OK) < 0 && errno == EACCES, "deny executing privileged service");
+    check(access("/System/Services/com.openwave.appd/bin/appd", X_OK) < 0 && errno == EACCES, "deny executing privileged service");
     check(unlink("/tmp/selinux-qa/data/created") == 0, "allow deleting own data");
     printf("SELINUX_CONFINED_RESULT checks=%d failures=%d\n", checks, failures);
     return failures ? 1 : 0;
@@ -79,7 +79,7 @@ int main(int argc, char **argv)
     check(service_type("/run/openwave/promptd.pid", ":openwave_promptd_t:"), "promptd domain transition");
     check(service_type("/run/openwave/permissiond.pid", ":openwave_permissiond_t:"), "permissiond domain transition");
     check(service_type("/run/openwave/ocean.pid", ":openwave_shell_t:"), "compositor domain transition");
-    check(context_is("/System/Services/appd", ":openwave_appd_exec_t:"), "appd entrypoint labeled");
+    check(context_is("/System/Services/com.openwave.appd/bin/appd", ":openwave_appd_exec_t:"), "appd entrypoint labeled");
     check(context_is("/etc/selinux/openwave/policy/policy.35", ":openwave_private_t:"), "policy protected");
     check(context_is("/System/Applications/com.openwave.settings/bin/ocean-settings", ":openwave_settings_exec_t:"), "Settings entrypoint labeled");
     mkdir("/tmp/selinux-qa", 0755);

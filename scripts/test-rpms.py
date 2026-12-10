@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DBPATH = '/usr/lib/sysimage/rpm'
-PACKAGES = ['openwave-platform', 'openwave-filesystem', 'openwave-runtime', 'openwave-permissiond']
+PACKAGES = ['openwave-platform', 'openwave-filesystem', 'openwave-runtime', 'openwave-appd', 'openwave-promptd', 'openwave-permissiond']
 BINARY = 'System/Services/com.openwave.permissiond/bin/permissiond'
 UNIT = 'usr/lib/systemd/system/com.openwave.permissiond.service'
 VENDOR_LINK = 'usr/lib/systemd/system/multi-user.target.wants/com.openwave.permissiond.service'
@@ -103,11 +103,25 @@ def main():
         print('== clean install')
         root.rpm('-i', *map(str, first))
         check(root.installed() == sorted(p.name.removesuffix('.rpm').rsplit('.', 1)[0] for p in first),
-              'all four packages are recorded in the database')
+              'every package is recorded in the database')
         check(root.has(BINARY) and os.access(target / BINARY, os.X_OK), 'permissiond is installed under its service directory')
         check(not root.has('System/Services/permissiond'), 'no flat executable at the old path')
         check(root.has(UNIT) and not root.has(VENDOR_LINK), 'the unit is installed without a hard-wired enablement link')
         check(root.has('usr/lib/systemd/system-preset/50-com.openwave.permissiond.preset'), 'the preset is installed')
+        check(root.has('System/Services/com.openwave.appd/bin/appd') and root.has('System/Services/com.openwave.appd/bin/openwave-namespace-keeper')
+              and not root.has('System/Services/appd') and not root.has('System/Services/openwave-namespace-keeper'),
+              'appd installs under its service directory and leaves no flat executables')
+        check(root.has('System/Services/openwave-launch') and root.has('usr/lib/systemd/system/com.openwave.appd.service')
+              and root.has('usr/lib/systemd/system-preset/50-com.openwave.appd.preset'),
+              'the stable launcher entrypoint, appd unit and preset are installed')
+        check(root.has('System/Services/com.openwave.promptd/bin/promptd') and not root.has('System/Services/promptd'),
+              'promptd installs under its service directory')
+        check(root.has('usr/lib/systemd/user/com.openwave.promptd.service') and root.has('usr/lib/systemd/user-preset/50-com.openwave.promptd.preset')
+              and not root.has('usr/lib/systemd/user/default.target.wants'),
+              'promptd ships a user unit and a user preset, with no hard-wired enablement link')
+        for package in ('openwave-appd', 'openwave-promptd'):
+            result = root.rpm('-V', package, check_exit=False)
+            check(result.returncode == 0 and not result.stdout.strip(), f'rpm -V reports no differences for {package}')
         check(root.has('usr/lib/tmpfiles.d/com.openwave.permissiond.conf'), 'tmpfiles rule is installed')
         check(root.has('usr/lib/sysimage/rpm/rpmdb.sqlite') and not root.has('var/lib/rpm'),
               'the database lives inside the system image path, not under /var')
@@ -124,6 +138,9 @@ def main():
         subprocess.run(['systemctl', f'--root={target}', 'preset', 'com.openwave.permissiond.service'], check=True, capture_output=True)
         enabled = subprocess.run(['systemctl', f'--root={target}', 'is-enabled', 'com.openwave.permissiond.service'], capture_output=True, text=True)
         check(enabled.stdout.strip() == 'enabled' and (target / ENABLED).is_symlink(), 'applying the preset enables the unit offline')
+        subprocess.run(['systemctl', f'--root={target}', '--global', 'preset', 'com.openwave.promptd.service'], check=True, capture_output=True)
+        check((target / 'etc/systemd/user/default.target.wants/com.openwave.promptd.service').is_symlink(),
+              'applying the user preset enables promptd for every user session')
 
         print('== persistent data survives the whole lifecycle')
         (target / DATA).parent.mkdir(parents=True)
@@ -147,11 +164,13 @@ def main():
               'shared packages and shared directories remain')
         check((target / DATA).read_text() == '{"policies": ["kept"]}\n', 'persistent data is untouched by the removal')
 
+        permissiond_rpm = next(p for p in second if p.name.startswith('openwave-permissiond-'))
+
         print('== reinstall')
-        root.rpm('-i', str(second[3]))
+        root.rpm('-i', str(permissiond_rpm))
         check(root.has(BINARY) and root.has(UNIT), 'permissiond installs again')
         check((target / DATA).read_text() == '{"policies": ["kept"]}\n', 'persistent data is intact after reinstall')
-        root.rpm('-i', '--replacepkgs', str(second[3]))
+        root.rpm('-i', '--replacepkgs', str(permissiond_rpm))
         check(root.installed().count(next(n for n in root.installed() if n.startswith('openwave-permissiond'))) == 1,
               'reinstalling the same release keeps a single entry')
 
@@ -160,9 +179,11 @@ def main():
         check(refused.returncode != 0 and root.has('System/Services'), 'openwave-filesystem cannot be removed while permissiond needs it')
         refused = root.rpm('-e', 'openwave-runtime', check_exit=False)
         check(refused.returncode != 0 and root.has('System/Services/openwave-identityd'), 'openwave-runtime cannot be removed while permissiond needs it')
+        refused = root.rpm('-e', 'openwave-appd', check_exit=False)
+        check(refused.returncode != 0 and root.has('System/Services/com.openwave.appd/bin/appd'), 'openwave-appd cannot be removed while permissiond needs it')
         bare = Root(work / 'bare', host)
         (work / 'bare').mkdir()
-        refused = bare.rpm('-i', str(second[3]), check_exit=False)
+        refused = bare.rpm('-i', str(permissiond_rpm), check_exit=False)
         check(refused.returncode != 0 and not bare.has(BINARY), 'permissiond cannot be installed without its dependencies')
 
         print('== file ownership')

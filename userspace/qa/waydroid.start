@@ -554,7 +554,7 @@ print("ocean lists OpenWaveQA:", sorted(os.listdir(b + "/OpenWaveQA")))
         /usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications --method org.openwave.Applications1.ListApplications | /bin/busybox grep -o "org\.openwave\.android\.[A-Za-z0-9_.]*.\{0,400\}" | /bin/busybox grep -o "launchable.: <[a-z]*>" | /bin/busybox sort | /bin/busybox uniq -c
         /bin/busybox grep -E "Android (session|event watcher)" /run/openwave/appd.stderr.log | /bin/busybox tail -n 3'
     shot after-android-stop
-    probe remember_restart_appd /bin/sh -c '/usr/bin/systemctl restart appd; /bin/busybox sleep 5; /usr/bin/systemctl status appd'
+    probe remember_restart_appd /bin/sh -c '/usr/bin/systemctl restart com.openwave.appd.service; /bin/busybox sleep 5; /usr/bin/systemctl status com.openwave.appd.service'
     probe remember_after_restart /bin/sh -c 'L=$(/usr/bin/gdbus call --system --timeout 5 --dest org.openwave.Applications --object-path /org/openwave/Applications --method org.openwave.Applications1.ListApplications 2>&1); echo "android_after_restart=$(printf "%s" "$L" | /bin/busybox grep -o "kind.: <.android" | /bin/busybox wc -l)"; echo "launchable_false=$(printf "%s" "$L" | /bin/busybox grep -o "launchable.: <false" | /bin/busybox wc -l)"; /bin/busybox ls -la /var/lib/openwave/app-identities/android | /bin/busybox head -n 6; /bin/busybox grep -E "remembered|restored|could not remember" /run/openwave/appd.stderr.log | /bin/busybox tail -n 3'
 else
     printf 'WAYDROID_QA framework=BLOCKED container-not-running\n'

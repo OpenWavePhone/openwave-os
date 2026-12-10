@@ -1,7 +1,7 @@
 [Unit]
 Description=OpenWave QA hook %i
 ConditionKernelCommandLine=openwave.qa=%i
-After=graphical.target openwave-ocean.service appd.service com.openwave.permissiond.service
+After=graphical.target openwave-ocean.service com.openwave.appd.service com.openwave.permissiond.service
 
 [Service]
 Type=oneshot

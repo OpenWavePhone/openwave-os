@@ -99,7 +99,7 @@ class FileContextsTests(unittest.TestCase):
         ]
         if 'OPENWAVE_FILE_CONTEXTS' in os.environ:
             cases.extend([
-                ('/System/Services/appd', stat.S_IFREG, 'openwave_appd_exec_t'),
+                ('/System/Services/com.openwave.appd/bin/appd', stat.S_IFREG, 'openwave_appd_exec_t'),
                 ('/System/Services/com.openwave.permissiond/bin/permissiond', stat.S_IFREG, 'openwave_permissiond_exec_t'),
                 ('/System/Applications/com.openwave.shell/bin/ocean-launcher',
                  stat.S_IFREG, 'openwave_shell_exec_t'),
