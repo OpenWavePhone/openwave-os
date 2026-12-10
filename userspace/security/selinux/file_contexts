@@ -12,6 +12,7 @@
 /System/Applications/[^/]+/bin(/.*)? system_u:object_r:openwave_app_exec_t:s0
 /System/Applications/[^/]+/sbin(/.*)? system_u:object_r:openwave_app_exec_t:s0
 /Data(/.*)? system_u:object_r:openwave_user_data_t:s0
+/Data/Services/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
 /Data/Users/[^/]+/\.DataLocation/Applications/[^/]+(/.*)? system_u:object_r:openwave_app_data_t:s0
 /Data/Users/[^/]+/AndroidData(/.*)? system_u:object_r:openwave_android_share_t:s0
 /Data/Users/[^/]+/\.config(/.*)? system_u:object_r:openwave_user_config_t:s0
@@ -175,6 +176,8 @@
 /var/log/journal(/.*)? system_u:object_r:openwave_journal_t:s0
 /etc/machine-id -- system_u:object_r:openwave_machine_id_t:s0
 /usr/lib/systemd/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/usr/local/lib/systemd/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
+/var/lib/(private/)?[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9][A-Za-z0-9_-]*){2,}(/.*)? system_u:object_r:openwave_app_service_state_t:s0
 /usr/lib/systemd/user(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
 /etc/systemd/system(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
 /etc/systemd/user(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
