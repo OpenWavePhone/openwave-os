@@ -231,6 +231,11 @@ build $builddir/all/llvm: step
   name = llvm
   run = bash scripts/steps/llvm.sh
 build $builddir/all/sysroot: step || $builddir/all/llvm
+build $builddir/step/disks: plain
+  name = disks
+  run = bash scripts/steps/disks.sh
+build disks: phony $builddir/step/disks
+
   name = sysroot
   run = bash scripts/steps/sysroot.sh
 build $builddir/all/graphics: step || $builddir/all/sysroot
