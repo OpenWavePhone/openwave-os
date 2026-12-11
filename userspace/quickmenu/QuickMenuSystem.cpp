@@ -164,6 +164,24 @@ void QuickMenuSystem::lock()
     emit lockRequested();
 }
 
+void QuickMenuSystem::rotate()
+{
+    emit rotateRequested();
+}
+
+bool QuickMenuSystem::rotated() const
+{
+    return m_rotated;
+}
+
+void QuickMenuSystem::setRotated(bool rotated)
+{
+    if (m_rotated == rotated)
+        return;
+    m_rotated = rotated;
+    emit rotatedChanged();
+}
+
 void QuickMenuSystem::refreshBattery()
 {
     bool available = false;

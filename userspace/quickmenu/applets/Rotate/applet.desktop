@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=X-OpenWave-Applet
+Name=Rotate
+Comment=Turn the screen
+Icon=icon.svg
+X-OpenWave-Applet-Order=45
+X-OpenWave-Applet-ApiVersion=1
