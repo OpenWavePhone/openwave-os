@@ -36,6 +36,7 @@ Usage: ninja TARGET...
 
 Commands that take arguments are scripts:
 
+  disks                 Rebuild userspace and rootfs, then write system.img and userdata.img to out/disk
   scripts/make-image.sh ROOTFS NEW_IMAGE
   scripts/watch-images.sh [--interval SECONDS] [--settle SECONDS] [--once]
   scripts/android-package.sh IMAGES
