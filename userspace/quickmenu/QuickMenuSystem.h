@@ -30,6 +30,7 @@ class QuickMenuSystem : public QObject
     Q_PROPERTY(bool batteryCharging READ batteryCharging NOTIFY batteryChanged FINAL)
     Q_PROPERTY(int volume READ volume NOTIFY changed FINAL)
     Q_PROPERTY(int brightness READ brightness NOTIFY changed FINAL)
+    Q_PROPERTY(bool rotated READ rotated WRITE setRotated NOTIFY rotatedChanged FINAL)
 
 public:
     explicit QuickMenuSystem(QObject *parent);
@@ -58,6 +59,8 @@ public:
     bool batteryCharging() const;
     int volume() const;
     int brightness() const;
+    bool rotated() const;
+    void setRotated(bool rotated);
 
     Q_INVOKABLE void setWifiEnabled(bool enabled);
     Q_INVOKABLE void setBluetoothEnabled(bool enabled);
@@ -66,6 +69,7 @@ public:
     Q_INVOKABLE void setVolume(int volume);
     Q_INVOKABLE void setBrightness(int brightness);
     Q_INVOKABLE void lock();
+    Q_INVOKABLE void rotate();
     Q_INVOKABLE void refreshBattery();
 
 signals:
@@ -73,6 +77,8 @@ signals:
     void batteryChanged();
     void operationFailed(const QString &message);
     void lockRequested();
+    void rotateRequested();
+    void rotatedChanged();
 
 private:
     bool flag(const char *name) const;
@@ -86,4 +92,5 @@ private:
     bool m_batteryAvailable = false;
     int m_batteryPercent = 0;
     bool m_batteryCharging = false;
+    bool m_rotated = false;
 };
