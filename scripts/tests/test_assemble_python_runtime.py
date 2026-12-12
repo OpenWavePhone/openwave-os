@@ -170,6 +170,12 @@ class PythonRuntimeAssemblyTests(unittest.TestCase):
         self.assertFalse(ASSEMBLER.source_file_allowed(2, config))
         self.assertTrue(ASSEMBLER.source_file_allowed(2, Path('usr/lib64/libselinux.so.1')))
 
+    def test_web_engine_launchers_come_only_from_the_stage(self):
+        launcher = Path('usr/libexec/wpe-webkit-2.0/WPENetworkProcess')
+        self.assertFalse(ASSEMBLER.source_file_allowed(0, launcher))
+        self.assertFalse(ASSEMBLER.source_file_allowed(1, launcher))
+        self.assertTrue(ASSEMBLER.source_file_allowed(2, launcher))
+
 
 if __name__ == '__main__':
     unittest.main()
