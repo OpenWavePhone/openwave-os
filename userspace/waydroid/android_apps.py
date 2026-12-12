@@ -25,8 +25,8 @@ TRANSACTION_SETTINGS_PUT_INT = 11
 TRANSACTION_SETTINGS_GET_STRING = 10
 TRANSACTION_SETTINGS_GET_INT = 12
 TRANSACTION_LAUNCH_INTENT = 13
-CLOSE_APPS_ACTION = 'com.openwave.tinh.action.CLOSE_APPS'
-REMOVE_APP_ACTION = 'com.openwave.tinh.action.REMOVE_APP'
+UNINSTALL_ACTION = 'android.intent.action.DELETE'
+UNINSTALLER_ACTIVITY = '.UninstallerActivity'
 SETTINGS_SECURE = 1
 SETTINGS_GLOBAL = 2
 
@@ -42,7 +42,7 @@ ICON_WAIT_STEP = 0.1
 MAX_ICON_SIDE = 512
 LAUNCHER = 'android.intent.category.LAUNCHER'
 HIDDEN = frozenset({'com.android.launcher3', 'org.lineageos.setupwizard',
-                    'org.lineageos.waydroidupdater', 'com.openwave.tinh'})
+                    'org.lineageos.waydroidupdater', 'com.openwave.tinh', 'com.openwave.openland'})
 TIME_LIMIT = 20
 USER_MONITOR = 'waydroidusermonitor'
 USER_MONITOR_INTERFACES = ['id.waydro.waydroid.IUserMonitor', 'lineageos.waydroid.IUserMonitor']
@@ -57,17 +57,30 @@ TASKS_POLL_MS = 250
 TASKS_SETTING = 'openwave_android_tasks'
 TASKS_SEQ_SETTING = 'openwave_android_tasks_seq'
 MAX_TASKS_TEXT = 4096
+TASK_SERVICE = 'activity_task'
+TASK_INTERFACE = 'android.app.IActivityTaskManager'
+TASK_SDK = '33'
+TRANSACTION_FOCUSED_ROOT_TASK = 31
+TRANSACTION_REMOVE_RECENT_TASKS = 23
+ACTIVITY_SERVICE = 'activity'
+ACTIVITY_INTERFACE = 'android.app.IActivityManager'
+TRANSACTION_FORCE_STOP = 76
+PACKAGE_SERVICE = 'package'
+PACKAGE_INTERFACE = 'android.content.pm.IPackageManager'
+TRANSACTION_PACKAGE_UID = 5
+TRANSACTION_UID_FLAGS = 24
+FLAG_SYSTEM = 1
+FALLBACK_HOME = 'com.android.settings/com.android.settings.FallbackHome'
+LAUNCH_SEQ_SETTING = 'openwave_android_launch_seq'
+LAUNCH_SECONDS = 5
+FRONT_POLL_MS = 150
 LOOP_TICK_SECONDS = 0.1
 HANDLERS_SETTING = 'openwave_android_handlers'
 HANDLERS_SEQ_SETTING = 'openwave_android_handlers_seq'
-REMOVABLE_SETTING = 'openwave_android_removable'
-REMOVE_SETTING = 'openwave_android_remove'
-REMOVE_SUCCEEDED = 0
-REMOVE_ABORTED = 3
 EXIT_CANCELLED = 4
 MAX_HANDLERS_TEXT = 65536
 HANDLER_TOKENS = frozenset({'http', 'https', 'mailto', 'tel', 'sms'})
-VIEW_ACTION = 'com.openwave.tinh.action.VIEW_IN'
+VIEW_ACTION = 'com.openwave.openland.action.OPEN'
 SETTINGS_PACKAGE = 'com.android.settings'
 SETTINGS_ACTION = 'android.settings.SETTINGS'
 APP_INFO_ACTION = 'android.settings.APPLICATION_DETAILS_SETTINGS'
@@ -76,6 +89,7 @@ MAX_LINK = 2048
 REMOVE_WAIT_SECONDS = 110
 REMOVE_LIMIT = 125
 REMOVE_SETTLE_SECONDS = 4
+REMOVE_ASK_SECONDS = 15
 REMOVE_POLL_SECONDS = 0.5
 LINK = re.compile(r'[A-Za-z][A-Za-z0-9+.-]{0,31}:[\x21-\x7e]{1,2040}')
 
@@ -148,51 +162,37 @@ def parse_handlers(text):
     return result
 
 
-def parse_removable(text):
-    if not isinstance(text, str) or len(text) > MAX_HANDLERS_TEXT:
-        return set()
-    return {name for name in text.split(',')[:MAX_APPS * 4] if valid_package(name) and name not in HIDDEN}
+def removable_packages(packages, names):
+    return {name for name in names
+            if valid_package(name) and name not in HIDDEN and not packages.is_system(name)}
 
 
-def parse_remove_report(text):
-    if not isinstance(text, str) or len(text) > 200:
-        return None
-    parts = text.split(',')
-    if len(parts) != 3 or not valid_package(parts[0]):
-        return None
+def remove_package(platform, tasks, package, sleep=time.sleep, clock=time.monotonic):
     try:
-        return parts[0], int(parts[1]), int(parts[2])
-    except ValueError:
-        return None
-
-
-def remove_package(platform, package, sleep=time.sleep, clock=time.monotonic):
-    try:
-        baseline = platform.remove_report()
-        code = platform.remove(package)
+        platform.remove(package)
     except Failure as error:
         return {'removed': False, 'detail': str(error)[:120]}
-    deadline = clock() + REMOVE_WAIT_SECONDS
-    settle = None
+    start = clock()
+    asked, left = False, None
     while True:
         if package not in {app.get('packageName') for app in platform.apps()}:
-            return {'removed': True, 'code': code}
+            return {'removed': True}
         try:
-            current = platform.remove_report()
+            front = tasks.front()
         except Failure:
-            current = baseline
-        report = parse_remove_report(current) if current != baseline else None
-        if report and report[0] == package:
-            if report[1] == REMOVE_ABORTED:
-                return {'removed': False, 'cancelled': True}
-            if report[1] != REMOVE_SUCCEEDED:
-                return {'removed': False, 'code': report[1], 'detail': 'Android refused to remove the application'}
-            if settle is None:
-                settle = clock() + REMOVE_SETTLE_SECONDS
-        if settle is not None and clock() >= settle:
-            return {'removed': False, 'code': code, 'detail': 'the application is still installed'}
-        if clock() >= deadline:
-            return {'removed': False, 'code': code, 'detail': 'Android did not answer in time'}
+            front = None
+        now = clock()
+        if front is not None:
+            if str(front[1]).endswith(UNINSTALLER_ACTIVITY):
+                asked, left = True, None
+            elif asked and left is None:
+                left = now
+        if left is not None and now - left >= REMOVE_SETTLE_SECONDS:
+            return {'removed': False, 'cancelled': True}
+        if not asked and now - start >= REMOVE_ASK_SECONDS:
+            return {'removed': False, 'detail': 'Android did not ask for confirmation'}
+        if now - start >= REMOVE_WAIT_SECONDS:
+            return {'removed': False, 'detail': 'Android did not answer in time'}
         sleep(REMOVE_POLL_SECONDS)
 
 
@@ -267,6 +267,66 @@ def idle_event(value, reported):
     return {'event': 'idle'}, value
 
 
+def parse_front(reader):
+    def number():
+        ok, value = reader.read_int32()
+        if not ok:
+            raise Failure('Android sent a short task reply')
+        return value
+
+    if number():
+        raise Failure('Android rejected the task query')
+    if number() != 1:
+        return None
+    if number() == 1:
+        for _ in range(4):
+            number()
+    count = number()
+    if not 0 < count <= MAX_APPS:
+        return None
+    tasks = [number() for _ in range(count)]
+    if number() != count:
+        raise Failure('Android sent an unexpected task reply')
+    names = [reader.read_string16() for _ in range(count)]
+    return tasks[-1], names[-1]
+
+
+class BackWatch:
+    def __init__(self):
+        self.task = None
+        self.at_home = False
+        self.newest = 0
+        self.parents = {}
+        self.stamp = None
+        self.deadline = 0
+
+    def update(self, front, stamp, now):
+        if stamp != self.stamp:
+            if self.stamp is not None:
+                self.deadline = now + LAUNCH_SECONDS
+            self.stamp = stamp
+        if front is None or front[0] == self.task:
+            return False
+        task, name = front
+        launched = now < self.deadline
+        self.deadline = 0
+        previous, was_home = self.task, self.at_home
+        self.task, self.at_home = task, name == FALLBACK_HOME
+        new = task > self.newest
+        self.newest = max(self.newest, task)
+        if launched:
+            self.parents.pop(task, None)
+        elif new and previous is not None and not was_home:
+            self.parents[task] = previous
+        if previous is None or was_home:
+            return False
+        if self.at_home:
+            return True
+        if launched or new:
+            return False
+        return self.parents.get(previous) != task
+
+
 def emit(event, stream=None):
     stream = stream or sys.stdout
     stream.write(json.dumps(event, separators=(',', ':')) + '\n')
@@ -285,6 +345,74 @@ def binder_device():
     if not stat.S_ISCHR(os.stat(path).st_mode):
         raise Failure('Binder device is not a character device')
     return path, section.get('service_manager_protocol', ''), section.get('binder_protocol', '')
+
+
+class AndroidService:
+    def __init__(self, platform, name, interface):
+        import gbinder
+        if platform.getprop('ro.build.version.sdk') != TASK_SDK:
+            raise Failure('this Android version is not supported')
+        path, manager_protocol, binder_protocol = binder_device()
+        try:
+            manager = gbinder.ServiceManager(path, manager_protocol, binder_protocol)
+        except TypeError:
+            manager = gbinder.ServiceManager(path)
+        remote, _ = manager.get_service_sync(name)
+        if not remote:
+            raise Failure(f'Android {name} service is unavailable')
+        self.client = gbinder.Client(remote, interface)
+
+    def transact(self, code, *arguments):
+        request = self.client.new_request()
+        for kind, value in arguments:
+            getattr(request, 'append_' + kind)(value)
+        reply, status = self.client.transact_sync_reply(code, request)
+        if status:
+            raise Failure(f'Binder transaction {code} failed ({status})')
+        return reply.init_reader()
+
+    def call(self, code, *arguments):
+        reader = self.transact(code, *arguments)
+        ok, exception = reader.read_int32()
+        if not ok or exception:
+            raise Failure(f'Android rejected transaction {code} ({exception})')
+        return reader
+
+    def number(self, code, *arguments):
+        ok, value = self.call(code, *arguments).read_int32()
+        if not ok:
+            raise Failure(f'Android sent a short reply to transaction {code}')
+        return value
+
+
+class Tasks(AndroidService):
+    def __init__(self, platform):
+        super().__init__(platform, TASK_SERVICE, TASK_INTERFACE)
+
+    def front(self):
+        return parse_front(self.transact(TRANSACTION_FOCUSED_ROOT_TASK))
+
+    def remove_recent(self):
+        self.call(TRANSACTION_REMOVE_RECENT_TASKS)
+
+
+class Activities(AndroidService):
+    def __init__(self, platform):
+        super().__init__(platform, ACTIVITY_SERVICE, ACTIVITY_INTERFACE)
+
+    def force_stop(self, package):
+        self.call(TRANSACTION_FORCE_STOP, ('string16', package), ('int32', 0))
+
+
+class Packages(AndroidService):
+    def __init__(self, platform):
+        super().__init__(platform, PACKAGE_SERVICE, PACKAGE_INTERFACE)
+
+    def is_system(self, package):
+        uid = self.number(TRANSACTION_PACKAGE_UID, ('string16', package), ('int64', 0), ('int32', 0))
+        if uid < 0:
+            raise Failure(f'Android does not know {package}')
+        return bool(self.number(TRANSACTION_UID_FLAGS, ('int32', uid)) & FLAG_SYSTEM)
 
 
 class Platform:
@@ -363,27 +491,8 @@ class Platform:
                          integer=SETTINGS_GLOBAL).read_string16()
         return parse_handlers(text)
 
-    def removable(self):
-        _, stamp = self.call(TRANSACTION_SETTINGS_GET_INT, HANDLERS_SEQ_SETTING,
-                             integer=SETTINGS_GLOBAL).read_int32()
-        if not isinstance(stamp, int) or stamp <= 0:
-            return set()
-        text = self.call(TRANSACTION_SETTINGS_GET_STRING, REMOVABLE_SETTING,
-                         integer=SETTINGS_GLOBAL).read_string16()
-        return parse_removable(text)
-
-    def remove_report(self):
-        reply, reader = self.transact(TRANSACTION_SETTINGS_GET_STRING, REMOVE_SETTING, integer=SETTINGS_GLOBAL)
-        ok, length = reader.read_int32()
-        if not ok or length < 0:
-            return ''
-        again = reply.init_reader()
-        again.read_int32()
-        return again.read_string16()
-
     def remove(self, package):
-        self.call(TRANSACTION_LAUNCH_INTENT, REMOVE_APP_ACTION, 'package:' + package)
-        return 0
+        self.screen(UNINSTALL_ACTION, 'package:' + package)
 
     def prepare(self, window='Waydroid'):
         if window:
@@ -391,9 +500,14 @@ class Platform:
         self.call(TRANSACTION_SETTINGS_PUT_INT, 'device_provisioned', integer=SETTINGS_GLOBAL, trailing_integer=1)
         self.call(TRANSACTION_SETTINGS_PUT_INT, 'user_setup_complete', integer=SETTINGS_SECURE, trailing_integer=1)
 
+    def announce(self):
+        self.call(TRANSACTION_SETTINGS_PUT_INT, LAUNCH_SEQ_SETTING, integer=SETTINGS_GLOBAL,
+                  trailing_integer=time.monotonic_ns() // 1000000 % 2147483647 or 1)
+
     def view(self, package, url):
         multi = self.multi_window()
         self.prepare(None if multi else 'Waydroid')
+        self.announce()
         self.call(TRANSACTION_LAUNCH_INTENT, VIEW_ACTION, view_target(package, url))
         if multi:
             self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', package)
@@ -403,6 +517,7 @@ class Platform:
     def screen(self, action, data=''):
         multi = self.multi_window()
         self.prepare(None if multi else 'Waydroid')
+        self.announce()
         self.call(TRANSACTION_LAUNCH_INTENT, action, data)
         if multi:
             self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', SETTINGS_PACKAGE)
@@ -417,6 +532,7 @@ class Platform:
         self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', package if multi else 'Waydroid')
         self.call(TRANSACTION_SETTINGS_PUT_INT, 'device_provisioned', integer=SETTINGS_GLOBAL, trailing_integer=1)
         self.call(TRANSACTION_SETTINGS_PUT_INT, 'user_setup_complete', integer=SETTINGS_SECURE, trailing_integer=1)
+        self.announce()
         self.call(TRANSACTION_LAUNCH_APP, package)
         self.call(TRANSACTION_SETTINGS_PUT_STRING, 'policy_control', immersive_policy(multi),
                   integer=SETTINGS_GLOBAL)
@@ -527,18 +643,50 @@ def watch():
         except (BrokenPipeError, OSError):
             stop()
 
+    back = {'tasks': None, 'watch': BackWatch()}
+
+    def poll_front():
+        try:
+            if state['platform'] is None:
+                state['platform'] = Platform()
+            if back['tasks'] is None:
+                if state['platform'].getprop('ro.build.version.sdk') != TASK_SDK:
+                    return
+                back['tasks'] = Tasks(state['platform'])
+                back['watch'] = BackWatch()
+            front = back['tasks'].front()
+            _, stamp = state['platform'].call(TRANSACTION_SETTINGS_GET_INT, LAUNCH_SEQ_SETTING,
+                                              integer=SETTINGS_GLOBAL).read_int32()
+            if back['watch'].update(front, stamp, time.monotonic()) and not state['platform'].multi_window():
+                emit({'event': 'idle', 'left': True})
+        except (BrokenPipeError, OSError):
+            stop()
+        except Exception as error:
+            state['platform'] = None
+            back['tasks'] = None
+            if not back.get('warned'):
+                back['warned'] = True
+                try:
+                    emit({'event': 'note', 'message': f'front reading failed: {type(error).__name__}: {error}'[:200]})
+                except (BrokenPipeError, OSError):
+                    stop()
+
     if not manager.is_present():
         raise Failure('Android service manager is not running')
     presence()
     handle = manager.add_presence_handler(presence)
     next_poll = time.monotonic() + IDLE_POLL_MS / 1000
     next_tasks = time.monotonic()
+    next_front = time.monotonic()
     while outcome['running']:
         while context.pending():
             context.iteration(False)
         if time.monotonic() >= next_tasks:
             poll_tasks()
             next_tasks = time.monotonic() + TASKS_POLL_MS / 1000
+        if outcome['running'] and time.monotonic() >= next_front:
+            poll_front()
+            next_front = time.monotonic() + FRONT_POLL_MS / 1000
         if outcome['running'] and time.monotonic() >= next_poll:
             poll_idle()
             next_poll = time.monotonic() + IDLE_POLL_MS / 1000
@@ -547,12 +695,14 @@ def watch():
     return outcome['status']
 
 
-def close_all(platform):
-    platform.call(TRANSACTION_LAUNCH_INTENT, CLOSE_APPS_ACTION, '')
+def close_all(platform, tasks):
+    platform.announce()
+    tasks.remove_recent()
 
 
-def close_one(platform, package):
-    platform.call(TRANSACTION_LAUNCH_INTENT, CLOSE_APPS_ACTION, 'package:' + package)
+def close_one(platform, activities, package):
+    platform.announce()
+    activities.force_stop(package)
 
 
 def main(argv):
@@ -578,7 +728,7 @@ def main(argv):
             except Exception:
                 handlers = {}
             try:
-                removable = platform.removable()
+                removable = removable_packages(Packages(platform), [app['packageName'] for app in apps])
             except Exception:
                 removable = set()
             print(json.dumps({'apps': catalogue(apps, icon_reader=patient_icon_reader(), handlers=handlers,
@@ -589,10 +739,10 @@ def main(argv):
             signal.alarm(REMOVE_LIMIT)
             try:
                 platform = Platform()
-                if argv[1] not in platform.removable():
+                if argv[1] not in removable_packages(Packages(platform), [argv[1]]):
                     print(json.dumps({'removed': False, 'detail': 'this application is part of Android'}))
                     return 2
-                outcome = remove_package(platform, argv[1])
+                outcome = remove_package(platform, Tasks(platform), argv[1])
             except (Failure, OSError) as error:
                 print(json.dumps({'removed': False, 'detail': str(error)[:120]}))
                 return 1
@@ -630,11 +780,13 @@ def main(argv):
             print(json.dumps({'launched': argv[1]}))
             return 0
         if len(argv) == 2 and argv[0] == 'close' and valid_package(argv[1]) and argv[1] not in HIDDEN:
-            close_one(Platform(), argv[1])
+            platform = Platform()
+            close_one(platform, Activities(platform), argv[1])
             print(json.dumps({'closed': argv[1]}))
             return 0
         if argv == ['close-all']:
-            close_all(Platform())
+            platform = Platform()
+            close_all(platform, Tasks(platform))
             print(json.dumps({'closed': 'all'}))
             return 0
         print('android-apps: usage: list | launch PACKAGE | view PACKAGE URL | remove PACKAGE | close PACKAGE | close-all | keyboard HUE SATURATION | watch', file=sys.stderr)

@@ -47,10 +47,10 @@ class KeyboardTests(unittest.TestCase):
             module.android = original
         return commands
 
-    def test_droplet_is_enabled_and_selected(self):
-        commands = self.run_with('com.android.inputmethod.latin/.LatinIME\ncom.openwave.tinh/.DropletService')
-        self.assertEqual(commands[1:], [('/system/bin/ime', 'enable', 'com.openwave.tinh/.DropletService'),
-                                        ('/system/bin/ime', 'set', 'com.openwave.tinh/.DropletService')])
+    def test_the_openwave_keyboard_is_enabled_and_selected(self):
+        commands = self.run_with('com.android.inputmethod.latin/.LatinIME\ncom.openwave.keyboard/.OpenWaveKeyboardService')
+        self.assertEqual(commands[1:], [('/system/bin/ime', 'enable', 'com.openwave.keyboard/.OpenWaveKeyboardService'),
+                                        ('/system/bin/ime', 'set', 'com.openwave.keyboard/.OpenWaveKeyboardService')])
 
     def test_an_older_helper_keeps_the_android_keyboard(self):
         self.assertEqual(len(self.run_with('com.android.inputmethod.latin/.LatinIME')), 1)

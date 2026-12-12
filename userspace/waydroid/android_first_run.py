@@ -11,7 +11,7 @@ SETUP_WIZARDS = ('com.google.android.setupwizard', 'org.lineageos.setupwizard')
 DISABLED_PACKAGES = SETUP_WIZARDS
 HOME_PACKAGE = 'com.openwave.tinh'
 HOME_ACTIVITY = HOME_PACKAGE + '/.MainActivity'
-KEYBOARD = HOME_PACKAGE + '/.DropletService'
+KEYBOARD = 'com.openwave.keyboard/.OpenWaveKeyboardService'
 NAVBAR_OVERLAY = 'com.android.shell:OpenWaveNavBackV2'
 NAVBAR_FABRICATE = ('/system/bin/cmd', 'overlay', 'fabricate', '--target', 'com.android.systemui',
                     '--name', 'OpenWaveNavBackV2', 'com.android.systemui:string/config_navBarLayout',
