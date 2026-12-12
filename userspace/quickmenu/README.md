@@ -79,5 +79,3 @@ cmake -S userspace/quickmenu/tests -B out/os-build/quickmenu-tests -DCMAKE_PREFI
 cmake -S OceanLauncher/OceanSettings/tests/quickmenu -B out/os-build/quickmenu-module-tests -DCMAKE_PREFIX_PATH=$OPENWAVE_SDK
 cmake -S OceanLauncher/OceanLauncher/tests/quickmenu-panel -B out/os-build/quickmenu-panel-tests -DCMAKE_PREFIX_PATH=$OPENWAVE_SDK
 ```
-
-The boot check is `scripts/test-openwave-boot.py --quickmenu` against an image that contains the new launcher.

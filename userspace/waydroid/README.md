@@ -27,8 +27,5 @@ duplicate D-Bus activation. Its recovered source is preserved in `legacy/`.
 `build-openwave kernel`, using `out/linux-waydroid` by default.
 `kernel-requirements.txt` lists the values checked after Kconfig resolves
 dependencies. `audit.py` checks the same requirements in a built configuration.
-`scripts/test-openwave-boot.py --waydroid` uses an immutable snapshot, bounded
-guest probes, enforcing SELinux and a separate `waydroid.json` report. It returns
-failure when Android framework readiness is absent, even if native OpenWave boots.
 
 See [the current audit and evidence](../../docs/WAYDROID-INTEGRATION-AUDIT.md).
