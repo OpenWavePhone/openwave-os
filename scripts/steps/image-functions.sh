@@ -20,7 +20,7 @@ LABELED_DATA="${TEMP_DATA}.labeled"
 trap 'rm -rf -- "$TREES" "$TEMP_IMAGE" "$LABELED_IMAGE" "$TEMP_DATA" "$LABELED_DATA"' EXIT
 python3 "$ROOT/scripts/split-rootfs.py" "$RUNTIME" "$TREES/system" "$TREES/data"
 truncate -s "${OPENWAVE_IMAGE_SIZE:-2G}" "$TEMP_IMAGE"
-truncate -s "${OPENWAVE_DATA_SIZE:-4G}" "$TEMP_DATA"
+truncate -s "${OPENWAVE_DATA_SIZE:-16G}" "$TEMP_DATA"
 OPENWAVE_IMAGE_BUILDER_UID="$(id -u)" OPENWAVE_IMAGE_BUILDER_GID="$(id -g)" fakeroot -- bash -Eeuo pipefail -c '
     python3 "$5" "$1" --data-tree "$3" --accounts "$3/SystemData/var/lib/openwave-accounts/passwd"
     if [[ -x "$1/usr/libexec/dbus-daemon-launch-helper" ]]; then
