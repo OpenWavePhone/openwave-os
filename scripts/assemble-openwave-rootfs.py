@@ -159,7 +159,7 @@ def runtime_path(rel):
 
 
 def source_file_allowed(source_index, rel):
-    if rel.parts[:3] == ('usr', 'libexec', 'wpe-webkit-2.0') and source_index != 3:
+    if rel.parts[:3] == ('usr', 'libexec', 'wpe-webkit-2.0') and source_index != 2:
         return False
     return not (source_index > 0 and rel.parts[:2] in (('etc', 'selinux'), ('etc', 'runlevels')))
 
