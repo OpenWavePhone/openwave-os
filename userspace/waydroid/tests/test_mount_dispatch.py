@@ -56,6 +56,10 @@ class DispatchTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(translate(command[0], list(command[1:]), MOUNTINFO), operation)
 
+    def test_ext4_system_mount_is_unmounted_as_system(self):
+        mountinfo = MOUNTINFO.splitlines()[0].replace(' erofs ', ' ext4 ')
+        self.assertEqual(translate('umount', [R], mountinfo), ['--unmount-system'])
+
     def test_upstream_teardown_order_maps_each_layer(self):
         state, seen = MOUNTINFO, []
         for point in sorted(dispatch.top_mounts(MOUNTINFO).keys() | {R, V}, reverse=True):
