@@ -76,9 +76,37 @@ TRANSITION_SOURCES = {
 }
 
 
+def policy_extensions():
+    """Directories named by OPENWAVE_POLICY_EXTENSIONS (colon separated).
+
+    An extension adds services without touching this tree. Each directory may hold
+    domains.json ({name: {"path": ..., "from": [...]}}), file_contexts and any number of *.cil files.
+    """
+    return [Path(entry).resolve(strict=True) for entry in os.environ.get('OPENWAVE_POLICY_EXTENSIONS', '').split(':') if entry]
+
+
+def extension_file(directory, name):
+    path = directory / name
+    return path if path.is_file() else None
+
+
+EXTENSIONS = policy_extensions()
+for _directory in EXTENSIONS:
+    _domains = extension_file(_directory, 'domains.json')
+    for _name, _entry in (json.loads(_domains.read_text()) if _domains else {}).items():
+        if _name in DOMAINS:
+            raise SystemExit(f'Policy extension {_directory} redefines the service domain {_name}')
+        DOMAINS[_name] = (Path(_entry['path']).name, _entry['path'])
+        TRANSITION_SOURCES[_name] = tuple(_entry['from'])
+
+
 def render_services_cil():
     lines = []
     contexts = (SOURCE / 'file_contexts').read_text()
+    for directory in EXTENSIONS:
+        extra = extension_file(directory, 'file_contexts')
+        if extra:
+            contexts += extra.read_text()
     if set(TRANSITION_SOURCES) != set(DOMAINS):
         raise ValueError('every generated service domain needs explicit transition sources')
     for name, (_, path) in DOMAINS.items():
@@ -107,6 +135,9 @@ def policy_inputs():
              SOURCE / 'file_contexts', SOURCE / 'config',
              SOURCE / 'tests/inspect_qa_policy.c',
              SOURCE / 'tests/test_file_contexts.py']
+    for directory in EXTENSIONS:
+        paths.extend(path for path in sorted(directory.iterdir())
+                     if path.is_file() and (path.suffix == '.cil' or path.name in ('domains.json', 'file_contexts')))
     paths.extend((ROOT / 'linux/security/selinux/include').glob('*.h'))
     sepol = ROOT / 'third_party/libsepol-3.11'
     paths.extend(path for base in (sepol / 'src', sepol / 'include', sepol / 'cil')
@@ -115,7 +146,7 @@ def policy_inputs():
                       or path.name in ('Makefile', 'Kbuild')))
     paths.extend(path for path in sepol.iterdir()
                  if path.is_file() and path.name in ('VERSION', 'Makefile'))
-    return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+    return {(str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sorted(set(paths))}
 
 
@@ -194,8 +225,9 @@ def build(sdk, triple, stage, output):
     write_if_changed(domains, services_cil)
     policy = output / 'policy.35'
     temporary = output / 'policy.tmp'
+    extension_cil = [str(path) for directory in EXTENSIONS for path in sorted(directory.glob('*.cil'))]
     subprocess.run([str(compiler), str(temporary), str(kernel), str(domains),
-                    str(SOURCE / 'openwave.cil')], check=True)
+                    str(SOURCE / 'openwave.cil'), *extension_cil], check=True)
     temporary.replace(policy)
     inspector = output / 'inspect-qa-policy'
     subprocess.run([cc, '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(native / 'include'),

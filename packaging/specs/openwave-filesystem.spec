@@ -13,11 +13,14 @@ AutoReqProv:    no
 %description
 Owns the directories shared by the native OpenWave system service packages:
 the immutable service tree /System/Services on the system image, the mount
-points of the userdata image, and the tmpfiles rule that provisions
-/Data/System/Services for persistent service data.
+points of the userdata image, the tmpfiles rule that provisions
+/Data/System/Services for persistent service data, and the package-managed
+extension directories /etc/openwave/identity.d (service identity records read
+by identityd) and /etc/openwave/permissions.d (permissions added to permissiond).
 
 %install
-mkdir -p %{buildroot}%{_ow_servicesdir} %{buildroot}%{_ow_datadir} %{buildroot}%{_ow_applicationsdir}
+mkdir -p %{buildroot}%{_ow_servicesdir} %{buildroot}%{_ow_datadir} %{buildroot}%{_ow_applicationsdir} \
+    %{buildroot}/etc/openwave/identity.d %{buildroot}/etc/openwave/permissions.d
 cp -a %{_ow_stage}/. %{buildroot}/
 
 %files
@@ -25,4 +28,7 @@ cp -a %{_ow_stage}/. %{buildroot}/
 %dir %attr(0755,root,root) %{_ow_servicesdir}
 %dir %attr(0755,root,root) %{_ow_datadir}
 %dir %attr(0755,root,root) %{_ow_applicationsdir}
+%dir %attr(0755,root,root) /etc/openwave
+%dir %attr(0755,root,root) /etc/openwave/identity.d
+%dir %attr(0755,root,root) /etc/openwave/permissions.d
 %attr(0644,root,root) %{_ow_tmpfilesdir}/openwave-system-data.conf
