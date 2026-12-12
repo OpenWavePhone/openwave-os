@@ -21,6 +21,10 @@ build $builddir/step/check-sources: plain
   run = python3 -B scripts/sync-sources.py --check
 build check-sources: phony $builddir/step/check-sources
 
+build $builddir/step/prebuilt-sdk: plain
+  name = prebuilt-sdk
+  run = bash scripts/steps/prebuilt-sdk.sh
+build prebuilt-sdk: phony $builddir/step/prebuilt-sdk
 
 build $builddir/step/llvm-patch: step
   name = llvm-patch
@@ -227,15 +231,15 @@ build $builddir/step/image: plain
   run = bash scripts/make-image.sh
 build image: phony $builddir/step/image
 
-build $builddir/all/llvm: step
-  name = llvm
-  run = bash scripts/steps/llvm.sh
-build $builddir/all/sysroot: step || $builddir/all/llvm
 build $builddir/step/disks: plain
   name = disks
   run = bash scripts/steps/disks.sh
 build disks: phony $builddir/step/disks
 
+build $builddir/all/llvm: step
+  name = llvm
+  run = bash scripts/steps/llvm.sh
+build $builddir/all/sysroot: step || $builddir/all/llvm
   name = sysroot
   run = bash scripts/steps/sysroot.sh
 build $builddir/all/graphics: step || $builddir/all/sysroot
