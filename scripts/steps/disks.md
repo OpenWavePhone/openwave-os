@@ -36,13 +36,12 @@ root=/dev/vda ro rootfstype=ext4 init=/sbin/init security=selinux selinux=1 enfo
 From the repository root:
 
 ```sh
-./run-openwave run --window --image out/disk/system.img --data-image out/disk/userdata.img \
-    --memory 4096 --append 'ro security=selinux selinux=1 enforcing=1 init=/sbin/init'
+./run-openwave run --window
 ```
 
-The runner attaches the system disk read-write, so a second copy of QEMU on the same file is refused. Use a copy of `userdata.img` if you want to keep the original clean.
+With no `--image` the runner uses `out/disk/system.img` and `out/disk/userdata.img`. It mounts the system disk read-only with SELinux enforcing, and writes only to the userdata disk. Use `--data-image` with a copy of `userdata.img` if you want to keep the original clean.
 
-It starts QEMU without a network card. The guest gets internet only through a host USB Wi-Fi adapter (Samsung 04e8:2018 is detected automatically); give QEMU access to it first with the `setfacl` command the runner prints. While QEMU holds the adapter, the host cannot use it.
+It starts QEMU without a network card. The guest gets internet only through a host USB Wi-Fi adapter (Samsung 04e8:2018 is detected automatically); give QEMU access to it first with the `setfacl` command the runner prints. While QEMU holds the adapter, the host cannot use it. Without an adapter, add `--usb-wifi none`; the guest then has no network.
 
 Keep the default 544x960 resolution: the image's `/etc/openwave/kms.json` is set to that mode, and any other size makes the shell fall back to a landscape layout.
 

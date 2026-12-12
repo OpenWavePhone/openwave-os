@@ -36,10 +36,10 @@ Usage: ninja TARGET...
   tzdata                Install time zone data into runtime staging
   rootfs                Assemble runtime files into rootfs
   image                 Build a new image into out/images/ if rootfs changed
+  disks                 Rebuild userspace and rootfs, then write system.img and userdata.img to out/disk
 
 Commands that take arguments are scripts:
 
-  disks                 Rebuild userspace and rootfs, then write system.img and userdata.img to out/disk
   scripts/make-image.sh ROOTFS NEW_IMAGE
   scripts/watch-images.sh [--interval SECONDS] [--settle SECONDS] [--once]
   scripts/android-package.sh IMAGES
