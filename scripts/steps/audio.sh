@@ -7,7 +7,7 @@ source "$ROOT/env.sh" --build
 prepare_llvm
 TARGET="$OPENWAVE_SYSROOT"
 if [[ "${1:-all}" != engine ]]; then
-    "$ROOT/scripts/build-mesa.sh"
+    bash "$ROOT/scripts/build-mesa.sh"
 fi
 JOBS="${OPENWAVE_BUILD_JOBS:-4}"
 mkdir -p "$ROOT/out" "$ROOT/third_party"
