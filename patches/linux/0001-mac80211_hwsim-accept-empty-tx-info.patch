@@ -1,0 +1,28 @@
+diff --git a/drivers/net/wireless/virtual/mac80211_hwsim_main.c b/drivers/net/wireless/virtual/mac80211_hwsim_main.c
+index 8c634cada5dd..af4d50b78bcb 100644
+--- a/drivers/net/wireless/virtual/mac80211_hwsim_main.c
++++ b/drivers/net/wireless/virtual/mac80211_hwsim_main.c
+@@ -870,9 +870,9 @@ static const struct nla_policy hwsim_genl_policy[HWSIM_ATTR_MAX + 1] = {
+ 	[HWSIM_ATTR_FLAGS] = { .type = NLA_U32 },
+ 	[HWSIM_ATTR_RX_RATE] = { .type = NLA_U32 },
+ 	[HWSIM_ATTR_SIGNAL] = { .type = NLA_U32 },
+-	[HWSIM_ATTR_TX_INFO] =
+-		NLA_POLICY_EXACT_LEN(IEEE80211_TX_MAX_RATES *
+-				     sizeof(struct hwsim_tx_rate)),
++	[HWSIM_ATTR_TX_INFO] = { .type = NLA_BINARY,
++				 .len = IEEE80211_TX_MAX_RATES *
++					sizeof(struct hwsim_tx_rate)},
+ 	[HWSIM_ATTR_COOKIE] = { .type = NLA_U64 },
+ 	[HWSIM_ATTR_CHANNELS] = { .type = NLA_U32 },
+ 	[HWSIM_ATTR_RADIO_ID] = { .type = NLA_U32 },
+@@ -6357,6 +6357,10 @@ static int hwsim_tx_info_frame_received_nl(struct sk_buff *skb_2,
+ 	    !info->attrs[HWSIM_ATTR_TX_INFO])
+ 		goto out;
+ 
++	if (nla_len(info->attrs[HWSIM_ATTR_TX_INFO]) !=
++	    IEEE80211_TX_MAX_RATES * sizeof(*tx_attempts))
++		goto out;
++
+ 	src = (void *)nla_data(info->attrs[HWSIM_ATTR_ADDR_TRANSMITTER]);
+ 	hwsim_flags = nla_get_u32(info->attrs[HWSIM_ATTR_FLAGS]);
+ 	ret_skb_cookie = nla_get_u64(info->attrs[HWSIM_ATTR_COOKIE]);
