@@ -64,10 +64,12 @@ class AndroidAppsTests(unittest.TestCase):
         self.assertEqual(by_package['org.mozilla.firefox']['schemes'], ['http', 'https'])
         self.assertNotIn('schemes', by_package['com.android.deskclock'])
 
-    def test_removable_packages_are_parsed_and_validated(self):
-        self.assertEqual(apps.parse_removable('org.a.one,../x,org.lineageos.setupwizard,com.b.two,bad'), {'org.a.one', 'com.b.two'})
-        self.assertEqual(apps.parse_removable(None), set())
-        self.assertEqual(apps.parse_removable('a.b,' * 40000), set())
+    def test_only_apps_that_are_not_part_of_android_are_removable(self):
+        class Packages:
+            def is_system(self, package): return package.startswith('com.android.')
+
+        names = ['org.a.one', 'com.android.clock', 'org.lineageos.setupwizard', '../x']
+        self.assertEqual(apps.removable_packages(Packages(), names), {'org.a.one'})
 
     def test_catalogue_marks_only_removable_apps(self):
         result = apps.catalogue([entry('org.mozilla.firefox', 'Firefox'), entry('com.android.deskclock', 'Clock')],
@@ -76,75 +78,57 @@ class AndroidAppsTests(unittest.TestCase):
         self.assertTrue(by_package['org.mozilla.firefox']['removable'])
         self.assertNotIn('removable', by_package['com.android.deskclock'])
 
-    def test_remove_succeeds_when_the_package_disappears_whatever_the_code(self):
-        class Fake:
-            def __init__(self): self.calls = 0
-            def remove_report(self): return ''
-            def remove(self, package): return 1
-            def apps(self):
-                self.calls += 1
-                return [{'packageName': 'org.a.one'}] if self.calls < 3 else [{'packageName': 'org.b.two'}]
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None)
-        self.assertEqual(result, {'removed': True, 'code': 1})
+    ASKING = (9, 'com.android.packageinstaller/com.android.packageinstaller.UninstallerActivity')
+    BEHIND = (1, apps.FALLBACK_HOME)
 
-    def test_remove_reports_a_package_that_stays_installed(self):
-        class Fake:
-            def remove_report(self): return ''
-            def remove(self, package): return -1
-            def apps(self): return [{'packageName': 'org.a.one'}]
+    def remove(self, fronts, installed=lambda polls: True):
+        state = {'polls': 0}
+        steps = iter(fronts)
+        last = [None]
+
+        class Platform:
+            def remove(self, package): pass
+
+            def apps(self):
+                state['polls'] += 1
+                return [{'packageName': 'org.a.one'}] if installed(state['polls']) else []
+
+        class Tasks:
+            def front(self):
+                last[0] = next(steps, last[0])
+                if isinstance(last[0], Exception):
+                    raise last[0]
+                return last[0]
+
         ticks = iter(range(0, 10000))
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None, clock=lambda: next(ticks))
-        self.assertEqual(result['removed'], False)
-        self.assertEqual(result['code'], -1)
-        self.assertIn('did not answer', result['detail'])
+        return apps.remove_package(Platform(), Tasks(), 'org.a.one', sleep=lambda seconds: None,
+                                   clock=lambda: next(ticks))
+
+    def test_remove_succeeds_when_the_package_disappears(self):
+        self.assertEqual(self.remove([self.ASKING], installed=lambda polls: polls < 3), {'removed': True})
+
+    def test_closing_the_question_without_removing_is_a_cancel(self):
+        self.assertEqual(self.remove([self.BEHIND, self.ASKING, self.ASKING, self.BEHIND]),
+                         {'removed': False, 'cancelled': True})
+
+    def test_a_removal_that_finishes_after_the_question_is_not_a_cancel(self):
+        self.assertEqual(self.remove([self.ASKING, self.BEHIND], installed=lambda polls: polls < 4),
+                         {'removed': True})
+
+    def test_remove_reports_that_android_never_asked(self):
+        result = self.remove([self.BEHIND])
+        self.assertEqual(result['detail'], 'Android did not ask for confirmation')
+
+    def test_remove_gives_up_on_an_unanswered_question(self):
+        result = self.remove([self.ASKING, apps.Failure('gone'), None])
+        self.assertEqual(result['detail'], 'Android did not answer in time')
 
     def test_remove_reports_android_rejecting_the_call(self):
-        class Fake:
-            def remove_report(self): return ''
+        class Platform:
             def remove(self, package): raise apps.Failure('Android rejected transaction 13 (-1)')
-            def apps(self): return []
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None)
+
+        result = apps.remove_package(Platform(), None, 'org.a.one')
         self.assertEqual(result, {'removed': False, 'detail': 'Android rejected transaction 13 (-1)'})
-
-    def test_remove_stops_at_once_when_the_user_cancels(self):
-        class Fake:
-            def __init__(self): self.reports = iter(['', 'org.a.one,3,1700'])
-            def remove_report(self): return next(self.reports, 'org.a.one,3,1700')
-            def remove(self, package): return 0
-            def apps(self): return [{'packageName': 'org.a.one'}]
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None)
-        self.assertEqual(result, {'removed': False, 'cancelled': True})
-
-    def test_remove_reports_a_refusal_with_the_status(self):
-        class Fake:
-            def __init__(self): self.reports = iter(['', 'org.a.one,2,1700'])
-            def remove_report(self): return next(self.reports, 'org.a.one,2,1700')
-            def remove(self, package): return 0
-            def apps(self): return [{'packageName': 'org.a.one'}]
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None)
-        self.assertEqual(result['removed'], False)
-        self.assertEqual(result['code'], 2)
-
-    def test_an_old_report_for_the_same_package_is_ignored(self):
-        class Fake:
-            def __init__(self): self.calls = 0
-            def remove_report(self): return 'org.a.one,3,1000'
-            def remove(self, package): return 0
-            def apps(self):
-                self.calls += 1
-                return [{'packageName': 'org.a.one'}] if self.calls < 3 else []
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None)
-        self.assertEqual(result, {'removed': True, 'code': 0})
-
-    def test_a_report_for_another_package_is_ignored(self):
-        class Fake:
-            def __init__(self): self.reports = iter(['', 'org.b.two,3,1700'])
-            def remove_report(self): return next(self.reports, 'org.b.two,3,1700')
-            def remove(self, package): return 0
-            def apps(self): return [{'packageName': 'org.a.one'}]
-        ticks = iter(range(0, 10000))
-        result = apps.remove_package(Fake(), 'org.a.one', sleep=lambda seconds: None, clock=lambda: next(ticks))
-        self.assertIn('did not answer', result['detail'])
 
     def test_a_crash_while_removing_is_reported_with_its_location(self):
         try:
@@ -159,53 +143,6 @@ class AndroidAppsTests(unittest.TestCase):
         with self.assertRaises(apps.Failure):
             apps.remove_timed_out(14, None)
         self.assertIn('signal.signal(signal.SIGALRM, remove_timed_out)', SOURCE.read_text())
-
-    def test_an_unset_remove_report_is_never_read_as_a_string(self):
-        class Reader:
-            def __init__(self, values):
-                self.values = list(values)
-
-            def read_int32(self):
-                return True, self.values.pop(0)
-
-            def read_string16(self):
-                raise AssertionError('reading a null string16 crashes the binder binding')
-
-        class Reply:
-            def __init__(self, values):
-                self.values = values
-
-            def init_reader(self):
-                return Reader(self.values)
-
-        platform = object.__new__(apps.Platform)
-        platform.transact = lambda *args, **kwargs: (Reply([0, -1]), Reader([-1]))
-        self.assertEqual(platform.remove_report(), '')
-
-    def test_a_set_remove_report_is_read_after_the_length_check(self):
-        class Reader:
-            def __init__(self, values, text):
-                self.values = list(values)
-                self.text = text
-
-            def read_int32(self):
-                return True, self.values.pop(0)
-
-            def read_string16(self):
-                return self.text
-
-        class Reply:
-            def init_reader(self):
-                return Reader([0], 'pkg.name,0,5')
-
-        platform = object.__new__(apps.Platform)
-        platform.transact = lambda *args, **kwargs: (Reply(), Reader([12], ''))
-        self.assertEqual(platform.remove_report(), 'pkg.name,0,5')
-
-    def test_remove_reports_are_parsed_strictly(self):
-        self.assertEqual(apps.parse_remove_report('org.a.one,0,17'), ('org.a.one', 0, 17))
-        for bad in ('', None, 'org.a.one,x,1', 'org.a.one,0', '../x,0,1', 'a,b,c,d', 'org.a.one,0,1' + 'x' * 300):
-            self.assertIsNone(apps.parse_remove_report(bad), bad)
 
     def test_only_allowed_links_are_accepted(self):
         for good, token in (('https://example.com/a?b=c', 'https'), ('http://example.com', 'http'), ('mailto:a@example.com', 'mailto'),
@@ -289,13 +226,13 @@ class PatientIconTests(unittest.TestCase):
 
 
 class RemoveIntentTests(unittest.TestCase):
-    def test_remove_asks_tinh_through_a_fixed_intent(self):
+    def test_remove_shows_androids_own_uninstall_question_on_screen(self):
         calls = []
 
         platform = apps.Platform.__new__(apps.Platform)
-        platform.call = lambda code, *strings, **options: calls.append((code, strings, options))
-        self.assertEqual(apps.Platform.remove(platform, 'org.mozilla.firefox'), 0)
-        self.assertEqual(calls, [(13, ('com.openwave.tinh.action.REMOVE_APP', 'package:org.mozilla.firefox'), {})])
+        platform.screen = lambda action, data='': calls.append((action, data))
+        apps.Platform.remove(platform, 'org.mozilla.firefox')
+        self.assertEqual(calls, [('android.intent.action.DELETE', 'package:org.mozilla.firefox')])
 
 
 class WindowModeTests(unittest.TestCase):
@@ -335,6 +272,13 @@ class WindowModeTests(unittest.TestCase):
         self.assertLess(codes.index(apps.TRANSACTION_LAUNCH_INTENT),
                         platform.sent.index((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'org.mozilla.firefox')))
         self.assertNotIn((apps.TRANSACTION_SETPROP, 'waydroid.active_apps', 'Waydroid'), platform.sent)
+
+    def test_view_asks_openland_to_open_the_link_in_the_chosen_app(self):
+        platform = self.platform(False)
+        platform.view('org.mozilla.firefox', 'https://example.com/')
+        self.assertIn((apps.TRANSACTION_LAUNCH_INTENT, 'com.openwave.openland.action.OPEN',
+                       apps.view_target('org.mozilla.firefox', 'https://example.com/')), platform.sent)
+        self.assertIn('com.openwave.openland', apps.HIDDEN)
 
     def test_app_info_screen_opens_android_settings_for_one_package(self):
         platform = self.platform(True)
@@ -397,16 +341,64 @@ class UserMonitorTests(unittest.TestCase):
         self.assertEqual(stream.getvalue(), '{"event":"unlocked"}\n')
 
 
-class CloseAllTests(unittest.TestCase):
-    def test_close_all_is_one_fixed_intent(self):
+class CloseTests(unittest.TestCase):
+    def recorder(self):
         calls = []
 
-        class Platform:
-            def call(self, code, *strings, **options):
-                calls.append((code, strings, options))
+        class Recorder:
+            def announce(self): calls.append('announce')
+            def force_stop(self, package): calls.append(('force_stop', package))
+            def remove_recent(self): calls.append('remove_recent')
 
-        apps.close_all(Platform())
-        self.assertEqual(calls, [(13, ('com.openwave.tinh.action.CLOSE_APPS', ''), {})])
+        return calls, Recorder()
+
+    def test_close_one_stops_that_package_after_announcing_it(self):
+        calls, fake = self.recorder()
+        apps.close_one(fake, fake, 'com.android.calculator2')
+        self.assertEqual(calls, ['announce', ('force_stop', 'com.android.calculator2')])
+
+    def test_close_all_clears_androids_recent_tasks(self):
+        calls, fake = self.recorder()
+        apps.close_all(fake, fake)
+        self.assertEqual(calls, ['announce', 'remove_recent'])
+
+
+class BinderServiceTests(unittest.TestCase):
+    class Reader:
+        def __init__(self, numbers):
+            self.numbers = iter(numbers)
+
+        def read_int32(self):
+            value = next(self.numbers, None)
+            return (value is not None), value
+
+    def service(self, cls, replies):
+        sent = []
+        service = cls.__new__(cls)
+
+        def transact(code, *arguments):
+            sent.append((code,) + arguments)
+            return self.Reader(replies.pop(0))
+        service.transact = transact
+        return service, sent
+
+    def test_force_stop_names_the_package_for_the_owner(self):
+        service, sent = self.service(apps.Activities, [[0]])
+        service.force_stop('org.a.one')
+        self.assertEqual(sent, [(76, ('string16', 'org.a.one'), ('int32', 0))])
+
+    def test_a_system_flag_marks_part_of_android(self):
+        service, sent = self.service(apps.Packages, [[0, 10063], [0, 0x20c8bf45], [0, 10120], [0, 0x20c8bf44]])
+        self.assertTrue(service.is_system('com.android.clock'))
+        self.assertFalse(service.is_system('org.a.one'))
+        self.assertEqual(sent[:2], [(5, ('string16', 'com.android.clock'), ('int64', 0), ('int32', 0)),
+                                    (24, ('int32', 10063))])
+
+    def test_an_unknown_package_or_a_refusal_is_a_failure(self):
+        for replies in ([[0, -1]], [[-1]], [[]]):
+            service, _ = self.service(apps.Packages, replies)
+            with self.assertRaises(apps.Failure):
+                service.is_system('org.a.one')
 
 
 class IdleTests(unittest.TestCase):
@@ -422,6 +414,58 @@ class IdleTests(unittest.TestCase):
             self.assertEqual(apps.idle_event(value, 7), (None, 7))
 
 
+class BackTests(unittest.TestCase):
+    HOME = (1, apps.FALLBACK_HOME)
+
+    def watch(self, *steps):
+        watch = apps.BackWatch()
+        return [watch.update(front, stamp, now) for front, stamp, now in steps]
+
+    def test_back_to_the_empty_home_returns_once(self):
+        app = (5, 'com.android.settings/com.android.settings.Settings')
+        self.assertEqual(self.watch((self.HOME, 1, 0), (app, 2, 1), (app, 2, 20), (self.HOME, 2, 21),
+                                    (self.HOME, 2, 22)), [False, False, False, True, False])
+
+    def test_back_that_uncovers_an_older_app_returns(self):
+        first, second = (5, 'org.a/org.a.Main'), (6, 'org.b/org.b.Main')
+        self.assertEqual(self.watch((self.HOME, 1, 0), (first, 2, 1), (second, 3, 10), (first, 3, 30)),
+                         [False, False, False, True])
+
+    def test_switching_from_openwave_is_not_back(self):
+        first, second = (5, 'org.a/org.a.Main'), (6, 'org.b/org.b.Main')
+        self.assertEqual(self.watch((self.HOME, 1, 0), (first, 2, 1), (second, 3, 10), (first, 4, 30)),
+                         [False, False, False, False])
+
+    def test_back_inside_what_an_app_opened_stays_in_android(self):
+        first, child = (5, 'org.a/org.a.Main'), (6, 'org.b/org.b.View')
+        self.assertEqual(self.watch((self.HOME, 1, 0), (first, 2, 1), (child, 2, 20), (first, 2, 30),
+                                    (self.HOME, 2, 40)), [False, False, False, False, True])
+
+    def test_a_missing_task_keeps_the_last_one(self):
+        app = (5, 'org.a/org.a.Main')
+        self.assertEqual(self.watch((app, 1, 0), (None, 1, 1), (self.HOME, 1, 2)), [False, False, True])
+
+    def test_the_front_task_is_read_from_the_reply(self):
+        class Reader:
+            def __init__(self, numbers, names):
+                self.numbers, self.names = iter(numbers), iter(names)
+
+            def read_int32(self):
+                value = next(self.numbers, None)
+                return (value is not None), value
+
+            def read_string16(self):
+                return next(self.names)
+
+        reply = Reader([0, 1, 1, 0, 0, 720, 1600, 2, 7, 8, 2], ['org.a/org.a.Main', apps.FALLBACK_HOME])
+        self.assertEqual(apps.parse_front(reply), (8, apps.FALLBACK_HOME))
+        self.assertIsNone(apps.parse_front(Reader([0, 0], [])))
+        with self.assertRaises(apps.Failure):
+            apps.parse_front(Reader([0, 1, 1, 0], []))
+        with self.assertRaises(apps.Failure):
+            apps.parse_front(Reader([-1], []))
+
+
 class TasksTests(unittest.TestCase):
     def test_running_packages_are_validated_and_deduplicated(self):
         event = apps.tasks_event('com.android.calculator2,com.android.deskclock,com.android.calculator2')
@@ -432,13 +476,3 @@ class TasksTests(unittest.TestCase):
         self.assertEqual(apps.tasks_event(None)['packages'], [])
         self.assertEqual(apps.tasks_event('not a package,../etc,com.openwave.tinh,com.example.ok\n')['packages'], [])
         self.assertEqual(apps.tasks_event('com.example.ok,' + 'x' * 5000)['packages'], [])
-
-    def test_close_one_is_a_fixed_intent_with_the_package(self):
-        calls = []
-
-        class Platform:
-            def call(self, code, *strings, **options):
-                calls.append((code, strings, options))
-
-        apps.close_one(Platform(), 'com.android.calculator2')
-        self.assertEqual(calls, [(13, ('com.openwave.tinh.action.CLOSE_APPS', 'package:com.android.calculator2'), {})])
