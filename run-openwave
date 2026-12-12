@@ -37,7 +37,10 @@ Options:
   --root PATH       OpenWave repository root
   --kernel PATH     Kernel bzImage path (default: out/linux/arch/x86/boot/bzImage)
   --image PATH      OpenWave root filesystem image
+                    Default: out/disk/system.img (from ninja disks), else OpenWave.img
   --data-image PATH OpenWave userdata image (second disk, mounted at /Data; raw)
+                    Default: out/disk/userdata.img when the default system disk is used
+                    With a data image the system disk is mounted read-only with SELinux enforcing
   --image-format FORMAT  Root image format: raw or qcow2 (default: raw)
   --memory MB       Guest RAM in MiB (default: 2048)
   --cpus N          Guest vCPU count (default: 4)
@@ -262,7 +265,15 @@ fi
 
 ROOT="$(readlink -f "$ROOT")"
 KERNEL="${KERNEL:-$ROOT/out/linux/arch/x86/boot/bzImage}"
+SPLIT_DISKS=0
+if [[ -z "$IMAGE" && -f "$ROOT/out/disk/system.img" ]]; then
+    IMAGE="$ROOT/out/disk/system.img"
+    if [[ -z "$DATA_IMAGE" && -f "$ROOT/out/disk/userdata.img" ]]; then
+        DATA_IMAGE="$ROOT/out/disk/userdata.img"
+    fi
+fi
 IMAGE="${IMAGE:-$ROOT/OpenWave.img}"
+[[ -z "$DATA_IMAGE" ]] || SPLIT_DISKS=1
 
 check_usb_device() {
     local kind="$1" identifier="$2"
@@ -491,6 +502,9 @@ preflight() {
     echo "  Root:        $ROOT"
     echo "  Kernel:      $KERNEL"
     echo "  Image:       $IMAGE"
+    if [[ -n "$DATA_IMAGE" ]]; then
+        echo "  Userdata:    $DATA_IMAGE"
+    fi
     echo "  QEMU:        $(command -v "$QEMU")"
     echo "  GPU:         $gpu"
     echo "  Display:     $display"
@@ -563,8 +577,14 @@ run_openwave() {
         )
     fi
 
+    local root_options=""
     local kernel_append
-    kernel_append="root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 console=ttyS0,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
+    if ((SPLIT_DISKS)); then
+        kernel_append="root=/dev/vda ro rootfstype=ext4 init=/sbin/init security=selinux selinux=1 enforcing=1 mac80211_hwsim.radios=0 console=tty0 console=ttyS0,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
+        root_options=",readonly=on"
+    else
+        kernel_append="root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 console=ttyS0,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
+    fi
     kernel_append+=" video=Virtual-1:${RESOLUTION}@60e OPENWAVE_DISPLAY_MODE=$RESOLUTION"
 
     local diagnostics_args=()
@@ -608,7 +628,7 @@ run_openwave() {
         -m "$MEMORY" \
         -kernel "$KERNEL" \
         -append "$kernel_append" \
-        -drive if=none,id=openwave-root,file="$IMAGE",format="$IMAGE_FORMAT" \
+        -drive if=none,id=openwave-root,file="$IMAGE",format="$IMAGE_FORMAT"$root_options \
         -device virtio-blk-pci,drive=openwave-root \
         "${data_drive[@]}" \
         -nic none \
