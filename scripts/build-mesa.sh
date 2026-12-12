@@ -105,11 +105,11 @@ export PKG_CONFIG_LIBDIR_FOR_BUILD="$OPENWAVE_SDK/lib/pkgconfig:/usr/lib/x86_64-
 if [[ -f "$build_dir/build.ninja" ]]; then
     meson setup --reconfigure "$build_dir" "$source_dir" \
         --native-file "$native_file" --cross-file "$OPENWAVE_MESON_TOOLCHAIN" --prefix=/usr --libdir=lib64 \
-        --buildtype=release "${options[@]}" -Dwayland-protocols:tests=false
+        --buildtype=release "${options[@]}"
 else
     meson setup "$build_dir" "$source_dir" \
         --native-file "$native_file" --cross-file "$OPENWAVE_MESON_TOOLCHAIN" --prefix=/usr --libdir=lib64 \
-        --buildtype=release "${options[@]}" -Dwayland-protocols:tests=false
+        --buildtype=release "${options[@]}"
 fi
 ninja -C "$build_dir" -j "${OPENWAVE_BUILD_JOBS:-4}"
 DESTDIR="$sysroot" meson install -C "$build_dir" --no-rebuild
