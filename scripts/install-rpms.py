@@ -9,12 +9,14 @@ Scriptlets are skipped; vendor enablement ships as symlinks inside the packages.
     scripts/install-rpms.py --root rootfs --rpms out/rpms/x86_64-unknown-openwave
 """
 import argparse
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import package_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 DBPATH = '/usr/lib/sysimage/rpm'
@@ -72,8 +74,12 @@ def main():
     root = args.root.resolve()
     if not root.is_dir():
         parser.error(f'No such root: {root}')
-    registry = json.loads((ROOT / 'packaging/packages.json').read_text())
-    names = args.packages or list(registry['packages'])
+    registry = package_registry.load()
+    # Packages marked "optional" in a registry are installed only when named, here or in
+    # OPENWAVE_OPTIONAL_PACKAGES (colon separated).
+    optional = [name for name in os.environ.get('OPENWAVE_OPTIONAL_PACKAGES', '').split(':') if name]
+    names = args.packages or [name for name, entry in registry['packages'].items()
+                              if not entry.get('optional') or name in optional]
     files = []
     for name in names:
         found = sorted(args.rpms.glob(f'{name}-[0-9]*.rpm'))
