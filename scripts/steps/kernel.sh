@@ -22,9 +22,18 @@ build_kernel() (
     OPENWAVE_COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
     export KBUILD_BUILD_USER=build KBUILD_BUILD_HOST=openwave
     export PATH="$OPENWAVE_SDK/bin:$PATH"
+    unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR PKG_CONFIG_PATH
     export KCONFIG_CONFIG=.config
     local -a kbuild=(make -C "$ROOT/linux" O="$build" ARCH="$arch" LLVM=1
                      LOCALVERSION="-$OPENWAVE_COMMIT" -j "${OPENWAVE_BUILD_JOBS:-4}")
+
+    local patch
+    for patch in "$ROOT"/patches/linux/*.patch; do
+        if ! git -C "$ROOT/linux" apply --reverse --check "$patch" 2>/dev/null; then
+            git -C "$ROOT/linux" apply --check "$patch"
+            git -C "$ROOT/linux" apply "$patch"
+        fi
+    done
 
     mkdir -p -- "$build"
     cp --remove-destination -- "$ROOT/kernel.config" "$build/.config"
