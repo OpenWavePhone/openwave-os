@@ -14,6 +14,7 @@ SOURCE = ROOT / 'userspace/security/selinux'
 DOMAINS = {
     'appd': ('appd', '/System/Services/com.openwave.appd/bin/appd'),
     'promptd': ('promptd', '/System/Services/com.openwave.promptd/bin/promptd'),
+    'keyboard': ('openwave-keyboard', '/System/Services/com.openwave.keyboard/bin/openwave-keyboard'),
     'permissiond': ('permissiond', '/System/Services/com.openwave.permissiond/bin/permissiond'),
     'portal': ('openwave-portal', '/System/Services/openwave-portal'),
     'xdg_portal': ('xdg-desktop-portal-openwave', '/System/Services/xdg-desktop-portal-openwave'),
@@ -45,6 +46,7 @@ DOMAINS = {
 TRANSITION_SOURCES = {
     'appd': ('openwave_system_t', 'openwave_appd_t'),
     'promptd': ('openwave_system_t', 'openwave_appd_t'),
+    'keyboard': ('openwave_system_t',),
     'permissiond': ('openwave_system_t', 'openwave_appd_t'),
     'portal': ('openwave_system_t', 'openwave_appd_t'),
     'xdg_portal': ('openwave_system_t', 'openwave_appd_t'),

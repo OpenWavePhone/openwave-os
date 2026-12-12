@@ -130,6 +130,53 @@
         "usr/libexec/openwave-appdeploy/appdeploy-helper",
         "usr/libexec/openwave-appdeploy"
       ]
+    },
+    "openwave-keyboard": {
+      "version": "1.0.0",
+      "spec": "userspace/keyboard/openwave-keyboard.spec",
+      "build": {
+        "type": "cmake",
+        "path": "userspace/keyboard",
+        "prebuild": "scripts/steps/keyboard-deps.sh",
+        "cmake_args": [
+          "-DOPENWAVE_KEYBOARD_DEPS={root}/out/keyboard-deps"
+        ],
+        "elf": [
+          "System/Services/com.openwave.keyboard/bin/openwave-keyboard"
+        ],
+        "libraries": [],
+        "base_provided": [
+          "libc++.so.1",
+          "libc++abi.so.1",
+          "libunwind.so.1",
+          "libz.so.1",
+          "libzstd.so.1",
+          "libffi.so.7",
+          "libwayland-client.so.0",
+          "libwayland-cursor.so.0",
+          "libEGL.so.1",
+          "libGLESv2.so.2",
+          "libGL.so.1",
+          "libQt6Core.so.6",
+          "libQt6Gui.so.6",
+          "libQt6Qml.so.6",
+          "libQt6Quick.so.6",
+          "libQt6Network.so.6",
+          "libQt6WaylandClient.so.6",
+          "libQt6OpenGL.so.6",
+          "libQt6QmlMeta.so.6",
+          "libQt6QmlModels.so.6",
+          "libQt6QmlWorkerScript.so.6",
+          "libQt6DBus.so.6",
+          "libxkbcommon.so.0",
+          "libQt6VirtualKeyboard.so.6",
+          "libQt6VirtualKeyboardQml.so.6",
+          "libQt6VirtualKeyboardSettings.so.6"
+        ],
+        "prune": [
+          "usr/include"
+        ]
+      }
     }
   }
 }

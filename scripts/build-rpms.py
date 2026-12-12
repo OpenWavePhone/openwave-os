@@ -58,8 +58,11 @@ def stage_cmake(build, stage, name, arch, triple):
     if not toolchain.is_file():
         sys.exit(f'Missing CMake toolchain file {toolchain}')
     directory = ROOT / 'out/cmake' / triple / name
+    if build.get('prebuild'):
+        run(['bash', ROOT / build['prebuild']])
+    arguments = [argument.replace('{root}', str(ROOT)) for argument in build.get('cmake_args', [])]
     run(['cmake', '-S', source, '-B', directory, '-G', 'Ninja', f'-DCMAKE_TOOLCHAIN_FILE={toolchain}',
-         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr'])
+         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr', *arguments])
     run(['cmake', '--build', directory])
     run(['cmake', '--install', directory], env=dict(os.environ, DESTDIR=str(stage)))
 
