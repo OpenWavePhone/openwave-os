@@ -2,7 +2,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 build_graphics() (
-    "$ROOT/scripts/build-mesa.sh"
+    bash "$ROOT/scripts/build-mesa.sh"
 )
 
 build_graphics "$@"
