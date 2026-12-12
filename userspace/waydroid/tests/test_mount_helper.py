@@ -49,6 +49,15 @@ class MountHelperTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("signature OK", result.stdout)
 
+    def test_ext4_system_image_accepted(self):
+        raw = bytearray(4096)
+        raw[1080:1082] = bytes.fromhex("53ef")
+        path = self.work / "fixture-system-ext4"
+        path.write_bytes(raw)
+        result = self.run_helper("--inspect-image", "system", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("signature OK", result.stdout)
+
     def test_mismatched_image_type_rejected(self):
         result = self.run_helper("--inspect-image", "vendor", str(self.image("system")))
         self.assertNotEqual(result.returncode, 0)
@@ -164,7 +173,7 @@ class MountHelperTests(unittest.TestCase):
         source = SOURCE.read_text()
         self.assertIn('#define VENDOR_CONTEXT_OPTION '
                       '"context=system_u:object_r:openwave_android_system_t:s0"', source)
-        self.assertIn("return kind == &VENDOR_IMAGE ? VENDOR_CONTEXT_OPTION : NULL;", source)
+        self.assertIn("return kind == &VENDOR_IMAGE || kind == &SYSTEM_EXT4_IMAGE ? VENDOR_CONTEXT_OPTION : NULL;", source)
         self.assertIn("MS_RDONLY | MS_NOSUID | MS_NODEV, image_mount_data(kind));", source)
 
     def test_fixed_overlay_commands_reject_unconfined_execution(self):

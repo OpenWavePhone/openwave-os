@@ -56,9 +56,35 @@ static const struct image_kind VENDOR_IMAGE = {
     1080, 0xef53U, 2, EXT4_SUPER_MAGIC
 };
 
+static const struct image_kind SYSTEM_EXT4_IMAGE = {
+    "system", "system.img", SYSTEM_MOUNT, WAYDROID_ROOT, "ext4",
+    1080, 0xef53U, 2, EXT4_SUPER_MAGIC
+};
+
 static const char *image_mount_data(const struct image_kind *kind)
 {
-    return kind == &VENDOR_IMAGE ? VENDOR_CONTEXT_OPTION : NULL;
+    return kind == &VENDOR_IMAGE || kind == &SYSTEM_EXT4_IMAGE ? VENDOR_CONTEXT_OPTION : NULL;
+}
+
+static const struct image_kind *image_format(int fd, const struct image_kind *kind)
+{
+    uint8_t erofs[4] = {0}, ext4[2] = {0};
+    if (kind != &SYSTEM_IMAGE
+        || pread(fd, erofs, sizeof(erofs), kind->magic_offset) != (ssize_t)sizeof(erofs)
+        || pread(fd, ext4, sizeof(ext4), SYSTEM_EXT4_IMAGE.magic_offset) != (ssize_t)sizeof(ext4))
+        return kind;
+    uint32_t first = (uint32_t)erofs[0] | ((uint32_t)erofs[1] << 8)
+        | ((uint32_t)erofs[2] << 16) | ((uint32_t)erofs[3] << 24);
+    uint32_t second = (uint32_t)ext4[0] | ((uint32_t)ext4[1] << 8);
+    if (first != kind->magic && second == SYSTEM_EXT4_IMAGE.magic)
+        return &SYSTEM_EXT4_IMAGE;
+    return kind;
+}
+
+static bool mounted_as(const struct image_kind *kind, unsigned long type)
+{
+    return type == kind->fsmagic
+        || (kind == &SYSTEM_IMAGE && type == SYSTEM_EXT4_IMAGE.fsmagic);
 }
 
 static int err(const char *what)
@@ -255,6 +281,7 @@ static int mount_image(const struct image_kind *kind, const char *store)
     int src = open_image(kind, store);
     if (src == -1)
         return err("opening fixed image");
+    kind = image_format(src, kind);
     if (validate_file(src, kind, true)) {
         close(src);
         return 1;
@@ -334,7 +361,7 @@ static int unmount_image(const struct image_kind *kind)
         return reject("destination is not a distinct mountpoint");
     }
     struct statfs fs;
-    if (fstatfs(target, &fs) || (unsigned long)fs.f_type != kind->fsmagic) {
+    if (fstatfs(target, &fs) || !mounted_as(kind, (unsigned long)fs.f_type)) {
         close(target); close(parent);
         return reject("unexpected mounted filesystem type");
     }
@@ -573,7 +600,7 @@ static int overlay_image(const struct overlay_kind *kind)
         close(target); close(parent);
         return err("checking backing image mount");
     }
-    if (!mounted || (unsigned long)fs.f_type != kind->image->fsmagic) {
+    if (!mounted || !mounted_as(kind->image, (unsigned long)fs.f_type)) {
         close(target); close(parent);
         return reject("overlay requires the expected EROFS/ext4 backing mount");
     }
@@ -700,7 +727,9 @@ static int host_dir_bind_op(const struct host_dir_bind *kind, bool unbind)
     struct statfs parent_fs;
     if (fstatfs(parent, &parent_fs) ||
         ((unsigned long)parent_fs.f_type != kind->guest_fs_primary &&
-         (unsigned long)parent_fs.f_type != kind->guest_fs_overlay)) {
+         (unsigned long)parent_fs.f_type != kind->guest_fs_overlay &&
+         !(kind->guest_fs_primary == EROFS_SUPER_MAGIC &&
+           (unsigned long)parent_fs.f_type == EXT4_SUPER_MAGIC))) {
         close(parent); close(source);
         return reject("Android bind target parent is not expected mounted filesystem");
     }
@@ -800,7 +829,7 @@ int main(int argc, char **argv)
         int fd = open(argv[3], O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0)
             return err("inspecting image");
-        int rc = validate_file(fd, kind, false);
+        int rc = validate_file(fd, image_format(fd, kind), false);
         close(fd);
         if (!rc)
             printf("waydroid-mount: %s filesystem image signature OK\n", kind->name);
@@ -830,7 +859,7 @@ int main(int argc, char **argv)
             int fd = open_image(kind, store);
             if (fd < 0)
                 return err("opening fixed image");
-            int rc = validate_file(fd, kind, true);
+            int rc = validate_file(fd, image_format(fd, kind), true);
             close(fd);
             return rc;
         }

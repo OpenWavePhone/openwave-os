@@ -10,9 +10,9 @@ After=dbus.socket waydroid-runtime.service
 Type=dbus
 BusName=id.waydro.Container
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+MountFlags=slave
 ExecStartPre=/bin/busybox test -S /run/user/1000/pulse/native
 ExecStartPre=/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/windows.py
-ExecStartPre=/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/home.py
 ExecStart=/Applications/org.openwave.androidsupport/libexec/waydroidd
 ExecStop=-/bin/busybox timeout 60 /usr/bin/python3.14 /Applications/org.openwave.androidsupport/lib/waydroid/waydroid.py container stop
 ExecStopPost=-/usr/bin/python3.14 -I /Applications/org.openwave.androidsupport/libexec/openwave-waydroid/share.py unmount
