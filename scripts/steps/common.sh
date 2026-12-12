@@ -1,9 +1,22 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 STEPS="$ROOT/scripts/steps"
+prebuilt_tag=llvmorg-v23.1.6
+prebuilt_target=x86_64-unknown-openwave
+prebuilt_sdk="$ROOT/out/prebuilt/$prebuilt_tag/$prebuilt_target"
+if [[ "${OPENWAVE_USE_PREBUILT:-0}" == 1 ]]; then
+    if [[ "${OPENWAVE_TARGET_TRIPLE:-$prebuilt_target}" != "$prebuilt_target" ]]; then
+        echo "The prebuilt SDK is only available for $prebuilt_target" >&2
+        exit 1
+    fi
+    export OPENWAVE_SDK="$prebuilt_sdk"
+fi
 if [[ -z "${OPENWAVE_SDK:-}" && -d "$ROOT/out/os-sdk/sysroot" ]]; then export OPENWAVE_SDK="$ROOT/out/os-sdk"; fi
 
 prepare_llvm() {
+    if [[ "${OPENWAVE_USE_PREBUILT:-0}" == 1 && "${1:-}" != --source ]]; then
+        return 0
+    fi
     local source="$ROOT/llvm-project" patch="$ROOT/patches/llvm/openwave-llvm.patch"
     if [[ ! -f "$patch" ]]; then
         echo "Missing OpenWave LLVM patch: $patch" >&2
