@@ -4,6 +4,9 @@ Usage: ninja TARGET...
   sync                  Fetch every submodule and third-party source at its pinned version
   check-sources         Report what is present without downloading
   all                   Patch/build LLVM, dependencies, kernel and userspace, in order
+  prebuilt-sdk          Download and verify the pinned x86_64 OpenWave SDK
+                        OPENWAVE_USE_PREBUILT=1 ninja all downloads it on first use
+                        and uses its Clang and sysroot for the build.
   llvm                  Patch/build/install the native Clang/LLVM compiler
   llvm-patch            Initialize LLVM sources and apply the OpenWave patch
   sysroot               Bootstrap Linux/glibc headers, compiler-rt builtins, then full glibc
