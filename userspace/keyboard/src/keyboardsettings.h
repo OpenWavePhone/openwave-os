@@ -1,0 +1,47 @@
+#pragma once
+
+#include <QObject>
+#include <QTimer>
+#include <QString>
+#include <QStringList>
+#include <qqmlintegration.h>
+
+class KeyboardSettings : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(QStringList enabledLocales READ enabledLocales CONSTANT)
+    Q_PROPERTY(QString styleName READ styleName CONSTANT)
+    Q_PROPERTY(qreal hue READ hue NOTIFY accentChanged)
+    Q_PROPERTY(qreal saturation READ saturation NOTIFY accentChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily CONSTANT)
+    Q_PROPERTY(qreal screenWidth READ screenWidth NOTIFY screenChanged)
+    Q_PROPERTY(qreal screenHeight READ screenHeight NOTIFY screenChanged)
+
+public:
+    explicit KeyboardSettings(QObject *parent = nullptr);
+
+    QStringList enabledLocales() const;
+    QString styleName() const;
+    qreal hue() const;
+    qreal saturation() const;
+    QString fontFamily() const;
+    qreal screenWidth() const;
+    qreal screenHeight() const;
+
+signals:
+    void accentChanged();
+    void screenChanged();
+
+private:
+    void loadAccent();
+
+    QTimer m_poll;
+    QString m_accentPath;
+    qreal m_hue = 0.58;
+    qreal m_saturation = 0.7;
+    qreal m_screenWidth = 768;
+    qreal m_screenHeight = 1366;
+};
