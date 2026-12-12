@@ -10,12 +10,14 @@ turned into an RPM from that tree. The registry is packaging/packages.json.
     scripts/build-rpms.py openwave-permissiond  # one package
 """
 import argparse
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import package_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 MACROS = ROOT / 'cross/rpm/macros.openwave'
@@ -64,7 +66,9 @@ def stage_cmake(build, stage, name, arch, triple):
     run(['cmake', '-S', source, '-B', directory, '-G', 'Ninja', f'-DCMAKE_TOOLCHAIN_FILE={toolchain}',
          '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr', *arguments])
     run(['cmake', '--build', directory])
-    run(['cmake', '--install', directory], env=dict(os.environ, DESTDIR=str(stage)))
+    environment = dict(os.environ, DESTDIR=str(stage))
+    for component in build.get('components') or [None]:
+        run(['cmake', '--install', directory] + (['--component', component] if component else []), env=environment)
 
 
 GLIBC = ('libc.so', 'libm.so', 'ld-linux', 'libdl', 'libpthread', 'librt', 'libgcc_s', 'libresolv', 'libutil',
@@ -218,7 +222,7 @@ def main():
     arch = args.triple.split('-', 1)[0]
     if arch not in ('x86_64', 'aarch64'):
         parser.error(f'Unsupported architecture: {arch}')
-    registry = json.loads((ROOT / 'packaging/packages.json').read_text())
+    registry = package_registry.load()
     selected = args.packages or list(registry['packages'])
     unknown = [name for name in selected if name not in registry['packages']]
     if unknown:
