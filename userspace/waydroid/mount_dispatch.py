@@ -22,7 +22,8 @@ HOST_BINDS = {
     ('/vendor/odm', ROOTFS + '/odm_extra'): 'vendor-odm',
 }
 UNMOUNT = {
-    ROOTFS: {'overlay': '--unoverlay-system', 'erofs': '--unmount-system'},
+    ROOTFS: {'overlay': '--unoverlay-system', 'erofs': '--unmount-system',
+             'ext4': '--unmount-system'},
     VENDOR: {'overlay': '--unoverlay-vendor', 'ext4': '--unmount-vendor'},
     VENDOR + '/waydroid.prop': {'tmpfs': '--unbind-prop'},
 }
