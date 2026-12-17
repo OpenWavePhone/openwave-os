@@ -41,6 +41,22 @@ def profile(sdk, triple):
     qt_toolchain.write_text(content)
 
 
+API_BUILD_SCRIPT = (
+    'set -euo pipefail\n'
+    'source "$1/env.sh" --build\n'
+    'openwave_cmake_configure -S "$1/userspace/sdk" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=Release '
+    '-DCMAKE_TOOLCHAIN_FILE="$OPENWAVE_CMAKE_TOOLCHAIN" -DCMAKE_INSTALL_PREFIX="$4"\n'
+    'cmake --build "$2" --parallel "$3"\n'
+    'cmake --install "$2"\n')
+
+
+def install_apis(sdk, target, jobs, build=None, prefix=None):
+    build = build or ROOT / 'out' / f'sdk-{target}'
+    env = os.environ.copy()
+    env.update(OPENWAVE_SDK=str(sdk), OPENWAVE_TARGET_TRIPLE=target, OPENWAVE_BUILD_JOBS=str(jobs))
+    run('bash', '-c', API_BUILD_SCRIPT, 'bash', ROOT, build, jobs, prefix or sdk, env=env)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', default=TRIPLE, choices=(TRIPLE, 'aarch64-unknown-openwave'))
@@ -56,7 +72,7 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
-    run('bash', ROOT / 'build-openwave', 'llvm-patch')
+    run('ninja', '-C', ROOT, '-f', 'build.ninja', 'llvm-patch')
     sdk = ROOT / 'toolchain'
     sdk.mkdir(exist_ok=True)
     if args.merge_existing:
@@ -102,10 +118,7 @@ def main():
         if (sysroot / 'usr/lib/cmake/Qt6').is_dir():
             profile(sdk, sysroot.name)
     copy(ROOT / 'userspace/sdk/README.md', sdk / 'README.md')
-    env = os.environ.copy()
-    env.update(OPENWAVE_SDK=str(sdk), OPENWAVE_TARGET_TRIPLE=args.target,
-               OPENWAVE_BUILD_JOBS=str(args.jobs))
-    run('bash', ROOT / 'build-openwave', 'sdk', env=env)
+    install_apis(sdk, args.target, args.jobs)
     print(f'Complete Clang, Qt and OpenWave API SDK exported: {sdk}', flush=True)
 
 

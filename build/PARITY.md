@@ -36,7 +36,7 @@ Written 2026-12-17. Nothing in the legacy flow was changed or deleted for this r
 
 ## Already broken in the legacy flow
 
-- `scripts/export-openwave-sdk.py` still calls `build-openwave llvm-patch` and `build-openwave sdk`. That file used to be the old entry point; it is now the GN frontend, which takes GN targets, so both calls fail. The exporter was already broken before Stage 9 and was not changed.
+- `scripts/export-openwave-sdk.py` called `build-openwave llvm-patch` and `build-openwave sdk`, which no longer did what it expected. It now runs `ninja -f build.ninja llvm-patch` and builds `userspace/sdk` itself with CMake into the SDK prefix, as the removed `sdk` step did. The CMake part was run into a scratch prefix and installed 17 libraries; the whole exporter was not run, because it rewrites `toolchain/`.
 - `scripts/sync-sources.py --check` works again now that `build/gn` is committed.
 
 ## Blockers to retiring the legacy flow
