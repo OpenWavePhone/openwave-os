@@ -147,7 +147,7 @@ def overlay_dbus(dbus_stage, rootfs, count):
     for relative in DBUS_PATHS:
         source = dbus_stage / relative
         if not (source.is_file() or source.is_symlink()):
-            raise StageError(f'dbus stage lacks {relative}; run scripts/build-systemd.sh dbus')
+            raise StageError(f'dbus stage lacks {relative}; build //:system_stage with ./build-openwave')
         place(source, rootfs / relative)
         count[0] += 1
 
@@ -260,7 +260,7 @@ def main():
     if rootfs.resolve() == (ROOT / 'rootfs').resolve():
         raise StageError('refusing to modify the repository rootfs; stage onto a copy')
     if not (args.stage / 'usr/lib/systemd/systemd').is_file():
-        raise StageError(f'no systemd binary in {args.stage}; run ninja systemd')
+        raise StageError(f'no systemd binary in {args.stage}; build //:system_stage with ./build-openwave')
     count = [0]
     merge(args.stage, rootfs, count)
     runtime_libraries(args.sysroot, rootfs, count)

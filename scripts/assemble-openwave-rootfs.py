@@ -365,7 +365,7 @@ def assemble(base):
         selinux = ['libselinux.so.1', 'libsepol.so.2']
         if any((SYSROOT / 'usr/lib64' / name).exists() for name in selinux):
             if not all((SYSROOT / 'usr/lib64' / name).is_file() for name in selinux):
-                raise RuntimeError('Incomplete SELinux SDK: run ./build-openwave selinux')
+                raise RuntimeError('Incomplete SELinux SDK: build libselinux and libsepol with ./build-openwave')
             dynamic.extend(selinux)
         engine_payload = tuple(engine / directory for directory in bundle_deploy.PAYLOAD_DIRECTORIES) if engine.is_dir() else ()
         queue = [p for p in files(build) if elf(p) and not any(directory in p.parents for directory in engine_payload)]

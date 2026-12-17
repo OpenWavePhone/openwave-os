@@ -1,42 +1,25 @@
-Usage: ninja TARGET...
+Usage: ninja -f build.ninja TARGET...
+
+The build is described by GN. Build it with:
+
+  ./build-openwave -C out/gn-clean TARGET...
+
+Targets: disks, rootfs, rpms, userspace, packaging, media, keyboard, waydroid_bindings.
+See build/README.md.
+
+These targets are not replaced by GN yet and still run from build.ninja:
 
   help                  This list (also what a bare "ninja" shows)
   sync                  Fetch every submodule and third-party source at its pinned version
   check-sources         Report what is present without downloading
-  all                   Patch/build LLVM, dependencies, kernel and userspace, in order
   prebuilt-sdk          Download and verify the pinned x86_64 OpenWave SDK
-                        OPENWAVE_USE_PREBUILT=1 ninja all downloads it on first use
-                        and uses its Clang and sysroot for the build.
   llvm                  Patch/build/install the native Clang/LLVM compiler
   llvm-patch            Initialize LLVM sources and apply the OpenWave patch
-  sysroot               Bootstrap Linux/glibc headers, compiler-rt builtins, then full glibc
-  cross-files           Regenerate SDK-local Meson/CMake machine files
-  graphics              Build Mesa EGL/GLES2 into the target sysroot
-  base-libs             Build OpenSSL, PCRE2, libxcrypt, libffi, libpng and libjpeg-turbo
-  base-libs-NAME        One of: openssl pcre2 libxcrypt libffi libpng libjpeg-turbo
-  check-deps            Report which base libraries the sysroot has and what builds each
-  libdbus udev libmnl   Build that library into the target sysroot
-  qt                    Fetch and cross-build Qt
-  qtwayland             Build QtWayland, wayland and xkbcommon
-  util-linux busybox    Cross-build mount/umount and libmount, or BusyBox
+  kernel                Build the kernel
   browser-engine        Build browser codecs and WPE; also -deps, -media, -engine
   wpe-qt-adapter        Build WPE's Qt binding
-  audio                 Build ALSA, PipeWire, WirePlumber and the audio kernel
-  bluetooth-audio       Build Bluetooth audio dependencies
-  mdns                  Build Avahi and its dependencies
-  selinux               Build SELinux libraries and OpenWave policy
-  bubblewrap            Build Bubblewrap and libcap
-  packaging             Build RPM, libsolv, librepo and libdnf5
   modem                 Build ModemManager, libqmi and libmbim
-  waydroid-host-deps    Stage iproute2 and iptables
-  waydroid-bindings     Build target Python GI bindings
-  sdk                   Build and install the public API client libraries
-  userspace             Build system apps and services into staging
-  kernel                Build the kernel
-  tzdata                Install time zone data into runtime staging
-  rootfs                Assemble runtime files into rootfs
   image                 Build a new image into out/images/ if rootfs changed
-  disks                 Rebuild userspace and rootfs, then write system.img and userdata.img to out/disk
 
 Commands that take arguments are scripts:
 
@@ -52,5 +35,4 @@ Commands that take arguments are scripts:
 Compiling targets show one [done/total] line, with errors and warnings above it.
 The full output is in out/logs/TARGET.log; OPENWAVE_VERBOSE=1 shows it directly.
 
-Settings are environment variables, for example OPENWAVE_BUILD_JOBS=2 ninja kernel
-or OPENWAVE_REBUILD=qt ninja qt. Build one target at a time unless using "all".
+Settings are environment variables, for example OPENWAVE_BUILD_JOBS=2 ninja kernel.

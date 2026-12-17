@@ -101,7 +101,7 @@ build_image_auto() (
     local rootfs="${OPENWAVE_ROOTFS:-$ROOT/rootfs}"
     local images="${OPENWAVE_IMAGE_DIR:-$ROOT/out/images}"
     local min_free="${OPENWAVE_IMAGE_MIN_FREE_GB:-12}"
-    [[ -d "$rootfs" && ! -L "$rootfs" ]] || { echo "No rootfs directory: $rootfs (run ninja rootfs)" >&2; exit 1; }
+    [[ -d "$rootfs" && ! -L "$rootfs" ]] || { echo "No rootfs directory: $rootfs (build it with ./build-openwave -C out/gn-clean rootfs)" >&2; exit 1; }
     mkdir -p -- "$images"
     exec 8> "$images/.build.lock"
     flock -n 8 || { echo "Another image build is already running." >&2; exit 9; }

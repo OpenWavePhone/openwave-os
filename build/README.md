@@ -1,6 +1,6 @@
 # OpenWave GN build (Stages 2 to 6: infrastructure, toolchains, sysroot, third-party, userspace)
 
-GN generates the Ninja files. The legacy `build.ninja` and `scripts/steps/*.sh` still work and are not replaced yet.
+GN generates the Ninja files. Stage 9 removed the legacy steps that GN replaced. `build.ninja` now has only the targets GN does not replace yet: `sync`, `check-sources`, `prebuilt-sdk`, `llvm`, `llvm-patch`, `kernel`, `browser-engine`, `wpe-qt-adapter`, `modem` and `image`. The removed scripts are in git history.
 
 ## Use
 
