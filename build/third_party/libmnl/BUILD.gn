@@ -1,0 +1,19 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libmnl") {
+  kind = "autotools"
+  source_dir = "//third_party/libmnl-1.0.5"
+  env = openwave_target_env + [
+          "CFLAGS=-O2 -fPIC",
+          "LDFLAGS=-fuse-ld=lld -rtlib=compiler-rt",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--enable-shared",
+                     "--disable-static",
+                   ]
+  provides = [
+    "usr/include/libmnl/libmnl.h",
+    "usr/lib64/libmnl.so",
+    "usr/lib64/pkgconfig/libmnl.pc",
+  ]
+}

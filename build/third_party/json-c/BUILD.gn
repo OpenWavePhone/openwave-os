@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("json-c") {
+  kind = "cmake"
+  source_dir = "//third_party/json-c-json-c-0.19-20260627"
+  configure_args = openwave_cmake_args + [
+                     "-DBUILD_SHARED_LIBS=ON",
+                     "-DBUILD_STATIC_LIBS=OFF",
+                     "-DBUILD_APPS=OFF",
+                     "-DDISABLE_WERROR=ON",
+                   ]
+  provides = [
+    "usr/include/json-c/json.h",
+    "usr/lib64/libjson-c.so",
+    "usr/lib64/pkgconfig/json-c.pc",
+  ]
+}

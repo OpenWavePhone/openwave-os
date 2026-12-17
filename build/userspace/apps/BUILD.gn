@@ -1,0 +1,50 @@
+import("//build/templates/ocean.gni")
+
+ocean_app("ocean_launcher") {
+  directory = "OceanLauncher"
+  bundle = "com.openwave.shell"
+}
+
+ocean_app("ocean_settings") {
+  directory = "OceanSettings"
+  bundle = "com.openwave.settings"
+}
+
+ocean_app("ocean_files") {
+  directory = "OceanFiles"
+  bundle = "com.openwave.files"
+  package_deps = [
+    "//build/third_party/mpg123",
+    "//build/third_party/pipewire",
+  ]
+}
+
+ocean_app("ocean_photos") {
+  directory = "OceanPhotos"
+  bundle = "com.openwave.photos"
+}
+
+ocean_app("ocean_unarchiver") {
+  directory = "OceanUnarchiver"
+  bundle = "com.openwave.unarchiver"
+  package_deps = [
+    "//build/third_party/zlib",
+    "//build/third_party/zstd",
+  ]
+}
+
+ocean_app("ocean_calculator") {
+  directory = "OceanCalculator"
+  bundle = "com.openwave.calculator"
+}
+
+group("apps") {
+  deps = [
+    ":ocean_calculator",
+    ":ocean_files",
+    ":ocean_launcher",
+    ":ocean_photos",
+    ":ocean_settings",
+    ":ocean_unarchiver",
+  ]
+}

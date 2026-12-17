@@ -1,0 +1,24 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("zstd") {
+  kind = "cmake"
+  source_dir = "//third_party/zstd-1.5.7/build/cmake"
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+    "-DCMAKE_INSTALL_RPATH=/usr/lib64",
+    "-DBUILD_TESTING=OFF",
+    "-DZSTD_BUILD_PROGRAMS=OFF",
+    "-DZSTD_BUILD_TESTS=OFF",
+    "-DZSTD_BUILD_CONTRIB=OFF",
+    "-DZSTD_BUILD_STATIC=OFF",
+    "-DZSTD_BUILD_SHARED=ON",
+    "-DZSTD_LEGACY_SUPPORT=OFF",
+  ]
+  provides = [
+    "usr/include/zstd.h",
+    "usr/lib64/libzstd.so",
+    "usr/lib64/pkgconfig/libzstd.pc",
+  ]
+}

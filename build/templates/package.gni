@@ -1,0 +1,52 @@
+template("sysroot_package") {
+  assert(defined(invoker.provides), "provides is required")
+
+  if (openwave_sysroot_mode == "build") {
+    external_build(target_name) {
+      forward_variables_from(invoker, "*")
+    }
+  } else {
+    not_needed(invoker, "*")
+
+    action(target_name) {
+      forward_variables_from(invoker,
+                             [
+                               "testonly",
+                               "visibility",
+                             ])
+      mnemonic = "target~Provides:~$target_name"
+      script = "//build/tools/toolchain_tools.py"
+      outputs = [ "$root_build_dir/stamps/${target_name}.installed" ]
+      args = [
+        "provides",
+        "--sysroot=$openwave_sysroot_dir",
+        "--stamp=stamps/${target_name}.installed",
+      ]
+      foreach(item, invoker.provides) {
+        args += [ "--provides=$item" ]
+      }
+    }
+  }
+}
+
+template("stage_package") {
+  assert(defined(invoker.provides), "provides is required")
+
+  if (openwave_sysroot_mode == "build") {
+    external_build(target_name) {
+      forward_variables_from(invoker, "*", [ "stage_name" ])
+      root_name = "stage"
+      private_root = true
+      package_dep_root = "sysroot"
+      _stage = target_name
+      if (defined(invoker.stage_name)) {
+        _stage = invoker.stage_name
+      }
+      install_root = "$root_build_dir/stage/$_stage"
+    }
+  } else {
+    not_needed(invoker, "*")
+    group(target_name) {
+    }
+  }
+}

@@ -1,0 +1,26 @@
+import("//build/toolchain/cross.gni")
+
+action("files") {
+
+  mnemonic = "host~Cross:~files"
+  script = "//build/tools/toolchain_tools.py"
+  outputs = [
+    "$root_build_dir/stamps/cross-files",
+    openwave_cmake_toolchain_file,
+    openwave_meson_cross_file,
+  ]
+  depfile = "$root_build_dir/depfiles/cross-files.d"
+  deps = [ "//build/llvm:llvm($host_toolchain)" ]
+  args = [
+    "cross-files",
+    "--sdk=$openwave_sdk_dir",
+    "--sysroot=$openwave_sysroot_dir",
+    "--triple=$openwave_triple",
+    "--template=" + rebase_path("//cross/sdk-toolchain.cmake.in", ""),
+    "--cmake-file=" +
+        rebase_path(openwave_cmake_toolchain_file, root_build_dir),
+    "--meson-file=" + rebase_path(openwave_meson_cross_file, root_build_dir),
+    "--stamp=stamps/cross-files",
+    "--depfile=depfiles/cross-files.d",
+  ]
+}

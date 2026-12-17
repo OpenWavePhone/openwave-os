@@ -1,0 +1,21 @@
+import("//build/third_party/target.gni")
+
+_provides = []
+if (openwave_sysroot_mode == "build") {
+  _provides = [
+    "usr/include/libdaemon/daemon.h",
+    "usr/lib64/libdaemon.so",
+    "usr/lib64/pkgconfig/libdaemon.pc",
+  ]
+}
+
+sysroot_package("libdaemon") {
+  kind = "autotools"
+  source_dir = "//third_party/libdaemon-0.14"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-lynx",
+                     "--disable-examples",
+                   ]
+  provides = _provides
+}

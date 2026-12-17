@@ -1,0 +1,30 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  external_build("wayland_scanner") {
+    host = true
+    kind = "meson"
+    root_name = "host"
+    source_dir = "//third_party/wayland"
+    install_root = openwave_host_root_dir
+    prefix = openwave_host_root_dir
+    relocatable = true
+    env = [
+      "CC=$openwave_host_cc",
+      "CXX=$openwave_host_cxx",
+    ]
+    configure_args = [
+      "--libdir=lib",
+      "--buildtype=release",
+      "-Dlibraries=false",
+      "-Dscanner=true",
+      "-Dtests=false",
+      "-Ddocumentation=false",
+      "-Ddtd_validation=false",
+    ]
+    provides = [
+      "bin/wayland-scanner",
+      "lib/pkgconfig/wayland-scanner.pc",
+    ]
+  }
+}

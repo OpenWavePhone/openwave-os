@@ -1,0 +1,16 @@
+if (openwave_sysroot_mode == "build") {
+  patched_source("qt_source") {
+    source_dir = "//third_party/qt-everywhere-src-6.10.3"
+    include = [
+      "cmake",
+      "qtbase",
+      "qtimageformats",
+      "qtlanguageserver",
+      "qtshadertools",
+      "qtsvg",
+      "qtdeclarative",
+      "qtwayland",
+    ]
+    patches = [ "//patches/qt/qtbase-multimap-remove.patch" ]
+  }
+}

@@ -1,0 +1,126 @@
+group("openwave") {
+  deps = [ "//build/tests" ]
+}
+
+group("modules") {
+  deps = [ "//build/modules" ]
+}
+
+group("toolchain") {
+  deps = []
+}
+
+group("default") {
+  deps = [ ":openwave" ]
+}
+
+group("base_libs") {
+  deps = [ "//build/third_party:base_libs" ]
+}
+
+group("graphics_libs") {
+  deps = [ "//build/third_party:graphics_libs" ]
+}
+
+group("system_libs") {
+  deps = [ "//build/third_party:system_libs" ]
+}
+
+group("qt") {
+  deps = [ "//build/third_party:qt" ]
+}
+
+group("audio") {
+  deps = [ "//build/third_party:audio" ]
+}
+
+group("bluetooth") {
+  deps = [ "//build/third_party:bluetooth" ]
+}
+
+group("mdns") {
+  deps = [ "//build/third_party:mdns" ]
+}
+
+group("system_runtime_libs") {
+  deps = [ "//build/third_party:system_runtime_libs" ]
+}
+
+group("system_stage") {
+  deps = [ "//build/third_party:system_stage" ]
+}
+
+group("packaging") {
+  deps = [ "//build/third_party:packaging" ]
+}
+
+group("media") {
+  deps = [ "//build/third_party:media" ]
+}
+
+group("timezone") {
+  deps = [ "//build/third_party:timezone" ]
+}
+
+group("keyboard") {
+  deps = [ "//build/third_party:keyboard" ]
+}
+
+group("waydroid_host") {
+  deps = [ "//build/third_party:waydroid_host" ]
+}
+
+group("selinux") {
+  deps = [ "//build/third_party:selinux" ]
+}
+
+group("userspace_libs") {
+  deps = [ "//build/third_party:userspace_libs" ]
+}
+
+group("userspace_config") {
+  deps = [ "//build/userspace/config:userspace_config" ]
+}
+
+group("daemons") {
+  deps = [ "//build/userspace/daemons" ]
+}
+
+group("userspace") {
+  deps = [
+    ":apps",
+    ":daemons",
+    ":sdk",
+    ":selinux",
+    ":userspace_config",
+    ":userspace_libs",
+  ]
+}
+
+group("rpms") {
+  deps = [ "//build/packaging:rpms" ]
+}
+
+group("rootfs") {
+  deps = [ "//build/rootfs" ]
+}
+
+group("disks") {
+  deps = [ "//build/image:disks" ]
+}
+
+group("apps") {
+  deps = [ "//build/userspace/apps" ]
+}
+
+group("sdk") {
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+}
+
+group("waydroid_bindings") {
+  deps = [ "//build/third_party:waydroid_bindings" ]
+}
+
+group("wpe_adapter") {
+  deps = [ "//build/third_party:wpe_adapter" ]
+}

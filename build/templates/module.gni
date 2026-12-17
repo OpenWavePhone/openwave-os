@@ -1,0 +1,5 @@
+template("openwave_module") {
+  group(target_name) {
+    forward_variables_from(invoker, "*")
+  }
+}

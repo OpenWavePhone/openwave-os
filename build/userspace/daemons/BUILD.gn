@@ -1,0 +1,48 @@
+import("//build/userspace/daemons/make.gni")
+
+_daemons = [
+  "logger",
+  "androidd",
+  "audiod",
+  "connectivityd",
+  "openwave-portal",
+  "powerd",
+  "timed",
+  "wallpaperagentd",
+  "xdg-desktop-portal-openwave",
+]
+_names = ""
+foreach(name, _daemons) {
+  if (_names != "") {
+    _names += " "
+  }
+  _names += name
+}
+_arguments = [ "DAEMONS=$_names" ] + openwave_daemon_make_args
+
+stage_package("daemons") {
+  stage_name = "daemons"
+  kind = "make"
+  source_dir = "//userspace/daemons"
+  in_place = true
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  package_deps = [
+    "//build/third_party/alsa-lib",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/libjpeg-turbo:libjpeg_turbo",
+    "//build/third_party/libpng",
+    "//build/third_party/pipewire",
+    "//build/third_party/qt",
+    "//build/third_party/wireplumber",
+    "//build/third_party/zlib",
+  ]
+  depfile_roots = [ "//config" ]
+  env = openwave_daemon_env
+  build_args = _arguments
+  install_args = _arguments
+  provides = [
+    "System/Services/powerd",
+    "System/Services/loggerd",
+  ]
+}

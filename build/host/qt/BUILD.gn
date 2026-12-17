@@ -1,0 +1,41 @@
+if (openwave_sysroot_mode == "build") {
+  external_build("qt_host") {
+    host = true
+    heavy = true
+    keep_build = true
+    kind = "cmake"
+    root_name = "host"
+    source_dir = "$root_build_dir/sources/qt_source"
+    install_root = "$openwave_host_root_dir/qt"
+    prefix = "$openwave_host_root_dir/qt"
+    relocatable = true
+    deps = [
+      "//build/host/qt_source($host_toolchain)",
+      "//build/host/wayland_scanner($host_toolchain)",
+    ]
+    env = [
+      "CC=$openwave_host_cc",
+      "CXX=$openwave_host_cxx",
+    ]
+    configure_args = [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_C_COMPILER=$openwave_host_cc",
+      "-DCMAKE_CXX_COMPILER=$openwave_host_cxx",
+      "-DCMAKE_INSTALL_LIBDIR=lib",
+      "-DQT_BUILD_EXAMPLES=OFF",
+      "-DQT_BUILD_TESTS=OFF",
+      "-DQT_BUILD_SUBMODULES=qtbase;qtshadertools;qtlanguageserver;qtsvg;qtimageformats;qtdeclarative",
+      "-DFEATURE_qtwaylandscanner=ON",
+      "-DWaylandScanner_EXECUTABLE=$openwave_host_root_dir/bin/wayland-scanner",
+    ]
+    provides = [
+      "lib/cmake/Qt6/Qt6Config.cmake",
+      "libexec/moc",
+      "libexec/rcc",
+      "libexec/uic",
+      "libexec/qmlcachegen",
+      "bin/qsb",
+      "libexec/qtwaylandscanner",
+    ]
+  }
+}

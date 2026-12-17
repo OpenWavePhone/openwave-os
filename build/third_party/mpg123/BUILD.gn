@@ -1,0 +1,18 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("mpg123") {
+  kind = "cmake"
+  source_dir = "//third_party/mpg123-1.33.7/ports/cmake"
+  configure_args = openwave_cmake_args + [
+                     "-DBUILD_SHARED_LIBS=ON",
+                     "-DBUILD_LIBOUT123=OFF",
+                     "-DBUILD_PROGRAMS=OFF",
+                     "-DNETWORK=OFF",
+                     "-DNO_LAYER1=ON",
+                     "-DNO_LAYER2=ON",
+                   ]
+  provides = [
+    "usr/include/mpg123.h",
+    "usr/lib64/libmpg123.so",
+  ]
+}

@@ -1,0 +1,36 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("bluez") {
+  kind = "autotools"
+  source_dir = "//third_party/bluez"
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/ell",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+  ]
+  configure_args = openwave_autotools_args + [
+                     "--sysconfdir=/etc",
+                     "--localstatedir=/var",
+                     "--disable-cups",
+                     "--disable-midi",
+                     "--disable-obex",
+                     "--disable-client",
+                     "--disable-tools",
+                     "--disable-monitor",
+                     "--disable-systemd",
+                     "--disable-manpages",
+                     "--enable-external-ell",
+                     "--enable-library",
+                     "--with-dbusconfdir=/usr/share",
+                     "--with-dbussystembusdir=/usr/share/dbus-1/system-services",
+                     "--with-dbussessionbusdir=/usr/share/dbus-1/services",
+                     "--with-udevdir=/usr/lib64/udev",
+                   ]
+  provides = [
+    "usr/include/bluetooth/bluetooth.h",
+    "usr/lib64/libbluetooth.so",
+    "usr/lib64/pkgconfig/bluez.pc",
+  ]
+}

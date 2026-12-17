@@ -1,0 +1,9 @@
+if (path_exists("//out/discovery/module_registry.gni")) {
+  import("//out/discovery/module_registry.gni")
+} else {
+  openwave_discovered_modules = []
+}
+
+group("modules") {
+  deps = openwave_discovered_modules
+}

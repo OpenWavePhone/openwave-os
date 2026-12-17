@@ -1,0 +1,55 @@
+import("//build/third_party/target.gni")
+
+_provides = []
+if (openwave_sysroot_mode == "build") {
+  _provides = [
+    "usr/include/avahi-client/client.h",
+    "usr/lib64/libavahi-client.so",
+    "usr/lib64/pkgconfig/avahi-client.pc",
+    "usr/sbin/avahi-daemon",
+  ]
+}
+
+sysroot_package("avahi") {
+  kind = "autotools"
+  source_dir = "//third_party/avahi-0.9-rc5"
+  env = openwave_target_env + [ "CFLAGS=-O2 -fno-stack-protector" ]
+  package_deps = [
+    "//build/third_party/expat",
+    "//build/third_party/glib",
+    "//build/third_party/libdaemon",
+    "//build/third_party/libdbus",
+  ]
+  configure_args = openwave_autotools_args + [
+                     "--sysconfdir=/etc",
+                     "--localstatedir=/var",
+                     "--runstatedir=/run",
+                     "--with-distro=lfs",
+                     "--with-xml=expat",
+                     "--with-dbus-sys=/usr/share/dbus-1/system.d",
+                     "--with-dbus-system-address=unix:path=/run/dbus/system_bus_socket",
+                     "--with-avahi-priv-access-group=netdev",
+                     "--disable-nls",
+                     "--disable-gtk",
+                     "--disable-gtk3",
+                     "--disable-qt3",
+                     "--disable-qt4",
+                     "--disable-qt5",
+                     "--disable-gobject",
+                     "--disable-python",
+                     "--disable-pygobject",
+                     "--disable-python-dbus",
+                     "--disable-mono",
+                     "--disable-monodoc",
+                     "--disable-doxygen-doc",
+                     "--disable-manpages",
+                     "--disable-autoipd",
+                     "--disable-compat-libdns_sd",
+                     "--disable-compat-howl",
+                     "--disable-libevent",
+                     "--disable-gdbm",
+                     "--disable-libsystemd",
+                     "--disable-stack-protector",
+                   ]
+  provides = _provides
+}

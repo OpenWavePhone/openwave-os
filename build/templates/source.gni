@@ -1,0 +1,76 @@
+template("fetch_source") {
+  assert(defined(invoker.url), "url is required")
+  assert(defined(invoker.sha256), "sha256 is required")
+
+  _strip = 1
+  if (defined(invoker.strip)) {
+    _strip = invoker.strip
+  }
+  _archives = rebase_path("//third_party/archives", "")
+  if (defined(invoker.archive_dir)) {
+    _archives = rebase_path(invoker.archive_dir, "")
+  }
+  _destination = rebase_path("$root_build_dir/sources/$target_name", "")
+  _stamp = "$root_build_dir/stamps/$target_name.fetched"
+
+  action(target_name) {
+    mnemonic = "host~Source:~$target_name"
+    forward_variables_from(invoker,
+                           [
+                             "deps",
+                             "testonly",
+                             "visibility",
+                           ])
+    script = "//build/tools/source_tools.py"
+    outputs = [ _stamp ]
+    args = [
+      "fetch",
+      "--url=${invoker.url}",
+      "--sha256=${invoker.sha256}",
+      "--archive-dir=$_archives",
+      "--destination=$_destination",
+      "--strip=$_strip",
+      "--stamp=" + rebase_path(_stamp, root_build_dir),
+    ]
+  }
+}
+
+template("patched_source") {
+  assert(defined(invoker.source_dir), "source_dir is required")
+  assert(defined(invoker.patches), "patches is required")
+
+  _strip = 1
+  if (defined(invoker.strip)) {
+    _strip = invoker.strip
+  }
+  _destination = rebase_path("$root_build_dir/sources/$target_name", "")
+  _stamp = "$root_build_dir/stamps/$target_name.patched"
+
+  action(target_name) {
+    mnemonic = "host~Source:~$target_name"
+    forward_variables_from(invoker,
+                           [
+                             "deps",
+                             "testonly",
+                             "visibility",
+                           ])
+    script = "//build/tools/source_tools.py"
+    inputs = invoker.patches
+    outputs = [ _stamp ]
+    args = [
+      "patch",
+      "--source=" + rebase_path(invoker.source_dir, ""),
+      "--destination=$_destination",
+      "--strip=$_strip",
+      "--stamp=" + rebase_path(_stamp, root_build_dir),
+    ]
+    foreach(patch, invoker.patches) {
+      args += [ "--patch=" + rebase_path(patch, "") ]
+    }
+    if (defined(invoker.include)) {
+      foreach(item, invoker.include) {
+        args += [ "--include=$item" ]
+      }
+    }
+  }
+}

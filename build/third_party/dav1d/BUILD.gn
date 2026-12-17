@@ -1,0 +1,20 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("dav1d") {
+  kind = "meson"
+  source_dir = "//third_party/dav1d-1.5.4"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/nasm:nasm_host($host_toolchain)" ]
+  }
+  env = [ "PATH=$openwave_host_root_dir/nasm/bin:@PATH@" ]
+  configure_args = openwave_meson_args + [
+                     "-Denable_tools=false",
+                     "-Denable_tests=false",
+                     "-Denable_docs=false",
+                   ]
+  provides = [
+    "usr/include/dav1d/dav1d.h",
+    "usr/lib64/libdav1d.so",
+    "usr/lib64/pkgconfig/dav1d.pc",
+  ]
+}

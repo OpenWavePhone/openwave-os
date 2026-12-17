@@ -1,0 +1,18 @@
+sysroot_package("libjpeg_turbo") {
+  kind = "cmake"
+  source_dir = "//third_party/libjpeg-turbo"
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DENABLE_STATIC=OFF",
+    "-DENABLE_SHARED=ON",
+    "-DWITH_TURBOJPEG=ON",
+    "-DWITH_JPEG8=1",
+    "-DWITH_JAVA=OFF",
+  ]
+  provides = [
+    "usr/include/jpeglib.h",
+    "usr/lib64/libjpeg.so",
+    "usr/lib64/libturbojpeg.so",
+  ]
+}

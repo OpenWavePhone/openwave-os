@@ -1,0 +1,21 @@
+import("//build/third_party/target.gni")
+
+stage_package("browser_engine_launcher") {
+  stage_name = "browser-engine-launcher"
+  kind = "cmake"
+  source_dir = "//build/userspace/browser-engine"
+  prefix = "/usr"
+  toolchain_file = "$root_build_dir/cross/openwave-x86_64.cmake"
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  inputs = [ "//OceanLauncher/OceanBrowser/Web/launcher/engine-launcher.c" ]
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DOPENWAVE_ENGINE_LAUNCHER_SOURCE=" +
+        rebase_path("//OceanLauncher/OceanBrowser/Web/launcher/engine-launcher.c", ""),
+  ]
+  provides = [
+    "usr/libexec/wpe-webkit-2.0/WPEWebProcess",
+    "usr/libexec/wpe-webkit-2.0/WPENetworkProcess",
+    "usr/libexec/wpe-webkit-2.0/WPEGPUProcess",
+  ]
+}

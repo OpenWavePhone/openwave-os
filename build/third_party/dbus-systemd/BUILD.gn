@@ -1,0 +1,67 @@
+import("//build/third_party/target.gni")
+
+_cross_args = []
+if (openwave_sysroot_mode == "build") {
+  _work = "$root_build_dir/external/dbus_systemd_cross"
+  _stage = rebase_path("$root_build_dir/stage/systemd", "")
+  _libdir = "$_stage/usr/lib64"
+  _sysroot = openwave_sysroot_dir
+  _pc = rebase_path("$_work/pc", "")
+  _cross = rebase_path("$_work/dbus-cross.ini", "")
+  _cross_args = [
+    "--cross-file=$_cross",
+    "-Dc_args=-I$_stage/usr/include",
+    "-Dc_link_args=-L$_libdir -Wl,-rpath-link,$_libdir",
+  ]
+  write_file("$_work/pc/libsystemd.pc",
+             [
+               "Name: libsystemd",
+               "Description: systemd client library",
+               "Version: 262",
+               "Libs: -lsystemd",
+             ])
+  write_file("$_work/dbus-cross.ini",
+             [
+               "[properties]",
+               "pkg_config_libdir = ['$_pc', '$_sysroot/usr/lib64/pkgconfig', '$_sysroot/usr/lib/pkgconfig', '$_sysroot/usr/share/pkgconfig']",
+             ])
+}
+
+stage_package("dbus_systemd") {
+  stage_name = "dbus-systemd"
+  kind = "meson"
+  source_dir = "//third_party/dbus-1.16.2"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/third_party/systemd" ]
+    inputs = [ "$root_build_dir/stamps/systemd.installed" ]
+  }
+  package_deps = [
+    "//build/third_party/expat",
+    "//build/third_party/libdbus",
+  ]
+  configure_args = _cross_args + [
+    "--libdir=lib64",
+    "--sysconfdir=/etc",
+    "--localstatedir=/var",
+    "--buildtype=release",
+    "--wrap-mode=nofallback",
+    "--default-library=shared",
+    "-Dmessage_bus=true",
+    "-Dtools=true",
+    "-Dsystemd=enabled",
+    "-Dsystemd_system_unitdir=/usr/lib/systemd/system",
+    "-Dsystemd_user_unitdir=/usr/lib/systemd/user",
+    "-Dsystem_socket=/run/dbus/system_bus_socket",
+    "-Ddbus_user=messagebus",
+    "-Dapparmor=disabled",
+    "-Dselinux=disabled",
+    "-Dlibaudit=disabled",
+    "-Dx11_autolaunch=disabled",
+    "-Dmodular_tests=disabled",
+    "-Dxml_docs=disabled",
+    "-Ddoxygen_docs=disabled",
+    "-Dducktype_docs=disabled",
+    "-Dqt_help=disabled",
+  ]
+  provides = [ "usr/bin/dbus-daemon" ]
+}

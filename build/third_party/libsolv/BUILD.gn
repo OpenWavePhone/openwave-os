@@ -1,0 +1,48 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libsolv") {
+  kind = "cmake"
+  source_dir = "//third_party/libsolv-0.7.41"
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/libxml2",
+    "//build/third_party/rpm",
+    "//build/third_party/xz",
+    "//build/third_party/zlib",
+    "//build/third_party/zstd",
+  ]
+  configure_args = openwave_cmake_args + [
+                     "-DENABLE_STATIC=OFF",
+                     "-DDISABLE_SHARED=OFF",
+                     "-DENABLE_RPMDB=ON",
+                     "-DENABLE_RPMDB_LIBRPM=ON",
+                     "-DENABLE_RPMMD=ON",
+                     "-DENABLE_COMPS=ON",
+                     "-DENABLE_COMPLEX_DEPS=ON",
+                     "-DENABLE_ZSTD_COMPRESSION=ON",
+                     "-DENABLE_LZMA_COMPRESSION=ON",
+                     "-DENABLE_BZIP2_COMPRESSION=OFF",
+                     "-DENABLE_ZCHUNK_COMPRESSION=OFF",
+                     "-DENABLE_HELIXREPO=OFF",
+                     "-DENABLE_SUSEREPO=OFF",
+                     "-DENABLE_DEBIAN=OFF",
+                     "-DENABLE_ARCHREPO=OFF",
+                     "-DENABLE_CUDFREPO=OFF",
+                     "-DENABLE_APPDATA=OFF",
+                     "-DENABLE_PYTHON=OFF",
+                     "-DENABLE_PERL=OFF",
+                     "-DENABLE_RUBY=OFF",
+                     "-DENABLE_TCL=OFF",
+                     "-DWITH_LIBXML2=ON",
+                     "-DWITHOUT_COOKIEOPEN=OFF",
+                     "-DUSE_VENDORDIRS=OFF",
+                     "-DMULTI_SEMANTICS=OFF",
+                     "-DFEDORA=ON",
+                     "-DENABLE_CONDA=OFF",
+                   ]
+  provides = [
+    "usr/include/solv/solver.h",
+    "usr/lib64/libsolv.so",
+    "usr/lib64/pkgconfig/libsolv.pc",
+  ]
+}

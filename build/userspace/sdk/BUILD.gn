@@ -1,0 +1,57 @@
+import("//build/third_party/target.gni")
+
+_headers = "$root_build_dir/external/openwave_sdk_headers"
+
+action("openwave_sdk_headers") {
+
+  mnemonic = "target~SDK:~headers"
+  script = "//build/tools/stage_tools.py"
+  outputs = [ "$root_build_dir/stamps/openwave_sdk_headers.linked" ]
+  depfile = "$root_build_dir/depfiles/openwave_sdk_headers.d"
+  args = [
+    "sdk-headers",
+    "--source=" + rebase_path("//userspace/sdk", ""),
+    "--destination=" + rebase_path(_headers, ""),
+    "--depfile=depfiles/openwave_sdk_headers.d",
+    "--stamp=stamps/openwave_sdk_headers.linked",
+  ]
+}
+
+stage_package("openwave_sdk") {
+  stage_name = "openwave-sdk"
+  kind = "cmake"
+  source_dir = "//userspace/sdk"
+  prefix = "/"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  deps = [ ":openwave_sdk_headers" ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/qt:qt_host($host_toolchain)" ]
+  }
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/libselinux",
+    "//build/third_party/libxml2",
+    "//build/third_party/qt",
+  ]
+  env = [
+    "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+    "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+  ]
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DOPENWAVE_TARGET_TRIPLE=$openwave_triple",
+    "-DCMAKE_C_FLAGS=-I" + rebase_path(_headers, ""),
+    "-DCMAKE_CXX_FLAGS=-I" + rebase_path(_headers, ""),
+  ]
+  symlinks = [
+    "sysroot/$openwave_triple/usr/include/glib-2.0=$openwave_sysroot_dir/usr/include/glib-2.0",
+    "sysroot/$openwave_triple/usr/lib64/glib-2.0=$openwave_sysroot_dir/usr/lib64/glib-2.0",
+    "sysroot/$openwave_triple/usr/include/libnm=$openwave_sdk_dir/sysroot/$openwave_triple/usr/include/libnm",
+    "sysroot/$openwave_triple/usr/lib64/libnm.so=$openwave_sdk_dir/sysroot/$openwave_triple/usr/lib64/libnm.so",
+    "sysroot/$openwave_triple/usr/lib64/libnm.so.0=$openwave_sdk_dir/sysroot/$openwave_triple/usr/lib64/libnm.so.0",
+  ]
+  provides = [
+    "lib/cmake/OpenWaveSDK/OpenWaveSDKConfig.cmake",
+    "sysroot/$openwave_triple/usr/lib64/libopenwave-xml.so",
+  ]
+}

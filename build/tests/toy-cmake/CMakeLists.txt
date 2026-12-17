@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.21)
+project(OpenWaveToyCMake LANGUAGES C)
+add_library(toycmake STATIC toy.c)
+install(TARGETS toycmake DESTINATION lib64)
+install(FILES toy.h DESTINATION include)

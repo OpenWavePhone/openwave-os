@@ -32,3 +32,6 @@
 [submodule "OceanLauncher/OceanUnarchiver"]
 	path = OceanLauncher/OceanUnarchiver
 	url = https://github.com/OpenWavePhone/OceanUnarchiver.git
+[submodule "build/gn"]
+	path = build/gn
+	url = https://github.com/OpenWavePhone/gn.git

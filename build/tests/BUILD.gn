@@ -1,0 +1,46 @@
+_test_install = "$root_build_dir/test-install"
+
+executable("hello") {
+  sources = [ "hello.c" ]
+}
+
+external_cmake("toy_cmake") {
+  source_dir = "//build/tests/toy-cmake"
+  install_root = _test_install
+}
+
+external_make("toy_make") {
+  source_dir = "//build/tests/toy-make"
+  package_deps = [ ":toy_cmake" ]
+  install_root = _test_install
+  heavy = true
+  env = [ "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir" ]
+}
+
+fetch_source("toy_src_fetched") {
+  url = "file://" + rebase_path("//build/tests/toy-src-1.0.tar.gz", "")
+  sha256 = "4ae195b5bdea4f1daa9f546a7ed8f4ecb47884d421cbd09f48c902ae507415d4"
+  archive_dir = "$root_build_dir/archives"
+}
+
+patched_source("toy_src_patched") {
+  source_dir = "$root_build_dir/sources/toy_src_fetched"
+  patches = [ "//build/tests/toy-src.patch" ]
+  deps = [ ":toy_src_fetched" ]
+}
+
+external_make("toy_src") {
+  source_dir = "$root_build_dir/sources/toy_src_patched"
+  deps = [ ":toy_src_patched" ]
+  install_root = _test_install
+  env = [ "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir" ]
+}
+
+group("tests") {
+  deps = [
+    ":hello",
+    ":toy_cmake",
+    ":toy_make",
+    ":toy_src",
+  ]
+}

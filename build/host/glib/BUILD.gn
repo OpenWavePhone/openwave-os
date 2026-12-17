@@ -1,0 +1,42 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  external_build("glib_host") {
+    host = true
+    kind = "meson"
+    root_name = "host"
+    source_dir = "//third_party/gstreamer/subprojects/glib-2.86.3"
+    install_root = "$openwave_host_root_dir/glib"
+    prefix = "$openwave_host_root_dir/glib"
+    relocatable = true
+    env = [
+      "CC=$openwave_host_cc",
+      "CXX=$openwave_host_cxx",
+    ]
+    configure_args = [
+      "--libdir=lib",
+      "--buildtype=release",
+      "--wrap-mode=nodownload",
+      "-Dtests=false",
+      "-Dinstalled_tests=false",
+      "-Dnls=disabled",
+      "-Dman-pages=disabled",
+      "-Ddocumentation=false",
+      "-Dintrospection=disabled",
+      "-Dselinux=disabled",
+      "-Dlibmount=disabled",
+      "-Dxattr=false",
+      "-Dsysprof=disabled",
+      "-Dlibelf=disabled",
+      "-Dglib_debug=disabled",
+    ]
+    provides = [
+      "bin/gdbus-codegen",
+      "bin/glib-compile-resources",
+      "bin/glib-genmarshal",
+      "bin/glib-mkenums",
+      "lib/pkgconfig/glib-2.0.pc",
+      "lib/pkgconfig/gio-2.0.pc",
+    ]
+  }
+}

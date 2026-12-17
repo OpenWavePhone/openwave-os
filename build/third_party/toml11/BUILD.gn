@@ -1,0 +1,8 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("toml11") {
+  kind = "cmake"
+  source_dir = "//third_party/toml11-4.4.0"
+  configure_args = openwave_cmake_args + [ "-Dtoml11_BUILD_TEST=OFF" ]
+  provides = [ "usr/include/toml.hpp" ]
+}

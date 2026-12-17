@@ -43,7 +43,7 @@ With no `--image` the runner uses `out/disk/system.img` and `out/disk/userdata.i
 
 It starts QEMU without a network card. The guest gets internet only through a host USB Wi-Fi adapter (Samsung 04e8:2018 is detected automatically); give QEMU access to it first with the `setfacl` command the runner prints. While QEMU holds the adapter, the host cannot use it. Without an adapter, add `--usb-wifi none`; the guest then has no network.
 
-Keep the default 544x960 resolution: the image's `/etc/openwave/kms.json` is set to that mode, and any other size makes the shell fall back to a landscape layout.
+The shell uses the size passed with `--resolution` (default 544x960): the launcher reads it from the kernel command line and overrides the mode in `/etc/openwave/kms.json`. Leave `zoom-to-fit` off in a window: with it on, QEMU resizes the guest screen to the window.
 
 ## On a real disk
 

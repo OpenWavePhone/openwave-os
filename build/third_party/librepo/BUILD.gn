@@ -1,0 +1,30 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("librepo") {
+  kind = "cmake"
+  source_dir = "//third_party/librepo-1.20.0"
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/curl",
+    "//build/third_party/glib",
+    "//build/third_party/libxml2",
+    "//build/third_party/openssl",
+  ]
+  configure_args = openwave_cmake_args + [
+                     "-DUSE_GPGME=OFF",
+                     "-DWITH_ZCHUNK=OFF",
+                     "-DCURL_LIBRARY=$openwave_sysroot_dir/usr/lib64/libcurl.so",
+                     "-DCURL_INCLUDE_DIR=$openwave_sysroot_dir/usr/include",
+                     "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined",
+                     "-DENABLE_TESTS=OFF",
+                     "-DENABLE_DOCS=OFF",
+                     "-DENABLE_EXAMPLES=OFF",
+                     "-DENABLE_PYTHON=OFF",
+                     "-DENABLE_SELINUX=OFF",
+                   ]
+  provides = [
+    "usr/include/librepo/librepo.h",
+    "usr/lib64/librepo.so",
+    "usr/lib64/pkgconfig/librepo.pc",
+  ]
+}

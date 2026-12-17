@@ -1,0 +1,22 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libavif") {
+  kind = "cmake"
+  source_dir = "//third_party/libavif"
+  env = openwave_target_env
+  package_deps = [ "//build/third_party/dav1d" ]
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DBUILD_SHARED_LIBS=ON",
+    "-DAVIF_CODEC_DAV1D=SYSTEM",
+    "-DAVIF_LIBYUV=OFF",
+    "-DAVIF_BUILD_APPS=OFF",
+    "-DAVIF_BUILD_TESTS=OFF",
+  ]
+  provides = [
+    "usr/include/avif/avif.h",
+    "usr/lib64/libavif.so",
+    "usr/lib64/pkgconfig/libavif.pc",
+  ]
+}

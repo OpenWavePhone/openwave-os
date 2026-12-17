@@ -1,0 +1,89 @@
+import("//build/third_party/target.gni")
+
+_applets = [
+  "awk",
+  "cat",
+  "chmod",
+  "cp",
+  "dmesg",
+  "fsck",
+  "grep",
+  "hostname",
+  "hwclock",
+  "ifconfig",
+  "ip",
+  "kbd_mode",
+  "ln",
+  "md5sum",
+  "mkdir",
+  "mktemp",
+  "modprobe",
+  "mv",
+  "od",
+  "ps",
+  "readlink",
+  "rm",
+  "rmdir",
+  "sed",
+  "sha256sum",
+  "sleep",
+  "sort",
+  "stat",
+  "sync",
+  "tail",
+  "touch",
+  "tr",
+  "uname",
+  "xxd",
+]
+
+_make_args = [
+  "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt -fuse-ld=lld",
+  "HOSTCC=$openwave_host_cc",
+  "AR=$openwave_sdk_dir/bin/llvm-ar",
+  "STRIP=$openwave_sdk_dir/bin/llvm-strip",
+  "CROSS_COMPILE=",
+]
+
+stage_package("busybox_raw") {
+  stage_name = "busybox-raw"
+  kind = "make"
+  source_dir = "//third_party/busybox-1.37.0"
+  destdir_variable = false
+  seeds = [
+    {
+      source = "//userspace/boot/busybox.config"
+      destination = ".config"
+    },
+  ]
+  build_args = _make_args
+  install_args = _make_args + [ "CONFIG_PREFIX=@DESTDIR@" ]
+  provides = [ "bin/busybox" ]
+}
+
+if (openwave_sysroot_mode == "build") {
+  action("busybox") {
+    mnemonic = "target~Make:~busybox"
+    script = "//build/tools/stage_tools.py"
+    deps = [
+      ":busybox_raw",
+      "//build/llvm:llvm($host_toolchain)",
+    ]
+    inputs = [ "$root_build_dir/stamps/busybox_raw.installed" ]
+    outputs = [ "$root_build_dir/stamps/busybox.staged" ]
+    args = [
+      "busybox",
+      "--raw=" + rebase_path("$root_build_dir/stage/busybox-raw", ""),
+      "--stage=" + rebase_path("$root_build_dir/stage/busybox", ""),
+      "--readelf=$openwave_sdk_dir/bin/llvm-readelf",
+      "--stamp=stamps/busybox.staged",
+    ]
+    foreach(applet, _applets) {
+      args += [ "--applet=$applet" ]
+    }
+  }
+} else {
+  not_needed([ "_applets" ])
+  group("busybox") {
+  }
+}

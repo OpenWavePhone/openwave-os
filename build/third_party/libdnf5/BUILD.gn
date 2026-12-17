@@ -1,0 +1,59 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("dnf5_source") {
+    source_dir = "//third_party/dnf5-5.4.8.0"
+    patches = [ "//cross/libdnf5/libcxx-compat.patch" ]
+  }
+}
+
+sysroot_package("libdnf5") {
+  kind = "cmake"
+  source_dir = "$root_build_dir/sources/dnf5_source"
+  deps = [ ":dnf5_source" ]
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/fmt",
+    "//build/third_party/json-c",
+    "//build/third_party/libsolv",
+    "//build/third_party/libxml2",
+    "//build/third_party/librepo",
+    "//build/third_party/rpm",
+    "//build/third_party/sqlite3",
+    "//build/third_party/toml11",
+  ]
+  configure_args = openwave_cmake_args + [
+                     "--compile-no-warning-as-error",
+                     "-DWITH_DNF5=OFF",
+                     "-DWITH_DNF5DAEMON_CLIENT=OFF",
+                     "-DWITH_DNF5DAEMON_SERVER=OFF",
+                     "-DWITH_LIBDNF5_CLI=OFF",
+                     "-DWITH_DNF5_PLUGINS=OFF",
+                     "-DWITH_PLUGIN_ACTIONS=OFF",
+                     "-DWITH_PLUGIN_APPSTREAM=OFF",
+                     "-DWITH_PLUGIN_EXPIRED_PGP_KEYS=OFF",
+                     "-DWITH_PLUGIN_MANIFEST=OFF",
+                     "-DWITH_PLUGIN_LOCAL=OFF",
+                     "-DWITH_PLUGIN_SYSTEMD_INHIBIT=OFF",
+                     "-DWITH_PYTHON_PLUGINS_LOADER=OFF",
+                     "-DWITH_DNF5_OBSOLETES_DNF=OFF",
+                     "-DWITH_ACL=OFF",
+                     "-DWITH_COMPS=ON",
+                     "-DWITH_MODULEMD=OFF",
+                     "-DWITH_SYSTEMD=OFF",
+                     "-DWITH_HTML=OFF",
+                     "-DWITH_MAN=OFF",
+                     "-DWITH_TRANSLATIONS=OFF",
+                     "-DWITH_TESTS=OFF",
+                     "-DWITH_PERL5=OFF",
+                     "-DWITH_PYTHON3=OFF",
+                     "-DWITH_RUBY=OFF",
+                     "-DWITH_GO=OFF",
+                     "-DWITH_SANITIZERS=OFF",
+                   ]
+  provides = [
+    "usr/include/libdnf5/base/base.hpp",
+    "usr/lib64/libdnf5.so",
+    "usr/lib64/pkgconfig/libdnf5.pc",
+  ]
+}

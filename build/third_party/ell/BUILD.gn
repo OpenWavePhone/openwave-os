@@ -1,0 +1,18 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("ell") {
+  kind = "autotools"
+  source_dir = "//third_party/ell"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--disable-tests",
+                     "--disable-tools",
+                     "--disable-examples",
+                   ]
+  provides = [
+    "usr/include/ell/ell.h",
+    "usr/lib64/libell.so",
+    "usr/lib64/pkgconfig/ell.pc",
+  ]
+}

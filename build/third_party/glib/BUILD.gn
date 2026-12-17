@@ -1,0 +1,33 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("glib") {
+  kind = "meson"
+  source_dir = "//third_party/gstreamer/subprojects/glib-2.86.3"
+  package_deps = [
+    "//build/third_party/libffi",
+    "//build/third_party/pcre2",
+    "//build/third_party/zlib",
+  ]
+  configure_args = openwave_meson_args + [
+                     "-Dtests=false",
+                     "-Dinstalled_tests=false",
+                     "-Dnls=disabled",
+                     "-Dman-pages=disabled",
+                     "-Ddocumentation=false",
+                     "-Dintrospection=disabled",
+                     "-Dselinux=disabled",
+                     "-Dlibmount=disabled",
+                     "-Dxattr=false",
+                     "-Dsysprof=disabled",
+                     "-Dlibelf=disabled",
+                     "-Dglib_debug=disabled",
+                   ]
+  provides = [
+    "usr/include/glib-2.0/glib.h",
+    "usr/lib64/libglib-2.0.so",
+    "usr/lib64/libgobject-2.0.so",
+    "usr/lib64/libgio-2.0.so",
+    "usr/lib64/pkgconfig/glib-2.0.pc",
+    "usr/bin/glib-mkenums",
+  ]
+}

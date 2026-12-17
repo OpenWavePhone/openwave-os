@@ -1,0 +1,93 @@
+_stamp = "$root_build_dir/stamps/llvm.stage0"
+_triple = openwave_triple
+_sdk = openwave_sdk_dir
+
+if (openwave_llvm_mode == "source") {
+  _build_dir = rebase_path("$root_build_dir/llvm-build", "")
+  if (openwave_llvm_build_dir != "") {
+    _build_dir = rebase_path(openwave_llvm_build_dir, "")
+  }
+
+  action("patch") {
+
+    mnemonic = "host~Patch:~llvm-project"
+    script = "//build/tools/toolchain_tools.py"
+    inputs = [ "//patches/llvm/openwave-llvm.patch" ]
+    outputs = [ "$root_build_dir/stamps/llvm.patch" ]
+    args = [
+      "patch",
+      "--source=" + rebase_path(openwave_llvm_source, ""),
+      "--patch=" + rebase_path("//patches/llvm/openwave-llvm.patch", ""),
+      "--stamp=stamps/llvm.patch",
+    ]
+    if (!openwave_llvm_apply_patch) {
+      args += [ "--check-only" ]
+    }
+  }
+
+  action("build") {
+
+    mnemonic = "host~Build:~clang"
+    script = "//build/tools/toolchain_tools.py"
+    deps = [ ":patch" ]
+    inputs = [ "//patches/llvm/openwave-llvm.patch" ]
+    outputs = [ "$root_build_dir/stamps/llvm.built" ]
+    depfile = "$root_build_dir/depfiles/llvm-build.d"
+    pool = "//build/pools:heavy($host_toolchain)"
+    args = [
+      "build-llvm",
+      "--source=" + rebase_path(openwave_llvm_source, ""),
+      "--build-dir=$_build_dir",
+      "--sdk=$_sdk",
+      "--targets=$openwave_llvm_targets",
+      "--host-cc=$openwave_host_cc",
+      "--host-cxx=$openwave_host_cxx",
+      "--jobs=$openwave_jobs",
+      "--stamp=stamps/llvm.built",
+      "--depfile=depfiles/llvm-build.d",
+    ]
+  }
+}
+
+if (openwave_llvm_mode == "prebuilt") {
+  _tag = openwave_llvm_prebuilt_tag
+
+  action("prebuilt") {
+
+    mnemonic = "host~Fetch:~llvm~prebuilt"
+    script = "//build/tools/toolchain_tools.py"
+    outputs = [ "$root_build_dir/stamps/llvm.prebuilt" ]
+    args = [
+      "prebuilt",
+      "--sdk=$_sdk",
+      "--triple=$_triple",
+      "--tag=$_tag",
+      "--url=https://github.com/OpenWavePhone/toolchain-prebuilt/releases/download/$_tag/openwave-sdk-$_triple.tar.gz",
+      "--sha256=40722e968a06f2c62c771a8a1baa0e0b34bdb8c50aeaba68b88598bf5b040968",
+      "--cache=" + rebase_path("//out/downloads", ""),
+    ]
+  }
+}
+
+action("llvm") {
+
+  mnemonic = "host~Toolchain:~llvm"
+  script = "//build/tools/toolchain_tools.py"
+  outputs = [ _stamp ]
+  depfile = "$root_build_dir/depfiles/llvm.d"
+  deps = []
+  if (openwave_llvm_mode == "source") {
+    deps += [ ":build" ]
+  } else if (openwave_llvm_mode == "prebuilt") {
+    deps += [ ":prebuilt" ]
+  }
+  args = [
+    "verify",
+    "--sdk=$_sdk",
+    "--triple=$_triple",
+    "--sysroot=$openwave_sysroot_dir",
+    "--stamp=stamps/llvm.stage0",
+    "--depfile=depfiles/llvm.d",
+    "--resource-dir=$openwave_resource_dir",
+  ]
+}

@@ -1,0 +1,23 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("pcre2") {
+  kind = "autotools"
+  source_dir = "//third_party/pcre2"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--enable-static",
+                     "--disable-shared",
+                     "--with-pic",
+                     "--enable-pcre2-16",
+                     "--enable-pcre2-32",
+                     "--disable-pcre2grep-libz",
+                     "--disable-pcre2grep-libbz2",
+                     "--disable-pcre2test-libedit",
+                   ]
+  provides = [
+    "usr/include/pcre2.h",
+    "usr/lib64/libpcre2-8.a",
+    "usr/lib64/libpcre2-16.a",
+    "usr/lib64/libpcre2-32.a",
+  ]
+}

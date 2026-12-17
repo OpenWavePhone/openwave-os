@@ -1,0 +1,7 @@
+pool("heavy") {
+  depth = openwave_heavy_jobs
+}
+
+pool("image") {
+  depth = 1
+}

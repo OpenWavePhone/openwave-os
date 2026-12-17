@@ -45,7 +45,7 @@ SHARE = {'X11', 'alsa', 'alsa-card-profile', 'applications', 'avahi', 'dbus-1',
          'libdrm', 'licenses', 'locale', 'ocean-browser', 'openwave-android',
          'pipewire', 'pixmaps', 'spa-0.2', 'wireplumber',
          'xkeyboard-config-2', 'xml', 'zoneinfo', 'xdg-desktop-portal'}
-QML = {'OpenWave/Application', 'OpenWave/Fonts', 'OpenWave/Theme', 'OpenWave/Controls', 'QML', 'QtQml', 'QtQml/Models', 'QtQml/WorkerScript', 'QtQuick',
+QML = {'OpenWave/Application', 'OpenWave/Cover', 'OpenWave/Fonts', 'OpenWave/Theme', 'OpenWave/Controls', 'QML', 'QtQml', 'QtQml/Models', 'QtQml/WorkerScript', 'QtQuick',
        'QtQuick/Window', 'QtQuick/Controls', 'QtQuick/Controls/impl',
        'QtQuick/Controls/Basic', 'QtQuick/Controls/Basic/impl',
        'QtQuick/Controls/Fusion', 'QtQuick/Controls/Fusion/impl',
@@ -72,7 +72,8 @@ LEGACY_APPS = {'ocean-launcher', 'ocean-browser', 'ocean-files', 'ocean-settings
 SERVICES = {'openwave-portal', 'wallpaperagentd', 'timed', 'connectivityd', 'audiod', 'xdg-desktop-portal-openwave'}
 BUNDLES = {'com.openwave.shell': 'ocean-launcher', 'com.openwave.ocean': 'ocean',
            'com.openwave.files': 'ocean-files', 'com.openwave.settings': 'ocean-settings',
-           'com.openwave.photos': 'ocean-photos', 'com.openwave.unarchiver': 'ocean-unarchiver'}
+           'com.openwave.photos': 'ocean-photos', 'com.openwave.unarchiver': 'ocean-unarchiver',
+           'com.openwave.calculator': 'ocean-calculator'}
 
 ANDROID_PACKAGE_TREES = ('usr/lib/waydroid', 'usr/libexec/lxc', 'usr/lib64/lxc', 'usr/share/lxc',
                          'usr/share/waydroid-extra', 'usr/libexec/openwave-waydroid', 'usr/share/openwave-waydroid')
@@ -486,7 +487,7 @@ def assemble(base):
         if TRIPLE == 'x86_64-unknown-openwave':
             aliases = library_aliases(build, TRIPLE)
             loader_checked = verify_core_loader(build)
-        mesa = verify_mesa_runtime(build, SYSROOT / 'usr/share/openwave/build/mesa.json')
+        mesa = verify_mesa_runtime(build, os.environ.get('OPENWAVE_MESA_RECORD', SYSROOT / 'usr/share/openwave/build/mesa.json'))
         record_path = build / MESA_RECORD
         if record_path.is_symlink():
             raise RuntimeError('Refusing symlinked graphics build record')
@@ -495,7 +496,7 @@ def assemble(base):
         report = {'graphics_verified': True, 'loader_aliases': aliases, 'loader_checked': loader_checked, 'target': TRIPLE, 'elf_files': len(scanned),
                   'bytes': sum(p.stat().st_size for p in files(build) if not p.is_symlink()),
                   'rpath_fixes': RPATH_FIXES, 'qml_modules': sorted(QML), 'qt_plugins': sorted(PLUGINS)}
-        (ROOT / 'out/rootfs-manifest.json').write_text(json.dumps(report, indent=2) + '\n')
+        Path(os.environ.get('OPENWAVE_ROOTFS_REPORT', ROOT / 'out/rootfs-manifest.json')).write_text(json.dumps(report, indent=2) + '\n')
         name = 'rootfs-previous-' + uuid.uuid4().hex
         backup = RUNTIME.parent / ('.' + name)
         if RUNTIME.exists():

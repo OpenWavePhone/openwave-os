@@ -1,0 +1,44 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("curl") {
+  kind = "cmake"
+  source_dir = "//third_party/curl-8.23.0"
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/openssl",
+    "//build/third_party/zlib",
+  ]
+  configure_args = openwave_cmake_args + [
+                     "-DBUILD_SHARED_LIBS=ON",
+                     "-DBUILD_STATIC_LIBS=OFF",
+                     "-DBUILD_CURL_EXE=OFF",
+                     "-DCURL_USE_OPENSSL=ON",
+                     "-DCURL_USE_LIBPSL=OFF",
+                     "-DCURL_USE_LIBSSH2=OFF",
+                     "-DCURL_USE_LIBSSH=OFF",
+                     "-DUSE_NGHTTP2=OFF",
+                     "-DCURL_BROTLI=OFF",
+                     "-DCURL_ZSTD=OFF",
+                     "-DCURL_ZLIB=ON",
+                     "-DCURL_DISABLE_LDAP=ON",
+                     "-DCURL_DISABLE_LDAPS=ON",
+                     "-DCURL_DISABLE_TFTP=ON",
+                     "-DCURL_DISABLE_TELNET=ON",
+                     "-DCURL_DISABLE_DICT=ON",
+                     "-DCURL_DISABLE_GOPHER=ON",
+                     "-DCURL_DISABLE_IMAP=ON",
+                     "-DCURL_DISABLE_POP3=ON",
+                     "-DCURL_DISABLE_SMTP=ON",
+                     "-DCURL_DISABLE_RTSP=ON",
+                     "-DCURL_DISABLE_MQTT=ON",
+                     "-DCURL_DISABLE_SMB=ON",
+                     "-DENABLE_CURL_MANUAL=OFF",
+                     "-DENABLE_UNIX_SOCKETS=ON",
+                     "-DCURL_CA_BUNDLE=/etc/ssl/cert.pem",
+                   ]
+  provides = [
+    "usr/include/curl/curl.h",
+    "usr/lib64/libcurl.so",
+    "usr/lib64/pkgconfig/libcurl.pc",
+  ]
+}

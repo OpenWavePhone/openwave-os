@@ -1,0 +1,27 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("bubblewrap_source") {
+    source_dir = "//third_party/bubblewrap-0.11.1"
+    patches = [ "//cross/bubblewrap/root-label.patch" ]
+  }
+}
+
+sysroot_package("bubblewrap") {
+  kind = "meson"
+  source_dir = "$root_build_dir/sources/bubblewrap_source"
+  deps = [ ":bubblewrap_source" ]
+  package_deps = [
+    "//build/third_party/libcap",
+    "//build/third_party/libselinux",
+  ]
+  configure_args = openwave_meson_args + [
+                     "-Dselinux=enabled",
+                     "-Dtests=false",
+                     "-Dman=disabled",
+                     "-Dbash_completion=disabled",
+                     "-Dzsh_completion=disabled",
+                     "-Dinstall_rpath=/usr/lib64",
+                   ]
+  provides = [ "usr/bin/bwrap" ]
+}

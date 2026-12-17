@@ -1,0 +1,25 @@
+import("//build/third_party/target.gni")
+
+action("selinux_policy") {
+
+  mnemonic = "target~SELinux:~policy"
+  script = "//build/tools/stage_tools.py"
+  deps = [
+    "//build/third_party/libselinux",
+    "//build/third_party/libsepol",
+  ]
+  outputs = [ "$root_build_dir/stamps/selinux_policy.staged" ]
+  depfile = "$root_build_dir/depfiles/selinux_policy.d"
+  args = [
+    "selinux-policy",
+    "--root=" + rebase_path("//", ""),
+    "--work=" + rebase_path("$root_build_dir/external/selinux_policy", ""),
+    "--stage=" + rebase_path("$root_build_dir/stage/selinux-policy", ""),
+    "--sysroot=$openwave_sysroot_dir",
+    "--triple=$openwave_triple",
+    "--host-cc=$openwave_host_cc",
+    "--jobs=$openwave_jobs",
+    "--depfile=depfiles/selinux_policy.d",
+    "--stamp=stamps/selinux_policy.staged",
+  ]
+}

@@ -1,0 +1,18 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libselinux") {
+  kind = "make"
+  source_dir = "//third_party/libselinux-3.11"
+  package_deps = [
+    "//build/third_party/libsepol",
+    "//build/third_party/pcre2",
+  ]
+  _extra = [ "EXTRA_LD_FLAGS=--undefined-version" ]
+  build_args = openwave_selinux_make_args + _extra + [ "SUBDIRS=src" ]
+  install_args = openwave_selinux_make_args + _extra + [ "SUBDIRS=src include" ]
+  provides = [
+    "usr/include/selinux/selinux.h",
+    "usr/lib64/libselinux.so",
+    "usr/lib64/pkgconfig/libselinux.pc",
+  ]
+}

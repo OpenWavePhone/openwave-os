@@ -1,0 +1,287 @@
+import("//build/templates/rpm.gni")
+import("//build/userspace/daemons/make.gni")
+
+_sdk = "$root_build_dir/stage/openwave-sdk"
+_sdk_include = "-I" + rebase_path("$_sdk/include", "") + " -I" +
+               rebase_path("$_sdk/sysroot/$openwave_triple/usr/include", "")
+_sdk_link = "-L" + rebase_path("$_sdk/sysroot/$openwave_triple/usr/lib64", "")
+_sdk_meson_args = [
+  "-Dc_args=$_sdk_include",
+  "-Dcpp_args=$_sdk_include",
+  "-Dc_link_args=$_sdk_link",
+  "-Dcpp_link_args=$_sdk_link",
+]
+
+_appdeploy_finish = {
+  elf = [
+    "usr/bin/appdeploy",
+    "System/Services/com.openwave.appdeploy/bin/appdeploy-helper",
+    "usr/lib64/libappdeploy.so.0",
+  ]
+  libraries = [
+    "libcurl.so.4",
+    "libdnf5.so.2",
+    "libfmt.so.12",
+    "libjson-c.so.5",
+    "libpopt.so.0",
+    "librepo.so.0",
+    "librpm.so.10",
+    "librpmio.so.10",
+    "libsolv.so.1",
+    "libsolvext.so.1",
+  ]
+  base_provided = [
+    "libc++.so.1",
+    "libc++abi.so.1",
+    "libcap.so.2",
+    "libcrypto.so.3",
+    "libffi.so.7",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgmodule-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "liblzma.so.5",
+    "libselinux.so.1",
+    "libsqlite3.so.3",
+    "libssl.so.3",
+    "libunwind.so.1",
+    "libxml2.so.16",
+    "libz.so.1",
+    "libzstd.so.1",
+  ]
+  sysroot_files = [
+    "usr/lib/rpm/macros",
+    "usr/lib/rpm/rpmrc",
+    "usr/lib/rpm/platform",
+    "usr/lib/rpm/lua",
+    "usr/lib/rpm/macros.d",
+  ]
+  prune = [
+    "usr/include",
+    "usr/lib64/libappdeploy.so",
+  ]
+}
+
+_keyboard_finish = {
+  elf = [
+    "System/Services/com.openwave.keyboard/bin/openwave-keyboard",
+  ]
+  libraries = [
+  ]
+  base_provided = [
+    "libc++.so.1",
+    "libc++abi.so.1",
+    "libunwind.so.1",
+    "libz.so.1",
+    "libzstd.so.1",
+    "libffi.so.7",
+    "libwayland-client.so.0",
+    "libwayland-cursor.so.0",
+    "libEGL.so.1",
+    "libGLESv2.so.2",
+    "libGL.so.1",
+    "libQt6Core.so.6",
+    "libQt6Gui.so.6",
+    "libQt6Qml.so.6",
+    "libQt6Quick.so.6",
+    "libQt6Network.so.6",
+    "libQt6WaylandClient.so.6",
+    "libQt6OpenGL.so.6",
+    "libQt6QmlMeta.so.6",
+    "libQt6QmlModels.so.6",
+    "libQt6QmlWorkerScript.so.6",
+    "libQt6DBus.so.6",
+    "libxkbcommon.so.0",
+    "libQt6VirtualKeyboard.so.6",
+    "libQt6VirtualKeyboardQml.so.6",
+    "libQt6VirtualKeyboardSettings.so.6",
+  ]
+  prune = [
+    "usr/include",
+  ]
+}
+
+stage_package("rpm_identityd") {
+  stage_name = "rpm-runtime"
+  kind = "make"
+  source_dir = "//userspace/daemons/identityd"
+  in_place = true
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  package_deps = [ "//build/third_party/glib" ]
+  env = openwave_daemon_env
+  build_args = openwave_daemon_make_args
+  install_args = openwave_daemon_make_args
+  install_files = [ rebase_path("//userspace/boot/openwave-wait-dbus", "") +
+                    "=System/Services/openwave-wait-dbus" ]
+  provides = [ "System/Services/openwave-identityd" ]
+}
+
+stage_package("rpm_appd") {
+  stage_name = "rpm-appd"
+  kind = "make"
+  source_dir = "//userspace/daemons/appd"
+  in_place = true
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  depfile_roots = [
+    "//userspace/security/selinux",
+    "//userspace/daemons/logger",
+    "//userspace/daemons/common.mk",
+  ]
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/libselinux",
+    "//build/third_party/mesa",
+    "//build/third_party/qt",
+  ]
+  env = openwave_daemon_env
+  build_args = openwave_daemon_make_args
+  install_args = openwave_daemon_make_args
+  provides = [ "System/Services/com.openwave.appd/bin/appd" ]
+}
+
+stage_package("rpm_permissiond") {
+  stage_name = "rpm-permissiond"
+  kind = "meson"
+  source_dir = "//userspace/daemons/permissiond"
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/qt",
+  ]
+  env = openwave_target_env
+  configure_args = openwave_meson_args + [ "-Db_ndebug=true" ] + _sdk_meson_args
+  provides = [ "System/Services/com.openwave.permissiond/bin/permissiond" ]
+}
+
+stage_package("rpm_promptd") {
+  stage_name = "rpm-promptd"
+  kind = "meson"
+  source_dir = "//userspace/daemons/promptd"
+  deps = [ "//build/userspace/sdk:openwave_sdk" ]
+  package_deps = [ "//build/third_party/glib" ]
+  env = openwave_target_env
+  configure_args = openwave_meson_args + [ "-Db_ndebug=true" ] + _sdk_meson_args
+  provides = [ "System/Services/com.openwave.promptd/bin/promptd" ]
+}
+
+stage_package("rpm_appdeploy") {
+  stage_name = "rpm-appdeploy"
+  kind = "cmake"
+  source_dir = "//userspace/appdeploy"
+  package_deps = [
+    "//build/third_party/curl",
+    "//build/third_party/fmt",
+    "//build/third_party/glib",
+    "//build/third_party/json-c",
+    "//build/third_party/libdnf5",
+    "//build/third_party/librepo",
+    "//build/third_party/libselinux",
+    "//build/third_party/libsolv",
+    "//build/third_party/popt",
+    "//build/third_party/rpm",
+    "//build/third_party/toml11",
+  ]
+  env = openwave_target_env
+  configure_args = [ "-DCMAKE_BUILD_TYPE=Release" ]
+  provides = [ "System/Services/com.openwave.appdeploy/bin/appdeploy-helper" ]
+}
+
+stage_package("rpm_keyboard") {
+  stage_name = "rpm-keyboard"
+  kind = "cmake"
+  source_dir = "//userspace/keyboard"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  deps = [ "//build/third_party/qt-virtualkeyboard:qt_virtualkeyboard" ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/qt:qt_host($host_toolchain)" ]
+  }
+  inputs = [ "$root_build_dir/stamps/qt_virtualkeyboard.installed" ]
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/qt",
+  ]
+  env = openwave_target_env
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DOPENWAVE_KEYBOARD_DEPS=" +
+        rebase_path("$root_build_dir/stage/qt-virtualkeyboard", ""),
+  ]
+  provides = [ "System/Services/com.openwave.keyboard/bin/openwave-keyboard" ]
+}
+
+rpm_package("openwave_platform") {
+  package_name = "openwave-platform"
+  spec = "//packaging/specs/openwave-platform.spec"
+  rpm_arch = "noarch"
+  tree = "//packaging/platform"
+}
+
+rpm_package("openwave_filesystem") {
+  package_name = "openwave-filesystem"
+  spec = "//packaging/specs/openwave-filesystem.spec"
+  rpm_arch = "noarch"
+  tree = "//packaging/filesystem"
+}
+
+rpm_package("openwave_runtime") {
+  package_name = "openwave-runtime"
+  spec = "//packaging/specs/openwave-runtime.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_identityd"
+  stage_name = "rpm-runtime"
+}
+
+rpm_package("openwave_permissiond") {
+  package_name = "openwave-permissiond"
+  spec = "//userspace/daemons/permissiond/openwave-permissiond.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_permissiond"
+  stage_name = "rpm-permissiond"
+}
+
+rpm_package("openwave_promptd") {
+  package_name = "openwave-promptd"
+  spec = "//userspace/daemons/promptd/openwave-promptd.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_promptd"
+  stage_name = "rpm-promptd"
+}
+
+rpm_package("openwave_appd") {
+  package_name = "openwave-appd"
+  spec = "//userspace/daemons/appd/openwave-appd.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_appd"
+  stage_name = "rpm-appd"
+}
+
+rpm_package("openwave_appdeploy") {
+  package_name = "openwave-appdeploy"
+  spec = "//userspace/appdeploy/openwave-appdeploy.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_appdeploy"
+  stage_name = "rpm-appdeploy"
+  finish = _appdeploy_finish
+}
+
+rpm_package("openwave_keyboard") {
+  package_name = "openwave-keyboard"
+  spec = "//userspace/keyboard/openwave-keyboard.spec"
+  rpm_arch = "x86_64"
+  stage_package = ":rpm_keyboard"
+  stage_name = "rpm-keyboard"
+  finish = _keyboard_finish
+}
+
+group("rpms") {
+  deps = [
+    ":openwave_appd",
+    ":openwave_appdeploy",
+    ":openwave_filesystem",
+    ":openwave_keyboard",
+    ":openwave_permissiond",
+    ":openwave_platform",
+    ":openwave_promptd",
+    ":openwave_runtime",
+  ]
+}

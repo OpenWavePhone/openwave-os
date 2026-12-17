@@ -1,0 +1,85 @@
+import("//build/third_party/target.gni")
+
+template("rpm_package") {
+  assert(defined(invoker.spec), "spec is required")
+  assert(defined(invoker.rpm_arch), "rpm_arch is required")
+
+  _version = "1.0.0"
+  if (defined(invoker.version)) {
+    _version = invoker.version
+  }
+  _release = openwave_rpm_release
+  _name = target_name
+  if (defined(invoker.package_name)) {
+    _name = invoker.package_name
+  }
+  _file = "$_name-$_version-$_release.${invoker.rpm_arch}.rpm"
+  _output = "$root_build_dir/rpms/$_file"
+  _needs_stage = defined(invoker.stage_package)
+
+  if (_needs_stage && openwave_sysroot_mode != "build") {
+    not_needed(invoker, "*")
+    not_needed([
+                 "_version",
+                 "_release",
+                 "_name",
+                 "_file",
+                 "_output",
+               ])
+    group(target_name) {
+    }
+  } else {
+    if (defined(invoker.finish)) {
+      _finish = "$root_build_dir/external/rpm_$_name/finish.json"
+      write_file(_finish, invoker.finish, "json")
+    }
+    action(target_name) {
+      mnemonic = "target~RPM:~$_name"
+      script = "//build/tools/rpm_tools.py"
+      deps = [ "//build/third_party/rpm" ]
+      if (defined(invoker.deps)) {
+        deps += invoker.deps
+      }
+      inputs = [
+        invoker.spec,
+        "//cross/rpm/macros.openwave",
+      ]
+      outputs = [
+        _output,
+        "$root_build_dir/stamps/rpm_$_name.built",
+      ]
+      depfile = "$root_build_dir/depfiles/rpm_$_name.d"
+      args = [
+        "build",
+        "--name=$_name",
+        "--spec=" + rebase_path(invoker.spec, ""),
+        "--macros=" + rebase_path("//cross/rpm/macros.openwave", ""),
+        "--version=$_version",
+        "--release=$_release",
+        "--arch=$openwave_arch",
+        "--sysroot=$openwave_sysroot_dir",
+        "--readelf=$openwave_sdk_dir/bin/llvm-readelf",
+        "--work=" + rebase_path("$root_build_dir/external/rpm_$_name", ""),
+        "--output=" + rebase_path(_output, ""),
+        "--depfile=depfiles/rpm_$_name.d",
+        "--stamp=stamps/rpm_$_name.built",
+      ]
+      if (defined(invoker.tree)) {
+        args += [ "--tree=" + rebase_path(invoker.tree, "") ]
+      }
+      if (_needs_stage) {
+        deps += [ invoker.stage_package ]
+        _label = get_label_info(invoker.stage_package, "name")
+        _stage = _label
+        if (defined(invoker.stage_name)) {
+          _stage = invoker.stage_name
+        }
+        inputs += [ "$root_build_dir/stamps/${_label}.installed" ]
+        args += [ "--stage=" + rebase_path("$root_build_dir/stage/$_stage", "") ]
+      }
+      if (defined(invoker.finish)) {
+        args += [ "--finish=" + rebase_path(_finish, "") ]
+      }
+    }
+  }
+}

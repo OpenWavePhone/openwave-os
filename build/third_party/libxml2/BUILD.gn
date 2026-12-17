@@ -1,0 +1,19 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libxml2") {
+  kind = "meson"
+  source_dir = "//third_party/gstreamer/subprojects/libxml2-2.15.2"
+  package_deps = [ "//build/third_party/zlib" ]
+  configure_args = openwave_meson_args + [
+                     "-Dpython=disabled",
+                     "-Dicu=disabled",
+                     "-Ddocs=disabled",
+                     "-Dreadline=disabled",
+                     "-Dhistory=disabled",
+                   ]
+  provides = [
+    "usr/include/libxml2/libxml/parser.h",
+    "usr/lib64/libxml2.so",
+    "usr/lib64/pkgconfig/libxml-2.0.pc",
+  ]
+}

@@ -1,0 +1,25 @@
+import("//build/third_party/target.gni")
+
+_version = "3.5.2"
+
+fetch_source("libffi_source") {
+  url = "https://github.com/libffi/libffi/releases/download/v$_version/libffi-$_version.tar.gz"
+  sha256 = "f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc"
+  archive_dir = "//out/downloads"
+}
+
+sysroot_package("libffi") {
+  kind = "autotools"
+  source_dir = "$root_build_dir/sources/libffi_source"
+  deps = [ ":libffi_source" ]
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--disable-docs",
+                     "--disable-multi-os-directory",
+                   ]
+  provides = [
+    "usr/include/ffi.h",
+    "usr/lib64/libffi.so",
+  ]
+}

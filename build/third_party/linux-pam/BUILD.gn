@@ -1,0 +1,35 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("linux-pam") {
+  kind = "meson"
+  source_dir = "//third_party/linux-pam"
+  package_deps = [
+    "//build/third_party/libselinux",
+    "//build/third_party/libxcrypt",
+  ]
+  configure_args = [
+    "--libdir=lib64",
+    "--sysconfdir=/etc",
+    "--buildtype=release",
+    "--wrap-mode=nofallback",
+    "-Di18n=disabled",
+    "-Ddocs=disabled",
+    "-Daudit=disabled",
+    "-Deconf=disabled",
+    "-Dlogind=disabled",
+    "-Delogind=disabled",
+    "-Dopenssl=disabled",
+    "-Dselinux=enabled",
+    "-Dnis=disabled",
+    "-Dexamples=false",
+    "-Dpam_userdb=disabled",
+    "-Dsecuredir=/usr/lib64/security",
+    "-Dsconfigdir=/etc/security",
+    "-Dvendordir=/usr/share/pam",
+  ]
+  provides = [
+    "usr/include/security/pam_appl.h",
+    "usr/lib64/libpam.so",
+    "usr/lib64/pkgconfig/pam.pc",
+  ]
+}

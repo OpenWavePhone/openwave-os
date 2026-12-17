@@ -1,0 +1,16 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("wpe-qt-adapter") {
+  kind = "cmake"
+  source_dir = "//cross/wpe-qt-adapter"
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/qt",
+  ]
+  configure_args = [ "-DCMAKE_BUILD_TYPE=Release" ]
+  provides = [
+    "usr/lib64/qt6/qml/org/wpewebkit/qtwpe/libqtwpe.so",
+    "usr/lib64/qt6/qml/org/wpewebkit/qtwpe/qmldir",
+  ]
+}

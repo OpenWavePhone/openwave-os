@@ -1,0 +1,41 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  _files = [
+    "display/kms.json=etc/openwave/kms.json",
+    "waydroid/zz-openwave-waydroid.conf=etc/dbus-1/system.d/zz-openwave-waydroid.conf",
+    "waydroid/id.waydro.Container.conf=usr/share/dbus-1/system.d/id.waydro.Container.conf",
+    "system/machine-info=etc/machine-info",
+    "system/fstab=etc/fstab",
+    "audio/10-openwave-audio.conf=etc/wireplumber/wireplumber.conf.d/10-openwave.conf",
+    "network/NetworkManager.conf=etc/NetworkManager/NetworkManager.conf",
+    "network/avahi-daemon.conf=etc/avahi/avahi-daemon.conf",
+    "audio/99-openwave-pipewire.conf=etc/alsa/conf.d/99-openwave-pipewire.conf",
+    "audio/10-openwave-pipewire.conf=etc/pipewire/pipewire.conf.d/10-openwave-pipewire.conf",
+    "audio/10-openwave-wireplumber.conf=etc/wireplumber/wireplumber.conf.d/10-openwave-wireplumber.conf",
+    "dbus/openwave-session-bus.conf=etc/dbus-1/openwave-session-bus.conf",
+  ]
+  action("userspace_config") {
+    mnemonic = "target~Config:~userspace"
+    script = "//build/tools/stage_tools.py"
+    outputs = [ "$root_build_dir/stamps/userspace_config.staged" ]
+    depfile = "$root_build_dir/depfiles/userspace_config.d"
+    args = [
+      "install-files",
+      "--stage=" + rebase_path("$root_build_dir/stage/userspace-config", ""),
+      "--glob=" + rebase_path("//userspace/dbus/interfaces", "") +
+          "=usr/share/dbus-1/interfaces=*.xml",
+      "--depfile=depfiles/userspace_config.d",
+      "--stamp=stamps/userspace_config.staged",
+    ]
+    foreach(item, _files) {
+      _parts = []
+      _parts = string_split(item, "=")
+      args += [ "--file=" + rebase_path("//config/${_parts[0]}", "") +
+                "=${_parts[1]}" ]
+    }
+  }
+} else {
+  group("userspace_config") {
+  }
+}

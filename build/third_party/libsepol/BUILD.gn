@@ -1,0 +1,13 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libsepol") {
+  kind = "make"
+  source_dir = "//third_party/libsepol-3.11"
+  build_args = openwave_selinux_make_args + [ "SUBDIRS=src" ]
+  install_args = openwave_selinux_make_args + [ "SUBDIRS=include src" ]
+  provides = [
+    "usr/include/sepol/sepol.h",
+    "usr/lib64/libsepol.so",
+    "usr/lib64/pkgconfig/libsepol.pc",
+  ]
+}

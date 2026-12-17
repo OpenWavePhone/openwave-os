@@ -212,7 +212,7 @@ def main():
     validate(root)
     verify_mesa_runtime(root)
     prepare_layout(root)
-    output = ROOT / 'out/boot-build' / args.target
+    output = Path(os.environ.get('OPENWAVE_BOOT_BUILD', ROOT / 'out/boot-build')) / args.target
     output.mkdir(parents=True, exist_ok=True)
     common = [str(sdk / 'bin/clang'), '--target=' + args.target,
               '--sysroot=' + str(sdk / 'sysroot' / args.target),
@@ -224,7 +224,11 @@ def main():
     userspace = Path(os.environ.get('OPENWAVE_RUNTIME_STAGE', ROOT / 'out/staging' / args.target / 'userspace'))
     if (userspace / 'System/Services').is_dir():
         stage += ['--daemons-stage', str(userspace)]
-    packages = ROOT / 'out/rpms' / args.target
+    for option, variable in (('--stage', 'OPENWAVE_SYSTEMD_STAGE'), ('--dbus-stage', 'OPENWAVE_DBUS_STAGE'),
+                             ('--sysroot', 'OPENWAVE_SYSTEMD_SYSROOT')):
+        if os.environ.get(variable):
+            stage += [option, os.environ[variable]]
+    packages = Path(os.environ.get('OPENWAVE_RPM_DIR', ROOT / 'out/rpms' / args.target))
     if not any(packages.glob('openwave-*.rpm')):
         raise SystemExit(f'No OpenWave system packages in {packages}; run scripts/build-rpms.py')
     stage += ['--rpms', str(packages)]

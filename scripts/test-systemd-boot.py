@@ -67,6 +67,7 @@ def main():
                         help='show the guest display in a GTK window on this desktop (implies --graphics)')
     parser.add_argument('--screenshot', type=int, action='append', default=[], metavar='SECONDS',
                         help='take a screenshot this many seconds after start (repeatable; needs --graphics)')
+    parser.add_argument('--nic', default='none', help='QEMU -nic argument, for example user,model=virtio-net-pci')
     parser.add_argument('--smp', type=int, default=2)
     parser.add_argument('--keep-changes', action='store_true', help='write guest changes into the image instead of discarding them')
     args = parser.parse_args()
@@ -120,7 +121,7 @@ def main():
                *(['-drive', f'if=none,id=data,file={data_image},format=raw',
                   '-device', 'virtio-blk-pci,drive=data'] if data_image else []),
                *([] if args.keep_changes else ['-snapshot']),
-               '-nic', 'none', '-display', 'gtk,gl=on,zoom-to-fit=off' if args.window else 'none', '-monitor', 'none', '-serial', f'file:{serial}',
+               '-nic', args.nic, '-display', 'gtk,gl=on,zoom-to-fit=off' if args.window else 'none', '-monitor', 'none', '-serial', f'file:{serial}',
                '-no-reboot']
     sock = Path('/tmp') / f'openwave-systemd-boot-{os.getpid()}.qmp'
     if args.graphics:

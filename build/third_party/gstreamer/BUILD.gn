@@ -1,0 +1,209 @@
+import("//build/third_party/target.gni")
+
+_root = "//third_party/gstreamer/subprojects"
+_modules = [
+  "gst-plugins-base",
+  "gst-plugins-good",
+  "gst-plugins-bad",
+]
+
+_base = [
+  "app",
+  "audioconvert",
+  "audiomixer",
+  "audiorate",
+  "audioresample",
+  "audiotestsrc",
+  "encoding",
+  "gio",
+  "playback",
+  "rawparse",
+  "subparse",
+  "tcp",
+  "typefind",
+  "videoconvertscale",
+  "videorate",
+  "videotestsrc",
+  "volume",
+  "alsa",
+  "opus",
+  "ogg",
+  "vorbis",
+  "gl",
+]
+_good = [
+  "audiofx",
+  "audioparsers",
+  "autodetect",
+  "avi",
+  "deinterlace",
+  "dtmf",
+  "flv",
+  "icydemux",
+  "id3demux",
+  "imagefreeze",
+  "interleave",
+  "isomp4",
+  "law",
+  "level",
+  "matroska",
+  "multifile",
+  "multipart",
+  "rtp",
+  "rtpmanager",
+  "rtsp",
+  "udp",
+  "videobox",
+  "videocrop",
+  "videofilter",
+  "wavparse",
+  "jpeg",
+  "png",
+  "vpx",
+  "soup",
+]
+_bad = [
+  "autoconvert",
+  "codecalpha",
+  "codectimestamper",
+  "ivfparse",
+  "jpegformat",
+  "mpegtsdemux",
+  "mpegtsmux",
+  "proxy",
+  "rtp",
+  "sdp",
+  "subenc",
+  "videoparsers",
+  "dtls",
+  "srtp",
+  "sctp",
+  "webrtc",
+  "hls",
+  "dash",
+  "opus",
+]
+
+_plugin_args = []
+_stack_guard = []
+if (openwave_sysroot_mode == "build") {
+  _inputs = []
+  foreach(module, _modules) {
+    _inputs += [ "$_root/$module/meson.options" ]
+  }
+  _plugin_args = exec_script("//build/tools/meson_options.py",
+                             [
+                               "--root=" + rebase_path(_root, ""),
+                               "--module=gst-plugins-base",
+                               "--module=gst-plugins-good",
+                               "--module=gst-plugins-bad",
+                               "--exclude=tools",
+                               "--exclude=tests",
+                               "--exclude=examples",
+                               "--exclude=introspection",
+                               "--exclude=nls",
+                               "--exclude=doc",
+                               "--exclude=gtk_doc",
+                               "--exclude=glib_debug",
+                             ],
+                             "list lines",
+                             _inputs)
+  foreach(option, _base) {
+    _plugin_args += [ "-Dgst-plugins-base:$option=enabled" ]
+  }
+  foreach(option, _good) {
+    _plugin_args += [ "-Dgst-plugins-good:$option=enabled" ]
+  }
+  foreach(option, _bad) {
+    _plugin_args += [ "-Dgst-plugins-bad:$option=enabled" ]
+  }
+  if (openwave_arch == "x86_64") {
+    _stack_guard = [ "-Dc_args=-mstack-protector-guard=tls" ]
+  }
+}
+not_needed([
+             "_base",
+             "_good",
+             "_bad",
+             "_modules",
+             "_root",
+           ])
+
+sysroot_package("gstreamer") {
+  kind = "meson"
+  heavy = true
+  source_dir = "//third_party/gstreamer"
+  if (openwave_sysroot_mode == "build") {
+    deps = [
+      "//build/host/glib:glib_host($host_toolchain)",
+      "//build/host/nasm:nasm_host($host_toolchain)",
+    ]
+  }
+  package_deps = [
+    "//build/third_party/alsa-lib",
+    "//build/third_party/dav1d",
+    "//build/third_party/eudev",
+    "//build/third_party/expat",
+    "//build/third_party/glib",
+    "//build/third_party/libdrm",
+    "//build/third_party/libffi",
+    "//build/third_party/libgudev",
+    "//build/third_party/libjpeg-turbo:libjpeg_turbo",
+    "//build/third_party/libpng",
+    "//build/third_party/libvpx",
+    "//build/third_party/libxml2",
+    "//build/third_party/mesa",
+    "//build/third_party/openssl",
+    "//build/third_party/pcre2",
+    "//build/third_party/sqlite3",
+    "//build/third_party/wayland",
+    "//build/third_party/zlib",
+  ]
+  env = [
+    "PATH=$openwave_host_root_dir/glib/bin:$openwave_host_root_dir/nasm/bin:@PATH@",
+    "PKG_CONFIG_PATH=$openwave_host_root_dir/glib/lib/pkgconfig",
+  ]
+  configure_args = openwave_meson_args + _stack_guard + [
+                     "-Dauto_features=auto",
+                     "-Dbase=enabled",
+                     "-Dgood=enabled",
+                     "-Dbad=enabled",
+                     "-Dugly=disabled",
+                     "-Ddevtools=disabled",
+                     "-Dges=disabled",
+                     "-Drtsp_server=disabled",
+                     "-Dpython=disabled",
+                     "-Dgst-examples=disabled",
+                     "-Dtls=disabled",
+                     "-Dqt5=disabled",
+                     "-Dqt6=disabled",
+                     "-Dlibav=enabled",
+                     "-Dlibnice=enabled",
+                     "-Dwebrtc=enabled",
+                     "-Dorc=enabled",
+                     "-Dtools=enabled",
+                     "-Dtests=disabled",
+                     "-Dexamples=disabled",
+                     "-Dintrospection=disabled",
+                     "-Dgst-plugins-base:gl_api=gles2",
+                     "-Dgst-plugins-base:gl_platform=egl",
+                     "-Dgst-plugins-base:gl_winsys=egl,surfaceless,gbm",
+                     "-Dgst-plugins-good:soup-version=3",
+                     "-Dgst-plugins-good:soup-lookup-dep=true",
+                     "-Dgst-plugins-bad:hls-crypto=openssl",
+                     "-Dlibsoup:tls_check=false",
+                     "-DFFmpeg:lzma=disabled",
+                   ] + _plugin_args
+  remove_files = [
+    "usr/include/KHR/khrplatform.h",
+    "usr/include/GL/glext.h",
+  ]
+  provides = [
+    "usr/include/gstreamer-1.0/gst/gst.h",
+    "usr/lib64/libgstreamer-1.0.so",
+    "usr/lib64/pkgconfig/gstreamer-1.0.pc",
+    "usr/lib64/pkgconfig/gstreamer-plugins-base-1.0.pc",
+    "usr/lib64/pkgconfig/libsoup-3.0.pc",
+    "usr/lib64/pkgconfig/libavcodec.pc",
+  ]
+}

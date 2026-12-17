@@ -1,0 +1,75 @@
+{
+  "module_marker": "openwave_module",
+  "build_file_names": [
+    "BUILD.gn",
+    ".gn"
+  ],
+  "build_file_suffixes": [
+    ".gni"
+  ],
+  "watched_files": [
+    "scripts/sources.json",
+    ".gitmodules"
+  ],
+  "ignore_globs": [
+    "*.swp",
+    "*.swo",
+    "*~",
+    "*.pyc",
+    ".DS_Store",
+    "*.orig",
+    "*.rej"
+  ],
+  "repo_only": [
+    "linux",
+    "llvm-project",
+    "glibc",
+    "android-support",
+    "userspace/half"
+  ],
+  "allow_generated": [],
+  "source_extensions": [
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx",
+    ".S",
+    ".s",
+    ".rs",
+    ".qml",
+    ".js",
+    ".py",
+    ".sh",
+    ".gn",
+    ".gni",
+    ".cmake",
+    ".json",
+    ".xml",
+    ".ui",
+    ".svg"
+  ],
+  "git_workers": 8,
+  "ignore_names": [
+    ".git",
+    ".repo",
+    ".cache",
+    ".ccache",
+    ".idea",
+    ".vscode",
+    "__pycache__",
+    "node_modules"
+  ],
+  "ignore_paths": [
+    "out",
+    "toolchain",
+    "rootfs",
+    "fakeroot",
+    "third_party",
+    "build/gn",
+    "docs"
+  ]
+}

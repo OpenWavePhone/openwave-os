@@ -1,0 +1,31 @@
+import("//build/third_party/target.gni")
+
+_make_args = []
+if (openwave_sysroot_mode == "build") {
+  _make_args = [ "FILE_COMPILE=$openwave_host_root_dir/file/bin/file" ]
+}
+
+sysroot_package("file") {
+  kind = "autotools"
+  source_dir = "//third_party/file-5.46"
+  env = openwave_target_env + [ "CFLAGS=-O2 -fPIC" ]
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/file:file_host($host_toolchain)" ]
+  }
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--disable-libseccomp",
+                     "--disable-bzlib",
+                     "--disable-xzlib",
+                     "--disable-zstdlib",
+                     "--disable-lzlib",
+                   ]
+  build_args = _make_args
+  install_args = _make_args
+  remove_files = [ "usr/bin/file" ]
+  provides = [
+    "usr/include/magic.h",
+    "usr/lib64/libmagic.so",
+    "usr/lib64/pkgconfig/libmagic.pc",
+  ]
+}

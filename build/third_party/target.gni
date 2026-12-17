@@ -1,0 +1,54 @@
+openwave_target_env = [
+  "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt",
+  "CXX=$openwave_sdk_dir/bin/clang++ --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt",
+  "AR=$openwave_sdk_dir/bin/llvm-ar",
+  "RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+  "NM=$openwave_sdk_dir/bin/llvm-nm",
+  "STRIP=$openwave_sdk_dir/bin/llvm-strip",
+  "LD=$openwave_sdk_dir/bin/ld.lld",
+  "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+  "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+  "PKG_CONFIG_PATH=",
+]
+
+openwave_autotools_args = [
+  "--host=$openwave_arch-unknown-linux-gnu",
+  "--libdir=/usr/lib64",
+]
+
+openwave_meson_args = [
+  "--libdir=lib64",
+  "--buildtype=release",
+  "--wrap-mode=nodownload",
+]
+
+_selinux_cflags = "-O2 -std=gnu17 -fPIC -fstack-protector-strong"
+if (openwave_arch == "x86_64") {
+  _selinux_cflags += " -mstack-protector-guard=tls"
+}
+
+openwave_selinux_make_args = [
+  "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+  "AR=$openwave_sdk_dir/bin/llvm-ar",
+  "RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+  "CFLAGS=$_selinux_cflags",
+  "LDFLAGS=-Wl,-z,relro,-z,now",
+  "OS=Linux",
+  "ARCH=$openwave_arch",
+  "PREFIX=/usr",
+  "LIBDIR=/usr/lib64",
+  "SHLIBDIR=/usr/lib64",
+]
+
+openwave_host_glib_env = [
+  "PATH=$openwave_host_root_dir/glib/bin:@PATH@",
+  "PKG_CONFIG_PATH=$openwave_host_root_dir/glib/lib/pkgconfig",
+]
+
+openwave_cmake_args = [
+  "-DCMAKE_BUILD_TYPE=Release",
+  "-DCMAKE_INSTALL_LIBDIR=lib64",
+  "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+  "-DCMAKE_INSTALL_RPATH=/usr/lib64",
+  "-DBUILD_TESTING=OFF",
+]

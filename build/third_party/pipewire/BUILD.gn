@@ -1,0 +1,77 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("pipewire_source") {
+    source_dir = "//third_party/pipewire"
+    patches = [
+      "//patches/pipewire/pipewire-1.4.9-clang-const.patch",
+      "//patches/pipewire/pipewire-1.4.9-bluez5-clang-const.patch",
+      "//patches/pipewire/pipewire-1.4.9-bluez5-release.patch",
+      "//patches/pipewire/pipewire-1.4.9-openwave-app-access.patch",
+    ]
+  }
+}
+
+sysroot_package("pipewire") {
+  kind = "meson"
+  source_dir = "$root_build_dir/sources/pipewire_source"
+  deps = [ ":pipewire_source" ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/glib:glib_host($host_toolchain)" ]
+  }
+  package_deps = [
+    "//build/third_party/alsa-lib",
+    "//build/third_party/bluez",
+    "//build/third_party/eudev",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/sbc",
+  ]
+  env = openwave_host_glib_env
+  configure_args = openwave_meson_args + [
+                     "-Ddocs=disabled",
+                     "-Dman=disabled",
+                     "-Dexamples=disabled",
+                     "-Dtests=disabled",
+                     "-Dinstalled_tests=disabled",
+                     "-Dgstreamer=disabled",
+                     "-Dsystemd=disabled",
+                     "-Dlogind=disabled",
+                     "-Dspa-plugins=enabled",
+                     "-Dalsa=enabled",
+                     "-Ddbus=enabled",
+                     "-Dudev=enabled",
+                     "-Dpipewire-alsa=enabled",
+                     "-Dpipewire-jack=disabled",
+                     "-Djack=disabled",
+                     "-Dlibpulse=disabled",
+                     "-Dlibcamera=disabled",
+                     "-Dv4l2=disabled",
+                     "-Dgsettings=disabled",
+                     "-Dreadline=disabled",
+                     "-Dpw-cat=disabled",
+                     "-Dsession-managers=[]",
+                     "-Dbluez5=enabled",
+                     "-Dlibusb=disabled",
+                     "-Davahi=disabled",
+                     "-Dbluez5-backend-hfp-native=disabled",
+                     "-Dbluez5-backend-hsp-native=disabled",
+                     "-Dbluez5-backend-ofono=disabled",
+                     "-Dbluez5-backend-hsphfpd=disabled",
+                     "-Dbluez5-codec-aac=disabled",
+                     "-Dbluez5-codec-aptx=disabled",
+                     "-Dbluez5-codec-ldac=disabled",
+                     "-Dbluez5-codec-lc3=disabled",
+                     "-Dbluez5-codec-lc3plus=disabled",
+                     "-Dbluez5-codec-opus=disabled",
+                     "-Dbluez5-codec-g722=disabled",
+                   ]
+  provides = [
+    "usr/bin/pipewire",
+    "usr/include/pipewire-0.3/pipewire/pipewire.h",
+    "usr/lib64/libpipewire-0.3.so",
+    "usr/lib64/pkgconfig/libpipewire-0.3.pc",
+    "usr/lib64/pkgconfig/libspa-0.2.pc",
+    "usr/lib64/spa-0.2/bluez5/libspa-bluez5.so",
+  ]
+}

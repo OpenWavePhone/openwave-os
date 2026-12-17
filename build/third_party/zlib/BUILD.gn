@@ -1,0 +1,14 @@
+sysroot_package("zlib") {
+  kind = "cmake"
+  source_dir = "//third_party/zlib"
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DZLIB_BUILD_EXAMPLES=OFF",
+  ]
+  provides = [
+    "usr/include/zlib.h",
+    "usr/lib/libz.so",
+    "usr/lib/libz.a",
+    "usr/share/pkgconfig/zlib.pc",
+  ]
+}

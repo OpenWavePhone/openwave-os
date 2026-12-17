@@ -1,0 +1,273 @@
+template("external_build") {
+  assert(defined(invoker.kind), "kind is required")
+  assert(defined(invoker.source_dir), "source_dir is required")
+  assert(invoker.kind == "cmake" || invoker.kind == "meson" ||
+             invoker.kind == "autotools" || invoker.kind == "make",
+         "kind must be cmake, meson, autotools or make")
+
+  not_needed(invoker, [ "package_dep_root" ])
+  _name = target_name
+  _root_name = "sysroot"
+  if (defined(invoker.root_name)) {
+    _root_name = invoker.root_name
+  }
+  _stamp = "$root_build_dir/stamps/$_name.installed"
+  _manifest = "$root_build_dir/manifests/$_root_name/$_name.json"
+  _depfile = "$root_build_dir/depfiles/$_name.d"
+  _work = rebase_path("$root_build_dir/external/$_name", "")
+
+  _install_root = openwave_sysroot_dir
+  if (defined(invoker.install_root)) {
+    _install_root = rebase_path(invoker.install_root, "")
+  }
+  _prefix = openwave_prefix
+  if (defined(invoker.prefix)) {
+    _prefix = invoker.prefix
+  }
+  _jobs = openwave_jobs
+  _depfile_mode = "walk"
+  if (defined(invoker.depfile_mode)) {
+    _depfile_mode = invoker.depfile_mode
+  }
+
+  _host = defined(invoker.host) && invoker.host
+  _toolchain_file = ""
+  _stage0_deps = []
+  _stage0_inputs = []
+  if (!_host) {
+    _stage0_deps = [ "//build/llvm:llvm($host_toolchain)" ]
+    _stage0_inputs = [ "$root_build_dir/stamps/llvm.stage0" ]
+    if (invoker.kind == "cmake") {
+      _toolchain_file = "$root_build_dir/cross/openwave-$openwave_arch.cmake"
+    } else if (invoker.kind == "meson") {
+      _toolchain_file = "$root_build_dir/cross/openwave-$openwave_arch.ini"
+    }
+    if (_toolchain_file != "") {
+      _stage0_deps += [ "//build/cross:files($host_toolchain)" ]
+      _stage0_inputs += [ _toolchain_file ]
+    }
+  }
+  if (defined(invoker.toolchain_file)) {
+    _toolchain_file = invoker.toolchain_file
+  }
+
+  _package_deps = []
+  _manifest_inputs = []
+  if (defined(invoker.package_deps)) {
+    if (defined(invoker.package_dep_root)) {
+      _dep_root_name = invoker.package_dep_root
+    } else {
+      _dep_root_name = _root_name
+    }
+    foreach(dep, invoker.package_deps) {
+      _package_deps += [ dep ]
+      _manifest_inputs += [ "$root_build_dir/manifests/$_dep_root_name/" +
+                            get_label_info(dep, "name") + ".json" ]
+    }
+  }
+
+  _side = "target"
+  if (_host) {
+    _side = "host"
+  }
+  _what = "Build"
+  if (invoker.kind == "cmake") {
+    _what = "CMake"
+  } else if (invoker.kind == "meson") {
+    _what = "Meson"
+  } else if (invoker.kind == "autotools") {
+    _what = "Autotools"
+  } else if (invoker.kind == "make") {
+    _what = "Make"
+  }
+  if (defined(invoker.description_kind)) {
+    _what = invoker.description_kind
+  }
+  _display = _name
+  if (defined(invoker.display_name)) {
+    _display = invoker.display_name
+  }
+
+  action(_name) {
+    mnemonic = "$_side~$_what:~" + string_replace(_display, " ", "~")
+    forward_variables_from(invoker,
+                           [
+                             "testonly",
+                             "visibility",
+                           ])
+    script = "//build/tools/external_build.py"
+    deps = _package_deps + _stage0_deps
+    if (defined(invoker.deps)) {
+      deps += invoker.deps
+    }
+    inputs = _manifest_inputs + _stage0_inputs
+    if (defined(invoker.inputs)) {
+      inputs += invoker.inputs
+    }
+    outputs = [
+      _stamp,
+      _manifest,
+    ]
+    depfile = _depfile
+    if (defined(invoker.heavy) && invoker.heavy) {
+      pool = "//build/pools:heavy($host_toolchain)"
+    }
+
+    args = [
+      "--kind=${invoker.kind}",
+      "--name=$_name",
+      "--source=" + rebase_path(invoker.source_dir, ""),
+      "--work=$_work",
+      "--install-root=$_install_root",
+      "--prefix=$_prefix",
+      "--stamp=" + rebase_path(_stamp, root_build_dir),
+      "--manifest=" + rebase_path(_manifest, root_build_dir),
+      "--manifest-dir=" +
+          rebase_path("$root_build_dir/manifests/$_root_name", ""),
+      "--depfile=" + rebase_path(_depfile, root_build_dir),
+      "--depfile-mode=$_depfile_mode",
+      "--jobs=$_jobs",
+    ]
+    if (_toolchain_file != "") {
+      args += [ "--toolchain-file=" + rebase_path(_toolchain_file, "") ]
+    }
+    if (defined(invoker.copy_source) && invoker.copy_source) {
+      args += [ "--copy-source" ]
+    }
+    if (defined(invoker.in_place) && invoker.in_place) {
+      args += [ "--in-place" ]
+    }
+    if (defined(invoker.no_build) && invoker.no_build) {
+      args += [ "--no-build" ]
+    }
+    if (defined(invoker.destdir_variable) && !invoker.destdir_variable) {
+      args += [ "--no-destdir-variable" ]
+    }
+    if (defined(invoker.install_targets)) {
+      foreach(item, invoker.install_targets) {
+        args += [ "--install-target=$item" ]
+      }
+    } else if (defined(invoker.install_target)) {
+      args += [ "--install-target=${invoker.install_target}" ]
+    }
+    if (defined(invoker.configure_script)) {
+      args += [ "--configure-script=${invoker.configure_script}" ]
+    }
+    if (defined(invoker.provides)) {
+      foreach(item, invoker.provides) {
+        args += [ "--provides=$item" ]
+      }
+    }
+    if (defined(invoker.build_targets)) {
+      foreach(item, invoker.build_targets) {
+        args += [ "--build-target=$item" ]
+      }
+    }
+    if (defined(invoker.depfile_roots)) {
+      foreach(item, invoker.depfile_roots) {
+        if (filter_include([ item ], [ "//*" ]) != []) {
+          args += [ "--depfile-root=/" + rebase_path(item, "/") ]
+        } else {
+          args += [ "--depfile-root=$item" ]
+        }
+      }
+    }
+    if (defined(invoker.create_if_missing)) {
+      foreach(item, invoker.create_if_missing) {
+        args += [ "--create-if-missing=$item" ]
+      }
+    }
+    if (defined(invoker.allow_overwrite) && invoker.allow_overwrite) {
+      args += [ "--allow-overwrite" ]
+    }
+    if (defined(invoker.private_root) && invoker.private_root) {
+      args += [ "--private-root" ]
+    }
+    if (defined(invoker.keep_build) && invoker.keep_build) {
+      args += [ "--keep-build" ]
+    }
+    if (defined(invoker.relocatable) && invoker.relocatable) {
+      args += [ "--relocatable" ]
+    }
+    if (defined(invoker.generator)) {
+      args += [ "--generator=${invoker.generator}" ]
+    }
+    if (defined(invoker.skip_install) && invoker.skip_install) {
+      args += [ "--skip-install" ]
+    }
+    if (defined(invoker.install_files)) {
+      foreach(item, invoker.install_files) {
+        args += [ "--install-file=$item" ]
+      }
+    }
+    if (defined(invoker.symlinks)) {
+      foreach(item, invoker.symlinks) {
+        args += [ "--symlink=$item" ]
+      }
+    }
+    if (defined(invoker.remove_files)) {
+      foreach(item, invoker.remove_files) {
+        args += [ "--remove=$item" ]
+      }
+    }
+    if (defined(invoker.seeds)) {
+      foreach(item, invoker.seeds) {
+        args += [ "--seed=" + rebase_path(item.source, "") + "=" + item.destination ]
+        inputs += [ item.source ]
+      }
+    }
+    if (defined(invoker.env)) {
+      foreach(item, invoker.env) {
+        args += [ "--env=$item" ]
+      }
+    }
+    if (defined(invoker.configure_args)) {
+      foreach(item, invoker.configure_args) {
+        args += [ "--configure-arg=$item" ]
+      }
+    }
+    if (defined(invoker.build_args)) {
+      foreach(item, invoker.build_args) {
+        args += [ "--build-arg=$item" ]
+      }
+    }
+    if (defined(invoker.install_args)) {
+      foreach(item, invoker.install_args) {
+        args += [ "--install-arg=$item" ]
+      }
+    }
+    if (defined(invoker.inputs)) {
+      foreach(item, invoker.inputs) {
+        args += [ "--input=" + rebase_path(item, "") ]
+      }
+    }
+  }
+}
+
+template("external_cmake") {
+  external_build(target_name) {
+    kind = "cmake"
+    forward_variables_from(invoker, "*")
+  }
+}
+
+template("external_meson") {
+  external_build(target_name) {
+    kind = "meson"
+    forward_variables_from(invoker, "*")
+  }
+}
+
+template("external_autotools") {
+  external_build(target_name) {
+    kind = "autotools"
+    forward_variables_from(invoker, "*")
+  }
+}
+
+template("external_make") {
+  external_build(target_name) {
+    kind = "make"
+    forward_variables_from(invoker, "*")
+  }
+}

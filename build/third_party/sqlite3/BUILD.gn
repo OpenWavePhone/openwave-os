@@ -1,0 +1,12 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("sqlite3") {
+  kind = "meson"
+  source_dir = "//third_party/gstreamer/subprojects/sqlite-amalgamation-3510100"
+  configure_args = openwave_meson_args
+  provides = [
+    "usr/include/sqlite3.h",
+    "usr/lib64/libsqlite3.so",
+    "usr/lib64/pkgconfig/sqlite3.pc",
+  ]
+}

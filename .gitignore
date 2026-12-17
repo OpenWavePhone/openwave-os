@@ -17,6 +17,7 @@ OpenWave.img.before-*
 
 # Build directories and generated CMake files.
 build/
+!/build/
 build-*/
 cmake-build-*/
 CMakeFiles/

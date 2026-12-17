@@ -1,0 +1,37 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("util-linux-libs") {
+  kind = "autotools"
+  source_dir = "//third_party/util-linux"
+  env = openwave_target_env + [
+          "CFLAGS=-O2 -fPIC",
+          "LDFLAGS=-fuse-ld=lld",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--disable-all-programs",
+                     "--disable-nls",
+                     "--disable-static",
+                     "--disable-bash-completion",
+                     "--enable-libmount",
+                     "--enable-libblkid",
+                     "--enable-libuuid",
+                     "--disable-libfdisk",
+                     "--disable-libsmartcols",
+                     "--without-python",
+                     "--without-systemd",
+                     "--without-udev",
+                     "--without-ncurses",
+                     "--without-tinfo",
+                     "--without-readline",
+                     "--without-selinux",
+                   ]
+  provides = [
+    "usr/include/libmount/libmount.h",
+    "usr/include/blkid/blkid.h",
+    "usr/lib64/libmount.so",
+    "usr/lib64/libblkid.so",
+    "usr/lib64/libuuid.so",
+    "usr/lib64/pkgconfig/mount.pc",
+    "usr/lib64/pkgconfig/blkid.pc",
+  ]
+}
