@@ -5,4 +5,4 @@ Qt 6.10.3 uses `std::multimap::find` for that, and the toolchain's libc++ 23 can
 so removal silently fails and the Wayland compositor keeps pointers to destroyed windows.
 Qt 6.11.1 fixes the same function (QTBUG-145621).
 
-`scripts/build-qt-openwave.sh` applies it to the Qt source before building.
+`//build/host/qt_source` applies it to a copy of the Qt source before the GN Qt builds.

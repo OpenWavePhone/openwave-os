@@ -5,12 +5,14 @@ if (($# != 1)); then echo "Usage: scripts/test-appd.sh NEW_TEST_IMAGE" >&2; exit
 build_test_appd() (
 TASK_ROOT="$ROOT"
 cd "$TASK_ROOT"
+GN_BUILD="${OPENWAVE_GN_BUILD:-$ROOT/out/gn-clean}"
+export OPENWAVE_ROOTFS="$GN_BUILD/rootfs"
 source "$ROOT/env.sh" --build
 QA_IMAGE="${1:?Usage: scripts/test-appd.sh NEW_TEST_IMAGE}"
 [[ ! -e "$QA_IMAGE" ]] || { echo "Refusing to overwrite $QA_IMAGE" >&2; exit 1; }
 QA_OUTPUT="$TASK_ROOT/out/appd-validation"
 mkdir -p "$QA_OUTPUT"
-ninja userspace > "$QA_OUTPUT/build.log" 2>&1
+"$ROOT/build-openwave" -C "$GN_BUILD" --no-interactive userspace > "$QA_OUTPUT/build.log" 2>&1
 for project in daemons/appd/tests sdk/libopenwave-applications/tests; do
     build="${project#daemons/}"
     build="$QA_OUTPUT/${build//\//-}"
@@ -18,7 +20,7 @@ for project in daemons/appd/tests sdk/libopenwave-applications/tests; do
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$OPENWAVE_CMAKE_TOOLCHAIN"
     cmake --build "$build" --parallel "${OPENWAVE_BUILD_JOBS:-4}"
 done
-ninja rootfs
+"$ROOT/build-openwave" -C "$GN_BUILD" --no-interactive rootfs
 bash scripts/make-image.sh "$OPENWAVE_ROOTFS" "$QA_IMAGE"
 python3 "$ROOT/userspace/daemons/appd/tests/prepare.py" "$OPENWAVE_ROOTFS" "$QA_OUTPUT"
 QA_COMMANDS="$(mktemp "$QA_OUTPUT/install.XXXXXX")"

@@ -36,8 +36,8 @@ Written 2026-12-17. Nothing in the legacy flow was changed or deleted for this r
 
 ## Already broken in the legacy flow
 
-- `./build-openwave` no longer exists, but 21 tracked references remain: `scripts/export-openwave-sdk.py` (it runs `build-openwave llvm-patch` and `sdk`), `scripts/build-util-linux-openwave.sh` (it refuses to run without that file, so the legacy `util-linux` step cannot work), `scripts/build-base-libs.sh`, `make-systemd-image.sh`, `prepare-openwave-boot.py`, `assemble-openwave-rootfs.py`, `image-functions.sh`, two tests, and the READMEs of OceanLauncher, waydroid and three patch folders.
-- `sync-sources.py --check` crashes until `build/gn` is committed.
+- `scripts/export-openwave-sdk.py` still calls `build-openwave llvm-patch` and `build-openwave sdk`. That file used to be the old entry point; it is now the GN frontend, which takes GN targets, so both calls fail. The exporter was already broken before Stage 9 and was not changed.
+- `scripts/sync-sources.py --check` works again now that `build/gn` is committed.
 
 ## Blockers to retiring the legacy flow
 
@@ -49,6 +49,18 @@ Written 2026-12-17. Nothing in the legacy flow was changed or deleted for this r
 6. Not validated at runtime: real audio, real Wi-Fi, Bluetooth hardware, and the "no cable" and "connecting" Ethernet states.
 7. None of the GN work is committed. The tree is untracked except for the staged `build/gn` submodule.
 
-## Candidates to retire later (only after approval, and only after items 1 to 4 above)
+## Stage 9: legacy scripts removed (2026-12-18)
 
-`build.ninja`, `env.sh`, `scripts/steps/*.sh` except `image-functions.sh`, `scripts/progress.py`, `scripts/make-image.sh`, the legacy `scripts/build-*.sh` recipes, the generated `cross/openwave-x86_64.ini` with absolute paths, and the stale `build-openwave` references.
+Removed from the working tree, not committed, still in git history: `scripts/bootstrap-sysroot.sh`; `scripts/build-{base-libs,busybox,libdbus-openwave,mesa,network-security-libs,qt-openwave,qtwayland-openwave,systemd,udev-libraries,util-linux-openwave,waydroid-bindings}.sh`; and `scripts/steps/{audio,base-libs,bluetooth-audio,bubblewrap,busybox,check-deps,cross-files,disks,graphics,libdbus,libmnl,mdns,packaging,qt,qtwayland,rootfs,sdk,selinux,sysroot,systemd,tzdata,udev,userspace,util-linux,waydroid-bindings,waydroid-host-deps}.sh`. Nothing in `build/` referenced any of them. `build.ninja` was cut down to the targets without a GN replacement.
+
+Kept, with the reason:
+
+- `scripts/steps/{kernel,browser-engine,modem,wpe-qt-adapter,llvm,llvm-patch,prebuilt-sdk,common,image-functions}.sh`, `scripts/sync-sources.py`, `scripts/progress.py`, `scripts/build-wpe-qt-adapter.sh`: no GN replacement, or the GN replacement was not run (from-source LLVM, prebuilt download).
+- `env.sh`: used by the kept steps, by the QA scripts and by the daemon makefiles.
+- `scripts/steps/keyboard-deps.sh`: `packaging/packages.json` runs it as the prebuild of `openwave-keyboard` in `scripts/build-rpms.py`.
+- `scripts/make-image.sh`: `test-appd.sh` and `test-browser-input.sh` call it, and the `image` target of `build.ninja`.
+- `cross/openwave-x86_64.ini`: read by `pack-sdk.py`, `prebuilt-sdk.sh` and the Waydroid package builder.
+- `scripts/test-appd.sh` and `scripts/test-browser-input.sh` now build with `./build-openwave -C out/gn-clean userspace rootfs` and use `out/gn-clean/rootfs`. They have not been run.
+
+Still dangling: the READMEs of the Ocean apps, `userspace/daemons`, `userspace/half` and the portal still say `ninja userspace`. The Ocean apps and `daemons` are separate repositories and were not edited.
+
