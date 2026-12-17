@@ -1,0 +1,24 @@
+config("default") {
+  cflags = [
+    "-fPIC",
+    "-fno-omit-frame-pointer",
+  ]
+  ldflags = [ "-fPIC" ]
+}
+
+config("optimize") {
+  cflags = [ "-O3" ]
+  defines = [ "NDEBUG" ]
+}
+
+config("strict_warnings") {
+  cflags = [
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+  ]
+}
+
+config("runtime_rpath") {
+  ldflags = [ "-Wl,-rpath,/usr/lib64:/usr/lib" ]
+}

@@ -1,0 +1,43 @@
+import("//build/third_party/target.gni")
+
+_cflags = "-O2 -fPIC -fstack-protector-strong"
+if (openwave_arch == "x86_64") {
+  _cflags += " -mstack-protector-guard=tls"
+}
+
+_make_args = [
+  "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+  "BUILD_CC=$openwave_host_cc",
+  "AR=$openwave_sdk_dir/bin/llvm-ar",
+  "RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+  "OBJCOPY=$openwave_sdk_dir/bin/llvm-objcopy",
+  "CFLAGS=$_cflags",
+  "BUILD_CFLAGS=-O2",
+  "LDFLAGS=-Wl,-z,relro,-z,now",
+  "GOLANG=no",
+  "PAM_CAP=no",
+  "PTHREADS=no",
+  "USE_GPERF=no",
+  "prefix=/usr",
+  "lib=lib64",
+]
+
+sysroot_package("libcap") {
+  kind = "make"
+  source_dir = "//third_party/libcap-2.78"
+  destdir_variable = false
+  build_args = _make_args + [
+                 "-C",
+                 "libcap",
+               ]
+  install_args = _make_args + [
+                   "FAKEROOT=@DESTDIR@",
+                   "-C",
+                   "libcap",
+                 ]
+  provides = [
+    "usr/include/sys/capability.h",
+    "usr/lib64/libcap.so",
+    "usr/lib64/pkgconfig/libcap.pc",
+  ]
+}

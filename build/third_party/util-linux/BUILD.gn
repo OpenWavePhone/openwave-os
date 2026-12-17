@@ -1,0 +1,32 @@
+import("//build/third_party/target.gni")
+
+stage_package("util-linux") {
+  kind = "autotools"
+  source_dir = "//third_party/util-linux"
+  env = openwave_target_env + [
+          "CFLAGS=-O2 -I$openwave_sysroot_dir/usr/include",
+          "LDFLAGS=-L$openwave_sysroot_dir/usr/lib64 -L$openwave_sysroot_dir/lib64",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--bindir=/usr/bin",
+                     "--sbindir=/sbin",
+                     "--disable-nls",
+                     "--disable-all-programs",
+                     "--enable-mount",
+                     "--enable-libmount",
+                     "--enable-libblkid",
+                     "--enable-libuuid",
+                   ]
+  install_targets = [
+    "install-binPROGRAMS",
+    "install-usrbin_execPROGRAMS",
+    "install-usrlib_execLTLIBRARIES",
+  ]
+  provides = [
+    "usr/bin/mount",
+    "usr/bin/umount",
+    "usr/lib64/libmount.so.1",
+    "usr/lib64/libblkid.so.1",
+    "usr/lib64/libuuid.so.1",
+  ]
+}

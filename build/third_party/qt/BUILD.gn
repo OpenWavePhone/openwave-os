@@ -1,0 +1,77 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  _cross = rebase_path("$root_build_dir/cross", "")
+  write_file(
+      "$root_build_dir/cross/qt-target-toolchain.cmake",
+      [
+        "include(\"${_cross}/openwave-$openwave_arch.cmake\")",
+        "set(CMAKE_FIND_ROOT_PATH \"\${CMAKE_SYSROOT}\")",
+        "set(CMAKE_PREFIX_PATH \"\${CMAKE_SYSROOT}/usr\")",
+        "set(QT_HOST_PATH \"$openwave_host_root_dir/qt\" CACHE PATH \"Native Qt tools\" FORCE)",
+        "set(QT_HOST_PATH_CMAKE_DIR \"$openwave_host_root_dir/qt/lib/cmake\" CACHE PATH \"Native Qt cmake\" FORCE)",
+      ])
+}
+
+sysroot_package("qt") {
+  kind = "cmake"
+  heavy = true
+  keep_build = true
+  source_dir = "$root_build_dir/sources/qt_source"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  deps = [
+    "//build/host/qt:qt_host($host_toolchain)",
+    "//build/host/qt_source($host_toolchain)",
+    "//build/host/wayland_scanner($host_toolchain)",
+  ]
+  package_deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/libdrm",
+    "//build/third_party/libjpeg-turbo:libjpeg_turbo",
+    "//build/third_party/libpng",
+    "//build/third_party/libxkbcommon",
+    "//build/third_party/mesa",
+    "//build/third_party/openssl",
+    "//build/third_party/pcre2",
+    "//build/third_party/wayland",
+    "//build/third_party/zlib",
+  ]
+  env = [
+    "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+    "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+  ]
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DINSTALL_LIBDIR=lib64",
+    "-DQT_BUILD_EXAMPLES=OFF",
+    "-DQT_BUILD_TESTS=OFF",
+    "-DQT_BUILD_SUBMODULES=qtbase;qtshadertools;qtlanguageserver;qtsvg;qtimageformats;qtdeclarative;qtwayland",
+    "-DINPUT_opengl=es2",
+    "-DFEATURE_eglfs=ON",
+    "-DFEATURE_gbm=ON",
+    "-DFEATURE_kms=ON",
+    "-DFEATURE_xcb=OFF",
+    "-DFEATURE_dbus_linked=OFF",
+    "-DQT_QPA_DEFAULT_PLATFORM=eglfs",
+    "-DQT_QPA_DEFAULT_EGLFS_INTEGRATION=eglfs_kms",
+    "-DFEATURE_qtwaylandscanner=ON",
+    "-DFEATURE_wayland=ON",
+    "-DFEATURE_waylandscanner=ON",
+    "-DFEATURE_wayland_client=ON",
+    "-DFEATURE_wayland_server=ON",
+    "-DFEATURE_xkbcommon=ON",
+    "-DWaylandScanner_EXECUTABLE=$openwave_host_root_dir/bin/wayland-scanner",
+  ]
+  provides = [
+    "usr/lib64/cmake/Qt6/Qt6Config.cmake",
+    "usr/lib64/libQt6Core.so.6",
+    "usr/lib64/libQt6Gui.so.6",
+    "usr/lib64/libQt6Network.so.6",
+    "usr/lib64/libQt6Qml.so.6",
+    "usr/lib64/libQt6Quick.so.6",
+    "usr/lib64/libQt6WaylandCompositor.so.6",
+  ]
+}

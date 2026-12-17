@@ -1,0 +1,21 @@
+import("//build/third_party/target.gni")
+
+stage_package("qt_virtualkeyboard") {
+  stage_name = "qt-virtualkeyboard"
+  kind = "cmake"
+  source_dir = "//third_party/qt-everywhere-src-6.10.3/qtvirtualkeyboard"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/qt:qt_host($host_toolchain)" ]
+  }
+  package_deps = [ "//build/third_party/qt" ]
+  env = [
+    "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+    "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+  ]
+  configure_args = [ "-DCMAKE_BUILD_TYPE=Release" ]
+  provides = [
+    "usr/lib64/libQt6VirtualKeyboard.so.6",
+    "usr/lib64/cmake/Qt6VirtualKeyboard/Qt6VirtualKeyboardConfig.cmake",
+  ]
+}

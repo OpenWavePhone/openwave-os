@@ -1,0 +1,242 @@
+if (openwave_sysroot_mode == "build") {
+  _clang = "$openwave_sdk_dir/bin/clang"
+  _clangxx = "$openwave_sdk_dir/bin/clang++"
+  _bootstrap = openwave_bootstrap_sysroot_dir
+  _final = openwave_sysroot_dir
+  if (openwave_arch == "x86_64") {
+    _kernel_arch = "x86"
+  } else {
+    _kernel_arch = "arm64"
+  }
+
+  _glibc_source = "$root_build_dir/sources/glibc_source"
+  _flags = "--target=$openwave_triple"
+  _glibc_env = [
+    "CC=$_clang $_flags --sysroot=$_bootstrap",
+    "CXX=$_clangxx $_flags --sysroot=$_bootstrap",
+    "AR=$openwave_sdk_dir/bin/llvm-ar",
+    "RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+    "LD=$openwave_sdk_dir/bin/ld.lld",
+  ]
+  _glibc_configure = [
+    "--libdir=/usr/lib64",
+    "--with-headers=$_bootstrap/usr/include",
+    "--host=$openwave_arch-unknown-linux-gnu",
+    "--build=@BUILD@",
+    "--disable-werror",
+  ]
+  _kernel_install = [
+    "O=@WORK@/kbuild",
+    "ARCH=$_kernel_arch",
+    "INSTALL_HDR_PATH=@DESTDIR@/usr",
+  ]
+  _kernel_roots = [
+    "Makefile",
+    "scripts",
+    "include/uapi",
+    "include/asm-generic",
+    "arch/$_kernel_arch/include/uapi",
+    "arch/$_kernel_arch/include/asm",
+    "arch/$_kernel_arch/entry/syscalls",
+    "arch/$_kernel_arch/tools",
+  ]
+
+  patched_source("glibc_source") {
+    source_dir = "//glibc"
+    patches = [ "//patches/glibc/0001-openwave-makeconfig.patch" ]
+  }
+
+  external_make("kernel_headers_bootstrap") {
+    root_name = "bootstrap"
+    source_dir = "//linux"
+    install_root = _bootstrap
+    in_place = true
+    no_build = true
+    install_target = "headers_install"
+    install_args = _kernel_install
+    destdir_variable = false
+    depfile_roots = _kernel_roots
+  }
+
+  external_make("kernel_headers") {
+    source_dir = "//linux"
+    install_root = _final
+    in_place = true
+    no_build = true
+    install_target = "headers_install"
+    install_args = _kernel_install
+    destdir_variable = false
+    depfile_roots = _kernel_roots
+  }
+
+  external_autotools("glibc_headers") {
+    root_name = "bootstrap"
+    source_dir = _glibc_source
+    install_root = _bootstrap
+    deps = [
+      ":glibc_source",
+      ":kernel_headers_bootstrap",
+    ]
+    inputs =
+        [ "$root_build_dir/manifests/bootstrap/kernel_headers_bootstrap.json" ]
+    env = _glibc_env
+    configure_args = _glibc_configure
+    no_build = true
+    install_target = "install-headers"
+    install_args = [ "install_root=@DESTDIR@" ]
+    destdir_variable = false
+    create_if_missing =
+        [ "usr/include/gnu/stubs.h=/* OpenWave bootstrap placeholder */" ]
+  }
+
+  external_cmake("compiler_rt") {
+    root_name = "resource"
+    source_dir = "//llvm-project/compiler-rt"
+    if (openwave_runtime_install_dir == "") {
+      install_root = openwave_resource_dir
+    } else {
+      install_root = openwave_runtime_install_dir
+    }
+    prefix = "/"
+    toolchain_file = ""
+    deps = [
+      ":glibc_headers",
+      ":kernel_headers_bootstrap",
+    ]
+    inputs = [
+      "$root_build_dir/manifests/bootstrap/glibc_headers.json",
+      "$root_build_dir/manifests/bootstrap/kernel_headers_bootstrap.json",
+    ]
+    configure_args = [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_SYSTEM_NAME=Linux",
+      "-DCMAKE_SYSTEM_PROCESSOR=$openwave_arch",
+      "-DCMAKE_C_COMPILER=$_clang",
+      "-DCMAKE_CXX_COMPILER=$_clangxx",
+      "-DCMAKE_ASM_COMPILER=$_clang",
+      "-DCMAKE_C_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_CXX_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_ASM_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_SYSROOT=$_bootstrap",
+      "-DCMAKE_AR=$openwave_sdk_dir/bin/llvm-ar",
+      "-DCMAKE_RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+      "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
+      "-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON",
+      "-DCOMPILER_RT_BUILD_BUILTINS=ON",
+      "-DCOMPILER_RT_BAREMETAL_BUILD=ON",
+      "-DCOMPILER_RT_BUILD_CRT=ON",
+      "-DCOMPILER_RT_BUILD_SANITIZERS=OFF",
+      "-DCOMPILER_RT_BUILD_XRAY=OFF",
+      "-DCOMPILER_RT_BUILD_LIBFUZZER=OFF",
+      "-DCOMPILER_RT_BUILD_PROFILE=OFF",
+      "-DCOMPILER_RT_BUILD_MEMPROF=OFF",
+      "-DCOMPILER_RT_BUILD_ORC=OFF",
+      "-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF",
+      "-DCOMPILER_RT_BUILD_GWP_ASAN=OFF",
+      "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON",
+    ]
+  }
+
+  external_autotools("glibc") {
+    source_dir = _glibc_source
+    install_root = _final
+    heavy = true
+    deps = [
+      ":compiler_rt",
+      ":glibc_headers",
+      ":glibc_source",
+      ":kernel_headers",
+    ]
+    inputs = [
+      "$root_build_dir/manifests/resource/compiler_rt.json",
+      "$root_build_dir/manifests/bootstrap/glibc_headers.json",
+      "$root_build_dir/manifests/sysroot/kernel_headers.json",
+    ]
+    env = _glibc_env
+    configure_args = _glibc_configure
+    install_args = [ "install_root=@DESTDIR@" ]
+    destdir_variable = false
+  }
+
+  external_cmake("runtimes") {
+    source_dir = "//llvm-project/runtimes"
+    install_root = _final
+    prefix = "/usr"
+    toolchain_file = ""
+    heavy = true
+    deps = [
+      ":compiler_rt",
+      ":glibc",
+    ]
+    inputs = [
+      "$root_build_dir/manifests/resource/compiler_rt.json",
+      "$root_build_dir/manifests/sysroot/glibc.json",
+    ]
+    configure_args = [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_SYSTEM_NAME=Linux",
+      "-DCMAKE_SYSTEM_PROCESSOR=$openwave_arch",
+      "-DCMAKE_C_COMPILER=$_clang",
+      "-DCMAKE_CXX_COMPILER=$_clangxx",
+      "-DCMAKE_ASM_COMPILER=$_clang",
+      "-DCMAKE_C_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_CXX_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_ASM_COMPILER_TARGET=$openwave_triple",
+      "-DCMAKE_SYSROOT=$_final",
+      "-DCMAKE_AR=$openwave_sdk_dir/bin/llvm-ar",
+      "-DCMAKE_RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+      "-DCMAKE_NM=$openwave_sdk_dir/bin/llvm-nm",
+      "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
+      "-DLLVM_ENABLE_RUNTIMES=libunwind;libcxxabi;libcxx",
+      "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF",
+      "-DLIBCXX_HAS_ATOMIC_LIB=OFF",
+      "-DLIBCXX_HAS_PTHREAD_LIB=OFF",
+      "-DLIBCXX_HAS_RT_LIB=OFF",
+      "-DLIBCXXABI_HAS_PTHREAD_LIB=OFF",
+      "-DLIBCXXABI_HAS_DL_LIB=OFF",
+      "-DLIBUNWIND_HAS_PTHREAD_LIB=OFF",
+      "-DLIBUNWIND_HAS_DL_LIB=OFF",
+      "-DLIBCXX_USE_COMPILER_RT=ON",
+      "-DLIBCXXABI_USE_COMPILER_RT=ON",
+      "-DLIBUNWIND_USE_COMPILER_RT=ON",
+      "-DLIBCXXABI_USE_LLVM_UNWINDER=ON",
+      "-DLIBCXX_CXX_ABI=libcxxabi",
+      "-DLLVM_INCLUDE_TESTS=OFF",
+      "-DLIBCXX_INCLUDE_TESTS=OFF",
+      "-DLIBCXX_INCLUDE_BENCHMARKS=OFF",
+      "-DLIBCXXABI_INCLUDE_TESTS=OFF",
+      "-DLIBUNWIND_INCLUDE_TESTS=OFF",
+    ]
+  }
+}
+
+action("sysroot") {
+
+  mnemonic = "target~Sysroot:~openwave"
+  script = "//build/tools/toolchain_tools.py"
+  outputs = [ "$root_build_dir/stamps/sysroot" ]
+  depfile = "$root_build_dir/depfiles/sysroot.d"
+  deps = [ "//build/llvm:llvm($host_toolchain)" ]
+  inputs = []
+  if (openwave_sysroot_mode == "build") {
+    deps += [
+      ":glibc",
+      ":kernel_headers",
+      ":runtimes",
+    ]
+    inputs += [
+      "$root_build_dir/manifests/sysroot/kernel_headers.json",
+      "$root_build_dir/manifests/sysroot/glibc.json",
+      "$root_build_dir/manifests/sysroot/runtimes.json",
+    ]
+  }
+  args = [
+    "verify-sysroot",
+    "--sdk=$openwave_sdk_dir",
+    "--sysroot=$openwave_sysroot_dir",
+    "--triple=$openwave_triple",
+    "--stamp=stamps/sysroot",
+    "--depfile=depfiles/sysroot.d",
+    "--work=" + rebase_path("$root_build_dir/sysroot-smoke", ""),
+  ]
+}

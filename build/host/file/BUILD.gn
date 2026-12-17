@@ -1,0 +1,27 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  external_build("file_host") {
+    host = true
+    kind = "autotools"
+    root_name = "host"
+    source_dir = "//third_party/file-5.46"
+    install_root = "$openwave_host_root_dir/file"
+    prefix = "$openwave_host_root_dir/file"
+    relocatable = true
+    env = [ "CC=$openwave_host_cc" ]
+    configure_args = [
+      "--disable-shared",
+      "--disable-libseccomp",
+      "--disable-zlib",
+      "--disable-bzlib",
+      "--disable-xzlib",
+      "--disable-zstdlib",
+      "--disable-lzlib",
+    ]
+    provides = [
+      "bin/file",
+      "share/misc/magic.mgc",
+    ]
+  }
+}

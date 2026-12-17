@@ -1,0 +1,89 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  _scripts = [
+    "scripts/prepare-openwave-boot.py",
+    "scripts/stage-systemd-rootfs.py",
+    "scripts/install-rpms.py",
+    "scripts/validate-systemd-rootfs.py",
+    "scripts/build-openwave-selinux.py",
+    "scripts/package_registry.py",
+    "scripts/steps/image-functions.sh",
+    "scripts/steps/disks.md",
+    "scripts/split-rootfs.py",
+    "scripts/image-owners.py",
+    "scripts/openwave-label-ext4.py",
+    "userspace/boot",
+    "userspace/systemd",
+    "userspace/security",
+    "userspace/waydroid/systemd",
+    "config",
+    "packaging",
+  ]
+
+  action("image_tree") {
+
+    mnemonic = "target~Image:~tree"
+    script = "//build/tools/image_tools.py"
+    pool = "//build/pools:image($host_toolchain)"
+    deps = [
+      "//:rpms",
+      "//build/rootfs:rootfs",
+      "//build/rootfs:rootfs_stage",
+      "//build/third_party/dbus-systemd:dbus_systemd",
+      "//build/third_party/systemd",
+    ]
+    inputs = [
+      "$root_build_dir/stamps/rootfs.assembled",
+      "$root_build_dir/stamps/rootfs_stage.merged",
+      "$root_build_dir/stamps/systemd.installed",
+      "$root_build_dir/stamps/dbus_systemd.installed",
+    ]
+    outputs = [ "$root_build_dir/stamps/image_tree.prepared" ]
+    depfile = "$root_build_dir/depfiles/image_tree.d"
+    args = [
+      "prepare",
+      "--root=" + rebase_path("//", ""),
+      "--sdk=$openwave_sdk_dir",
+      "--triple=$openwave_triple",
+      "--rootfs=" + rebase_path("$root_build_dir/rootfs", ""),
+      "--work=" + rebase_path("$root_build_dir/image/rootfs", ""),
+      "--boot-build=" + rebase_path("$root_build_dir/image/boot-build", ""),
+      "--rpms=" + rebase_path("$root_build_dir/rpms", ""),
+      "--daemons-stage=" + rebase_path("$root_build_dir/rootfs-stage", ""),
+      "--systemd-stage=" + rebase_path("$root_build_dir/stage/systemd", ""),
+      "--dbus-stage=" + rebase_path("$root_build_dir/stage/dbus-systemd", ""),
+      "--sysroot=$openwave_sysroot_dir",
+      "--depfile=depfiles/image_tree.d",
+      "--stamp=stamps/image_tree.prepared",
+    ]
+    foreach(item, _scripts) {
+      args += [ "--input-root=" + rebase_path("//$item", "") ]
+    }
+  }
+
+  action("disks") {
+
+    mnemonic = "target~Image:~system.img~userdata.img"
+    script = "//build/tools/image_tools.py"
+    pool = "//build/pools:image($host_toolchain)"
+    deps = [ ":image_tree" ]
+    inputs = [ "$root_build_dir/stamps/image_tree.prepared" ]
+    outputs = [ "$root_build_dir/stamps/disks.built" ]
+    args = [
+      "disks",
+      "--root=" + rebase_path("//", ""),
+      "--sdk=$openwave_sdk_dir",
+      "--triple=$openwave_triple",
+      "--tree=" + rebase_path("$root_build_dir/image/rootfs", ""),
+      "--output=" + rebase_path("$root_build_dir/disk", ""),
+      "--image-size=$openwave_image_size",
+      "--data-size=$openwave_data_size",
+      "--min-free-gb=$openwave_image_min_free_gb",
+      "--stamp=stamps/disks.built",
+    ]
+  }
+} else {
+  group("disks") {
+  }
+}

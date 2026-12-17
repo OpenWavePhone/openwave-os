@@ -1,0 +1,77 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  fetch_source("iproute2_source") {
+    url = "https://www.kernel.org/pub/linux/utils/net/iproute2/iproute2-7.3.0.tar.xz"
+    sha256 = "5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289"
+  }
+
+  _config = "$root_build_dir/external/iproute2_extra/config.mk"
+  write_file(
+      _config,
+      [
+        "VERBOSE = 0",
+        "Q = @",
+        "PKG_CONFIG:=/usr/bin/pkg-config",
+        "AR:=$openwave_sdk_dir/bin/llvm-ar",
+        "CC:=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+        "YACC:=bison",
+        "TC_CONFIG_NO_XT:=y",
+        "LIBDIR:=/usr/lib",
+        "IP_CONFIG_SETNS:=y",
+        "HAVE_SELINUX:=y",
+        "HAVE_MNL:=y",
+        "HAVE_CAP:=y",
+        "CONF_COLOR:=COLOR_OPT_NEVER",
+      ])
+
+  _cflags = "--target=$openwave_triple --sysroot=$openwave_sysroot_dir -O2 -fPIC -I../include -I../include/uapi -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE -DHAVE_SETNS -DHAVE_HANDLE_AT -DRESOLVE_HOSTNAMES -DLIBDIR=\\\"/usr/lib/iproute2\\\" -DCONF_USR_DIR=\\\"/usr/share/iproute2\\\" -DCONF_ETC_DIR=\\\"/etc/iproute2\\\" -DNETNS_RUN_DIR=\\\"/var/run/netns\\\" -DNETNS_ETC_DIR=\\\"/etc/netns\\\" -DARPDDIR=\\\"/var/lib/arpd\\\" -DCONF_COLOR=COLOR_OPT_NEVER"
+  _etc = [
+    "bpf_pinning",
+    "ematch_map",
+    "group",
+    "nl_protos",
+    "rt_dsfield",
+    "rt_protos",
+    "rt_realms",
+    "rt_scopes",
+    "rt_tables",
+  ]
+  _install_files = [ "ip/ip=sbin/ip" ]
+  foreach(name, _etc) {
+    _install_files += [ "etc/iproute2/$name=usr/share/iproute2/$name" ]
+  }
+
+  stage_package("iproute2") {
+    kind = "make"
+    source_dir = "$root_build_dir/sources/iproute2_source"
+    deps = [ ":iproute2_source" ]
+    package_deps = [
+      "//build/third_party/libcap",
+      "//build/third_party/libmnl",
+      "//build/third_party/libselinux",
+    ]
+    seeds = [
+      {
+        source = _config
+        destination = "config.mk"
+      },
+    ]
+    build_args = [
+      "SUBDIRS=lib ip",
+      "ADDLIB=mpls_ntop.o mpls_pton.o",
+      "CFLAGS=$_cflags",
+      "LIBNETLINK=../lib/libutil.a ../lib/libnetlink.a",
+      "LDLIBS=../lib/libutil.a ../lib/libnetlink.a -L$openwave_sysroot_dir/usr/lib64 -lmnl -lselinux -lcap -ldl",
+    ]
+    skip_install = true
+    install_files = _install_files
+    provides = [
+      "sbin/ip",
+      "usr/share/iproute2/rt_tables",
+    ]
+  }
+} else {
+  group("iproute2") {
+  }
+}

@@ -1,0 +1,144 @@
+group("base_libs") {
+  deps = [
+    "//build/third_party/libffi",
+    "//build/third_party/libjpeg-turbo:libjpeg_turbo",
+    "//build/third_party/libpng",
+    "//build/third_party/libxcrypt",
+    "//build/third_party/openssl",
+    "//build/third_party/pcre2",
+    "//build/third_party/zlib",
+  ]
+}
+
+group("graphics_libs") {
+  deps = [
+    "//build/third_party/expat",
+    "//build/third_party/libdrm",
+    "//build/third_party/mesa",
+    "//build/third_party/wayland",
+  ]
+}
+
+group("system_libs") {
+  deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/libgudev",
+    "//build/third_party/libselinux",
+    "//build/third_party/libsepol",
+  ]
+}
+
+group("qt") {
+  deps = [ "//build/third_party/qt" ]
+}
+
+group("audio") {
+  deps = [
+    "//build/third_party/alsa-lib",
+    "//build/third_party/pipewire",
+    "//build/third_party/wireplumber",
+  ]
+}
+
+group("bluetooth") {
+  deps = [
+    "//build/third_party/bluez",
+    "//build/third_party/ell",
+    "//build/third_party/sbc",
+  ]
+}
+
+group("mdns") {
+  deps = [
+    "//build/third_party/avahi",
+    "//build/third_party/libdaemon",
+  ]
+}
+
+group("system_runtime_libs") {
+  deps = [
+    "//build/third_party/bubblewrap",
+    "//build/third_party/libcap",
+    "//build/third_party/libmnl",
+    "//build/third_party/libseccomp",
+    "//build/third_party/linux-pam",
+    "//build/third_party/util-linux-libs",
+    "//build/third_party/xz",
+    "//build/third_party/zstd",
+  ]
+}
+
+group("system_stage") {
+  deps = [
+    "//build/third_party/busybox",
+    "//build/third_party/dbus-systemd:dbus_systemd",
+    "//build/third_party/systemd",
+    "//build/third_party/util-linux",
+  ]
+}
+
+group("packaging") {
+  deps = [
+    "//build/third_party/curl",
+    "//build/third_party/file",
+    "//build/third_party/fmt",
+    "//build/third_party/json-c",
+    "//build/third_party/libarchive",
+    "//build/third_party/libdnf5",
+    "//build/third_party/librepo",
+    "//build/third_party/libsolv",
+    "//build/third_party/libxml2",
+    "//build/third_party/lua",
+    "//build/third_party/popt",
+    "//build/third_party/rpm",
+    "//build/third_party/sqlite3",
+    "//build/third_party/toml11",
+  ]
+}
+
+group("media") {
+  deps = [
+    "//build/third_party/dav1d",
+    "//build/third_party/gstreamer",
+    "//build/third_party/libavif",
+    "//build/third_party/libvpx",
+  ]
+}
+
+group("timezone") {
+  deps = [ "//build/third_party/tzdata" ]
+}
+
+group("keyboard") {
+  deps = [ "//build/third_party/qt-virtualkeyboard:qt_virtualkeyboard" ]
+}
+
+group("waydroid_bindings") {
+  deps = [
+    "//build/third_party/pygobject",
+    "//build/third_party/python-headers",
+  ]
+}
+
+group("waydroid_host") {
+  deps = [
+    ":waydroid_bindings",
+    "//build/third_party/iproute2",
+    "//build/third_party/iptables",
+  ]
+}
+
+group("userspace_libs") {
+  deps = [ "//build/third_party/mpg123" ]
+}
+
+group("selinux") {
+  deps = [ "//build/third_party/selinux-policy:selinux_policy" ]
+}
+
+group("wpe_adapter") {
+  deps = [ "//build/third_party/wpe-qt-adapter" ]
+}
+

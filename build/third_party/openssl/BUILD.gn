@@ -1,0 +1,28 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("openssl") {
+  kind = "autotools"
+  source_dir = "//third_party/openssl-3.5.9"
+  configure_script = "Configure"
+  env = openwave_target_env
+  configure_args = [
+    "linux-$openwave_arch",
+    "--openssldir=/etc/ssl",
+    "--libdir=lib64",
+    "shared",
+    "no-tests",
+    "no-docs",
+    "no-module",
+    "no-fips",
+  ]
+  install_targets = [
+    "install_sw",
+    "install_ssldirs",
+  ]
+  provides = [
+    "usr/include/openssl/ssl.h",
+    "usr/lib64/libssl.so",
+    "usr/lib64/libcrypto.so",
+    "usr/lib64/pkgconfig/openssl.pc",
+  ]
+}

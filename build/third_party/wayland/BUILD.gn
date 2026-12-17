@@ -1,0 +1,27 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("wayland") {
+  kind = "meson"
+  source_dir = "//third_party/wayland"
+  package_deps = [ "//build/third_party/libffi" ]
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/wayland_scanner($host_toolchain)" ]
+    env = [ "PKG_CONFIG_PATH=$openwave_host_root_dir/share/pkgconfig:$openwave_host_root_dir/lib/pkgconfig" ]
+  }
+  configure_args = openwave_meson_args + [
+                     "-Dlibraries=true",
+                     "-Dscanner=false",
+                     "-Dtests=false",
+                     "-Ddocumentation=false",
+                     "-Ddtd_validation=false",
+                   ]
+  provides = [
+    "usr/include/wayland-client.h",
+    "usr/include/wayland-server.h",
+    "usr/lib64/libwayland-client.so",
+    "usr/lib64/libwayland-server.so",
+    "usr/lib64/libwayland-egl.so",
+    "usr/lib64/libwayland-cursor.so",
+    "usr/lib64/pkgconfig/wayland-client.pc",
+  ]
+}

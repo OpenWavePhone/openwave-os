@@ -1,0 +1,68 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("mesa_source") {
+    source_dir = "//third_party/mesa"
+    patches = [
+      "//patches/mesa/0001-openwave-emulator-gfxstream-zink.patch",
+      "//patches/mesa/egl-bind-null-device-name.patch",
+    ]
+  }
+}
+
+sysroot_package("mesa") {
+  kind = "meson"
+  heavy = true
+  source_dir = "$root_build_dir/sources/mesa_source"
+  deps = [ ":mesa_source" ]
+  package_deps = [
+    "//build/third_party/expat",
+    "//build/third_party/libdrm",
+    "//build/third_party/wayland",
+    "//build/third_party/zlib",
+  ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/wayland_scanner($host_toolchain)" ]
+    env = [ "PKG_CONFIG_PATH=$openwave_host_root_dir/share/pkgconfig:$openwave_host_root_dir/lib/pkgconfig" ]
+  }
+  configure_args = openwave_meson_args + [
+                     "-Dplatforms=wayland",
+                     "-Dlegacy-wayland=bind-wayland-display",
+                     "-Dgallium-drivers=virgl,softpipe",
+                     "-Dgbm=enabled",
+                     "-Dvulkan-drivers=",
+                     "-Degl=enabled",
+                     "-Dgles2=enabled",
+                     "-Dglx=disabled",
+                     "-Dllvm=disabled",
+                     "-Dbuild-tests=false",
+                   ]
+  provides = [
+    "usr/include/EGL/egl.h",
+    "usr/include/GLES2/gl2.h",
+    "usr/include/gbm.h",
+    "usr/lib64/libEGL.so",
+    "usr/lib64/libGLESv2.so",
+    "usr/lib64/libgbm.so",
+    "usr/lib64/pkgconfig/egl.pc",
+    "usr/lib64/pkgconfig/glesv2.pc",
+  ]
+}
+
+if (openwave_sysroot_mode == "build") {
+  action("mesa_record") {
+    mnemonic = "target~Record:~mesa"
+    script = "//build/tools/rootfs_tools.py"
+    deps = [ ":mesa" ]
+    outputs = [ "$root_build_dir/records/mesa.json" ]
+    depfile = "$root_build_dir/depfiles/mesa_record.d"
+    args = [
+      "mesa-record",
+      "--sysroot=$openwave_sysroot_dir",
+      "--build=" + rebase_path("$root_build_dir/external/mesa/build", ""),
+      "--patches=" + rebase_path("//patches/mesa", ""),
+      "--output=records/mesa.json",
+      "--depfile=depfiles/mesa_record.d",
+    ]
+  }
+}

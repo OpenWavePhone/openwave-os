@@ -1,0 +1,27 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libdbus") {
+  kind = "meson"
+  source_dir = "//third_party/dbus-1.16.2"
+  configure_args = openwave_meson_args + [
+                     "--wrap-mode=nofallback",
+                     "-Ddefault_library=shared",
+                     "-Dmessage_bus=false",
+                     "-Dtools=false",
+                     "-Dsystemd=disabled",
+                     "-Dapparmor=disabled",
+                     "-Dselinux=disabled",
+                     "-Dlibaudit=disabled",
+                     "-Dx11_autolaunch=disabled",
+                     "-Dmodular_tests=disabled",
+                     "-Dxml_docs=disabled",
+                     "-Ddoxygen_docs=disabled",
+                     "-Dducktype_docs=disabled",
+                     "-Dqt_help=disabled",
+                   ]
+  provides = [
+    "usr/include/dbus-1.0/dbus/dbus.h",
+    "usr/lib64/libdbus-1.so",
+    "usr/lib64/pkgconfig/dbus-1.pc",
+  ]
+}

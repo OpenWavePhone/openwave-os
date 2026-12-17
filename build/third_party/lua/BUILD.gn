@@ -1,0 +1,48 @@
+import("//build/third_party/target.gni")
+
+_pc = "$root_build_dir/external/lua_extra/lua5.4.pc"
+if (openwave_sysroot_mode == "build") {
+  write_file(_pc,
+             [
+               "prefix=/usr",
+               "libdir=\${prefix}/lib64",
+               "includedir=\${prefix}/include/lua5.4",
+               "Name: Lua",
+               "Description: Lua 5.4 (static, no dynamic module loading)",
+               "Version: 5.4.8",
+               "Libs: -L\${libdir} -llua5.4 -lm",
+               "Cflags: -I\${includedir}",
+             ])
+}
+
+sysroot_package("lua") {
+  kind = "make"
+  source_dir = "//third_party/lua-5.4.8"
+  skip_install = true
+  build_targets = [ "liblua.a" ]
+  build_args = [
+    "-C",
+    "src",
+    "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir -std=gnu99",
+    "AR=$openwave_sdk_dir/bin/llvm-ar rcu",
+    "RANLIB=$openwave_sdk_dir/bin/llvm-ranlib",
+    "MYCFLAGS=-fPIC -O2",
+    "MYLIBS=",
+    "SYSCFLAGS=-DLUA_USE_POSIX",
+  ]
+  install_files = [
+    "src/liblua.a=usr/lib64/liblua5.4.a",
+    "src/lua.h=usr/include/lua5.4/lua.h",
+    "src/luaconf.h=usr/include/lua5.4/luaconf.h",
+    "src/lualib.h=usr/include/lua5.4/lualib.h",
+    "src/lauxlib.h=usr/include/lua5.4/lauxlib.h",
+    "src/lua.hpp=usr/include/lua5.4/lua.hpp",
+    rebase_path(_pc, "") +
+        "=usr/lib64/pkgconfig/lua5.4.pc",
+  ]
+  provides = [
+    "usr/include/lua5.4/lua.h",
+    "usr/lib64/liblua5.4.a",
+    "usr/lib64/pkgconfig/lua5.4.pc",
+  ]
+}

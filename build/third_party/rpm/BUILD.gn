@@ -1,0 +1,63 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("rpm_source") {
+    source_dir = "//third_party/rpm-4.19.1.1"
+    patches = [ "//cross/rpm/cmake-fixes.patch" ]
+  }
+}
+
+sysroot_package("rpm") {
+  kind = "cmake"
+  generator = "Unix Makefiles"
+  source_dir = "$root_build_dir/sources/rpm_source"
+  deps = [ ":rpm_source" ]
+  env = openwave_target_env
+  package_deps = [
+    "//build/third_party/file",
+    "//build/third_party/libarchive",
+    "//build/third_party/libcap",
+    "//build/third_party/libselinux",
+    "//build/third_party/lua",
+    "//build/third_party/openssl",
+    "//build/third_party/popt",
+    "//build/third_party/sqlite3",
+    "//build/third_party/xz",
+    "//build/third_party/zlib",
+    "//build/third_party/zstd",
+  ]
+  configure_args = openwave_cmake_args + [
+                     "-DCMAKE_INSTALL_SYSCONFDIR=/etc",
+                     "-DCMAKE_INSTALL_LOCALSTATEDIR=/var",
+                     "-DENABLE_PYTHON=OFF",
+                     "-DENABLE_NLS=OFF",
+                     "-DENABLE_OPENMP=OFF",
+                     "-DENABLE_TESTSUITE=OFF",
+                     "-DENABLE_PLUGINS=ON",
+                     "-DENABLE_CUTF8=OFF",
+                     "-DENABLE_WERROR=OFF",
+                     "-DENABLE_BDB_RO=OFF",
+                     "-DENABLE_NDB=ON",
+                     "-DENABLE_SQLITE=ON",
+                     "-DWITH_INTERNAL_OPENPGP=ON",
+                     "-DWITH_OPENSSL=ON",
+                     "-DWITH_ARCHIVE=ON",
+                     "-DWITH_CAP=ON",
+                     "-DWITH_ACL=OFF",
+                     "-DWITH_SELINUX=ON",
+                     "-DWITH_DBUS=OFF",
+                     "-DWITH_AUDIT=OFF",
+                     "-DWITH_FSVERITY=OFF",
+                     "-DWITH_IMAEVM=OFF",
+                     "-DWITH_FAPOLICYD=OFF",
+                     "-DWITH_READLINE=OFF",
+                     "-DLUA_INCLUDE_DIR=$openwave_sysroot_dir/usr/include/lua5.4",
+                     "-DLUA_LIBRARY=$openwave_sysroot_dir/usr/lib64/liblua5.4.a",
+                   ]
+  provides = [
+    "usr/include/rpm/rpmlib.h",
+    "usr/lib64/librpm.so",
+    "usr/lib64/pkgconfig/rpm.pc",
+    "usr/bin/rpmbuild",
+  ]
+}

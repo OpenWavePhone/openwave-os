@@ -1,0 +1,19 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("eudev") {
+  kind = "autotools"
+  source_dir = "//third_party/eudev"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--with-rootlibdir=/usr/lib64",
+                     "--disable-programs",
+                     "--disable-kmod",
+                     "--disable-blkid",
+                     "--disable-hwdb",
+                   ]
+  provides = [
+    "usr/include/libudev.h",
+    "usr/lib64/libudev.so",
+    "usr/lib64/pkgconfig/libudev.pc",
+  ]
+}

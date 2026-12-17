@@ -1,0 +1,26 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  fetch_source("iptables_source") {
+    url = "https://www.netfilter.org/pub/iptables/iptables-1.8.13.tar.xz"
+    sha256 = "1afcd33da9e8f913ace6a2126788162e207e26f5d5e29c6573c0e581ffc58b99"
+  }
+}
+
+stage_package("iptables") {
+  kind = "autotools"
+  source_dir = "$root_build_dir/sources/iptables_source"
+  deps = [ ":iptables_source" ]
+  env = openwave_target_env + [
+          "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+          "CFLAGS=--target=$openwave_triple --sysroot=$openwave_sysroot_dir -O2 -fPIC",
+          "LDFLAGS=--target=$openwave_triple --sysroot=$openwave_sysroot_dir -L$openwave_sysroot_dir/usr/lib64",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--sbindir=/usr/sbin",
+                     "--disable-nftables",
+                     "--disable-devel",
+                     "--disable-bpf-compiler",
+                   ]
+  provides = [ "usr/sbin/xtables-legacy-multi" ]
+}

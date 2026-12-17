@@ -1,0 +1,24 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("pygobject") {
+  kind = "meson"
+  source_dir = "//third_party/pygobject-3.54.5"
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/libffi",
+    "//build/third_party/python-headers",
+  ]
+  configure_args = [
+    "--libdir=lib64",
+    "--buildtype=release",
+    "--wrap-mode=nofallback",
+    "-Dtests=false",
+    "-Dpycairo=disabled",
+    "-Dpython.platlibdir=lib64/python3.14/site-packages",
+    "-Dpython.purelibdir=lib64/python3.14/site-packages",
+  ]
+  provides = [
+    "usr/lib64/python3.14/site-packages/gi/__init__.py",
+    "usr/lib64/python3.14/site-packages/gi/_gi.cpython-314-x86_64-linux-gnu.so",
+  ]
+}

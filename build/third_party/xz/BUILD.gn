@@ -1,0 +1,26 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("xz") {
+  kind = "cmake"
+  source_dir = "//third_party/xz-5.8.4"
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+    "-DCMAKE_INSTALL_RPATH=/usr/lib64",
+    "-DBUILD_TESTING=OFF",
+    "-DBUILD_SHARED_LIBS=ON",
+    "-DXZ_TOOL_XZ=OFF",
+    "-DXZ_TOOL_XZDEC=OFF",
+    "-DXZ_TOOL_LZMADEC=OFF",
+    "-DXZ_TOOL_LZMAINFO=OFF",
+    "-DXZ_TOOL_SCRIPTS=OFF",
+    "-DXZ_NLS=OFF",
+    "-DXZ_DOXYGEN=OFF",
+  ]
+  provides = [
+    "usr/include/lzma.h",
+    "usr/lib64/liblzma.so",
+    "usr/lib64/pkgconfig/liblzma.pc",
+  ]
+}

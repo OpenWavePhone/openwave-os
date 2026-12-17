@@ -1,0 +1,16 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("popt") {
+  kind = "autotools"
+  source_dir = "//third_party/popt-1.19"
+  env = openwave_target_env + [ "CFLAGS=-O2 -fPIC" ]
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--disable-nls",
+                   ]
+  provides = [
+    "usr/include/popt.h",
+    "usr/lib64/libpopt.so",
+    "usr/lib64/pkgconfig/popt.pc",
+  ]
+}

@@ -1,0 +1,3 @@
+openwave_cmake_toolchain_file =
+    "$root_build_dir/cross/openwave-$openwave_arch.cmake"
+openwave_meson_cross_file = "$root_build_dir/cross/openwave-$openwave_arch.ini"

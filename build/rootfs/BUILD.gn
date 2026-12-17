@@ -1,0 +1,106 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  _stage = "$root_build_dir/stage"
+  _entries = [
+    "util-linux",
+    "busybox",
+    "iproute2",
+    "iptables",
+    "tzdata",
+    "selinux-policy",
+    "userspace-config",
+    "daemons",
+    "browser-engine-launcher",
+    "com.openwave.shell",
+    "com.openwave.settings",
+    "com.openwave.files",
+    "com.openwave.photos",
+    "com.openwave.unarchiver",
+    "com.openwave.calculator",
+  ]
+
+  action("rootfs_stage") {
+
+    mnemonic = "target~Rootfs:~stage"
+    script = "//build/tools/rootfs_tools.py"
+    deps = [
+      "//:apps",
+      "//build/userspace/browser-engine:browser_engine_launcher",
+      "//:daemons",
+      "//:selinux",
+      "//:sdk",
+      "//:userspace_config",
+      "//build/third_party/busybox",
+      "//build/third_party/util-linux",
+      "//build/third_party:timezone",
+      "//build/third_party:waydroid_host",
+    ]
+    outputs = [ "$root_build_dir/stamps/rootfs_stage.merged" ]
+    depfile = "$root_build_dir/depfiles/rootfs_stage.d"
+    args = [
+      "merge",
+      "--output=" + rebase_path("$root_build_dir/rootfs-stage", ""),
+      "--depfile=depfiles/rootfs_stage.d",
+      "--stamp=stamps/rootfs_stage.merged",
+    ]
+    foreach(entry, _entries) {
+      args += [ "--entry=" + rebase_path("$_stage/$entry", "") ]
+    }
+    args += [
+      "--entry=" + rebase_path("$_stage/openwave-sdk", "") +
+          ":sysroot/$openwave_triple",
+      "--exclude=usr/include",
+      "--exclude=usr/lib64/glib-2.0",
+      "--exclude=usr/lib64/pkgconfig",
+      "--exclude=usr/lib64/libnm.so",
+      "--exclude=usr/lib64/libnm.so.0",
+    ]
+  }
+
+  action("rootfs") {
+
+    mnemonic = "target~Rootfs:~rootfs"
+    script = "//build/tools/rootfs_tools.py"
+    pool = "//build/pools:image($host_toolchain)"
+    deps = [
+      ":rootfs_stage",
+      "//:userspace_libs",
+      "//build/third_party:audio",
+      "//build/third_party:base_libs",
+      "//build/third_party:bluetooth",
+      "//build/third_party:graphics_libs",
+      "//build/third_party:mdns",
+      "//build/third_party:media",
+      "//build/third_party:qt",
+      "//build/third_party:system_libs",
+      "//build/third_party:system_runtime_libs",
+      "//build/third_party/mesa:mesa_record",
+    ]
+    inputs = [
+      "$root_build_dir/stamps/rootfs_stage.merged",
+      "$root_build_dir/records/mesa.json",
+    ]
+    outputs = [ "$root_build_dir/stamps/rootfs.assembled" ]
+    depfile = "$root_build_dir/depfiles/rootfs.d"
+    args = [
+      "assemble",
+      "--root=" + rebase_path("//", ""),
+      "--base=" + rebase_path("//rootfs", ""),
+      "--stage=" + rebase_path("$root_build_dir/rootfs-stage", ""),
+      "--sysroot=$openwave_sysroot_dir",
+      "--sdk=$openwave_sdk_dir",
+      "--triple=$openwave_triple",
+      "--mesa-record=records/mesa.json",
+      "--output=" + rebase_path("$root_build_dir/rootfs", ""),
+      "--report=" + rebase_path("$root_build_dir/rootfs-report.json", ""),
+      "--input-glob=manifests/sysroot/*.json",
+      "--input-glob=manifests/stage/*.json",
+      "--depfile=depfiles/rootfs.d",
+      "--stamp=stamps/rootfs.assembled",
+    ]
+  }
+} else {
+  group("rootfs") {
+  }
+}

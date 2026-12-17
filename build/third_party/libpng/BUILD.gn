@@ -1,0 +1,13 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libpng") {
+  kind = "autotools"
+  source_dir = "//third_party/libpng"
+  package_deps = [ "//build/third_party/zlib" ]
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [ "--disable-static" ]
+  provides = [
+    "usr/include/libpng16/png.h",
+    "usr/lib64/libpng16.so",
+  ]
+}

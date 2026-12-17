@@ -1,0 +1,23 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  fetch_source("nasm_source") {
+    url = "https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz"
+    sha256 = "87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
+    archive_dir = "//third_party"
+  }
+
+  external_build("nasm_host") {
+    host = true
+    kind = "autotools"
+    root_name = "host"
+    source_dir = "$root_build_dir/sources/nasm_source"
+    deps = [ ":nasm_source" ]
+    install_root = "$openwave_host_root_dir/nasm"
+    prefix = "$openwave_host_root_dir/nasm"
+    relocatable = true
+    env = [ "CC=$openwave_host_cc" ]
+    configure_args = []
+    provides = [ "bin/nasm" ]
+  }
+}

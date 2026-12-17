@@ -1,0 +1,23 @@
+declare_args() {
+  openwave_llvm_mode = "installed"
+  openwave_sysroot_mode = "installed"
+  openwave_clang_version = "23"
+  openwave_runtime_install_dir = ""
+  openwave_llvm_targets = "X86"
+  openwave_llvm_source = "//llvm-project"
+  openwave_llvm_build_dir = ""
+  openwave_llvm_apply_patch = true
+  openwave_llvm_prebuilt_tag = "llvmorg-v23.1.6"
+  openwave_host_cc = "/usr/bin/cc"
+  openwave_host_cxx = "/usr/bin/c++"
+  openwave_sdk = ""
+  openwave_sysroot = ""
+  openwave_jobs = 4
+  openwave_heavy_jobs = 1
+  openwave_prefix = "/usr"
+  openwave_timezone = "Europe/Istanbul"
+  openwave_rpm_release = "1"
+  openwave_image_size = "3G"
+  openwave_data_size = "16G"
+  openwave_image_min_free_gb = 12
+}

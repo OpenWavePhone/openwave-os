@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("alsa-lib") {
+  kind = "autotools"
+  source_dir = "//third_party/alsa-lib"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--enable-shared",
+                     "--with-configdir=/usr/share/alsa",
+                   ]
+  provides = [
+    "usr/include/alsa/asoundlib.h",
+    "usr/lib64/libasound.so",
+    "usr/lib64/pkgconfig/alsa.pc",
+  ]
+}

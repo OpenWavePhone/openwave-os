@@ -1,0 +1,26 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("python-headers") {
+  kind = "autotools"
+  source_dir = "//third_party/cpython-3.14.9"
+  no_build = true
+  install_targets = [ "inclinstall" ]
+  env = openwave_target_env + [
+          "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+          "ac_cv_buggy_getaddrinfo=no",
+          "ac_cv_file__dev_ptmx=yes",
+          "ac_cv_file__dev_ptc=no",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--build=x86_64-linux-gnu",
+                     "--enable-shared",
+                     "--without-ensurepip",
+                     "--disable-test-modules",
+                     "--with-build-python=/usr/bin/python3",
+                   ]
+  install_files = [ "Misc/python.pc=usr/lib64/pkgconfig/python-3.14.pc" ]
+  provides = [
+    "usr/include/python3.14/Python.h",
+    "usr/lib64/pkgconfig/python-3.14.pc",
+  ]
+}

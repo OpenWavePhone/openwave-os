@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libxcrypt") {
+  kind = "autotools"
+  source_dir = "//third_party/libxcrypt-4.4.38"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-static",
+                     "--enable-hashes=strong,glibc",
+                     "--enable-obsolete-api=glibc",
+                     "--disable-werror",
+                   ]
+  provides = [
+    "usr/include/crypt.h",
+    "usr/lib64/libcrypt.so",
+  ]
+}

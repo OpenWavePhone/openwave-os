@@ -1,0 +1,32 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libvpx") {
+  kind = "autotools"
+  source_dir = "//third_party/libvpx"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/nasm:nasm_host($host_toolchain)" ]
+  }
+  env = [
+    "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+    "CXX=$openwave_sdk_dir/bin/clang++ --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+    "AR=$openwave_sdk_dir/bin/llvm-ar",
+    "LD=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir",
+    "STRIP=$openwave_sdk_dir/bin/llvm-strip",
+    "PATH=$openwave_host_root_dir/nasm/bin:@PATH@",
+  ]
+  configure_args = [
+    "--target=$openwave_arch-linux-gcc",
+    "--libdir=/usr/lib64",
+    "--enable-shared",
+    "--disable-static",
+    "--disable-examples",
+    "--disable-tools",
+    "--disable-docs",
+    "--disable-unit-tests",
+  ]
+  provides = [
+    "usr/include/vpx/vpx_codec.h",
+    "usr/lib64/libvpx.so",
+    "usr/lib64/pkgconfig/vpx.pc",
+  ]
+}

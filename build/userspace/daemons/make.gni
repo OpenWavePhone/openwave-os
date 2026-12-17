@@ -1,0 +1,20 @@
+import("//build/third_party/target.gni")
+
+_sdk = "$root_build_dir/stage/openwave-sdk"
+_flags = "-Wno-unused-command-line-argument --target=$openwave_triple --sysroot=$openwave_sysroot_dir -I" +
+         rebase_path("$_sdk/include", "") + " -I" +
+         rebase_path("$_sdk/sysroot/$openwave_triple/usr/include", "") + " -I" +
+         rebase_path("$_sdk/sysroot/$openwave_triple/usr/include/libnm", "") + " -L" +
+         rebase_path("$_sdk/sysroot/$openwave_triple/usr/lib64", "")
+
+openwave_daemon_env = [
+  "OPENWAVE_SDK=$openwave_sdk_dir",
+  "OPENWAVE_TARGET_TRIPLE=$openwave_triple",
+  "OPENWAVE_SYSROOT=$openwave_sysroot_dir",
+]
+
+openwave_daemon_make_args = [
+  "CC=$openwave_sdk_dir/bin/clang $_flags",
+  "CXX=$openwave_sdk_dir/bin/clang++ $_flags",
+  "DAEMONS_BUILD=@WORK@/obj",
+]

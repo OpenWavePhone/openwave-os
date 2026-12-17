@@ -1,0 +1,44 @@
+import("//build/toolchain/clang_toolchain.gni")
+
+clang_toolchain("host") {
+  side = "host"
+  cc = "clang"
+  cxx = "clang++"
+  ar = "llvm-ar"
+  toolchain_args = {
+    current_cpu = host_cpu
+    current_os = host_os
+  }
+}
+
+_clang = "$openwave_sdk_dir/bin/clang"
+_clangxx = "$openwave_sdk_dir/bin/clang++"
+_flags = "--target=$openwave_triple --sysroot=$openwave_sysroot_dir"
+
+_stage0_deps = [
+  "//build/host:tools($host_toolchain)",
+  "//build/llvm:llvm($host_toolchain)",
+  "//build/sysroot:sysroot($host_toolchain)",
+]
+
+clang_toolchain("openwave_x86_64") {
+  deps = _stage0_deps
+  cc = "$_clang $_flags"
+  cxx = "$_clangxx $_flags"
+  ar = "$openwave_sdk_dir/bin/llvm-ar"
+  toolchain_args = {
+    current_cpu = "x64"
+    current_os = "openwave"
+  }
+}
+
+clang_toolchain("openwave_aarch64") {
+  deps = _stage0_deps
+  cc = "$_clang $_flags"
+  cxx = "$_clangxx $_flags"
+  ar = "$openwave_sdk_dir/bin/llvm-ar"
+  toolchain_args = {
+    current_cpu = "arm64"
+    current_os = "openwave"
+  }
+}

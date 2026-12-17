@@ -1,0 +1,55 @@
+import("//build/third_party/target.gni")
+
+_sdk_stage = "$root_build_dir/stage/openwave-sdk"
+
+template("ocean_app") {
+  assert(defined(invoker.directory), "directory is required")
+  assert(defined(invoker.bundle), "bundle is required")
+
+  stage_package(target_name) {
+    forward_variables_from(invoker,
+                           [
+                             "package_deps",
+                             "configure_args",
+                           ])
+    stage_name = invoker.bundle
+    description_kind = "Qt"
+    display_name = invoker.bundle
+    kind = "cmake"
+    source_dir = "//OceanLauncher/${invoker.directory}"
+    prefix = "/usr"
+    toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+    depfile_roots = [
+      "//cmake",
+      "//config",
+    ]
+    deps = [ "//build/userspace/sdk:openwave_sdk" ]
+    if (openwave_sysroot_mode == "build") {
+      deps += [ "//build/host/qt:qt_host($host_toolchain)" ]
+    }
+    if (!defined(package_deps)) {
+      package_deps = []
+    }
+    package_deps += [
+      "//build/third_party/glib",
+      "//build/third_party/qt",
+    ]
+    env = [
+      "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+      "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+    ]
+    if (!defined(configure_args)) {
+      configure_args = []
+    }
+    configure_args += [
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_PROJECT_INCLUDE=" +
+          rebase_path("//build/cmake/enable-languages.cmake", ""),
+      "-DCMAKE_FIND_ROOT_PATH=$openwave_sysroot_dir;" +
+          rebase_path(_sdk_stage, ""),
+      "-DOpenWaveSDK_DIR=" +
+          rebase_path("$_sdk_stage/lib/cmake/OpenWaveSDK", ""),
+    ]
+    provides = [ "System/Applications/${invoker.bundle}/manifest.json" ]
+  }
+}

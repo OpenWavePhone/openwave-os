@@ -1,0 +1,33 @@
+import("//build/third_party/target.gni")
+
+if (openwave_sysroot_mode == "build") {
+  patched_source("libgudev_source") {
+    source_dir = "//third_party/gstreamer/subprojects/libgudev-238"
+    patches = [ "//patches/libgudev/libgudev-clang-linker.patch" ]
+  }
+}
+
+sysroot_package("libgudev") {
+  kind = "meson"
+  source_dir = "$root_build_dir/sources/libgudev_source"
+  deps = [ ":libgudev_source" ]
+  package_deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/glib",
+  ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/glib:glib_host($host_toolchain)" ]
+  }
+  env = openwave_host_glib_env
+  configure_args = openwave_meson_args + [
+                     "-Dtests=disabled",
+                     "-Dintrospection=disabled",
+                     "-Dvapi=disabled",
+                     "-Dgtk_doc=false",
+                   ]
+  provides = [
+    "usr/include/gudev-1.0/gudev/gudev.h",
+    "usr/lib64/libgudev-1.0.so",
+    "usr/lib64/pkgconfig/gudev-1.0.pc",
+  ]
+}

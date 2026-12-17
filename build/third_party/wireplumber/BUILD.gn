@@ -1,0 +1,33 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("wireplumber") {
+  kind = "meson"
+  source_dir = "//third_party/wireplumber"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/glib:glib_host($host_toolchain)" ]
+  }
+  package_deps = [
+    "//build/third_party/glib",
+    "//build/third_party/pipewire",
+  ]
+  env = openwave_host_glib_env
+  configure_args = openwave_meson_args + [
+                     "-Dintrospection=disabled",
+                     "-Ddoc=disabled",
+                     "-Dtests=false",
+                     "-Ddbus-tests=false",
+                     "-Dsystem-lua=false",
+                     "-Dsystemd=disabled",
+                     "-Delogind=disabled",
+                     "-Dmodules=true",
+                     "-Ddaemon=true",
+                     "-Dtools=true",
+                   ]
+  provides = [
+    "usr/bin/wireplumber",
+    "usr/bin/wpctl",
+    "usr/include/wireplumber-0.5/wp/wp.h",
+    "usr/lib64/libwireplumber-0.5.so",
+    "usr/lib64/pkgconfig/wireplumber-0.5.pc",
+  ]
+}

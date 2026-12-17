@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("sbc") {
+  kind = "autotools"
+  source_dir = "//third_party/sbc-2.2"
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--disable-tools",
+                     "--disable-tester",
+                     "--disable-static",
+                   ]
+  provides = [
+    "usr/include/sbc/sbc.h",
+    "usr/lib64/libsbc.so",
+    "usr/lib64/pkgconfig/sbc.pc",
+  ]
+}

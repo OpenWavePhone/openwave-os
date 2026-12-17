@@ -1,0 +1,29 @@
+action("tools") {
+  mnemonic = "host~Tools:~build~tools"
+  script = "//build/tools/toolchain_tools.py"
+  outputs = [ "$root_build_dir/stamps/host-tools" ]
+  args = [
+    "host-tools",
+    "--required",
+    "cmake",
+    "ninja",
+    "make",
+    "python3",
+    "patch",
+    "git",
+    "pkg-config",
+    "tar",
+    "xz",
+    "curl",
+    "--optional",
+    "meson",
+    "nasm",
+    "fakeroot",
+    "mke2fs",
+    "debugfs",
+    "e2fsck",
+    "rpmbuild",
+    "flock",
+    "--stamp=stamps/host-tools",
+  ]
+}

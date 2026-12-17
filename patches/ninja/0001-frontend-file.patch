@@ -1,0 +1,422 @@
+--- a/src/build.h
++++ b/src/build.h
+@@ -185,6 +185,8 @@
+   bool dry_run = false;
+   int parallelism = 1;
+   bool disable_jobserver_client = false;
++  /// File or FIFO that receives the structured status stream.
++  std::string frontend_file;
+   int failures_allowed = 1;
+   /// The maximum load average we must not exceed. A negative value
+   /// means that we do not have any limit.
+--- a/src/ninja.cc
++++ b/src/ninja.cc
+@@ -234,6 +234,7 @@
+ "  --version      print ninja version (\"%s\")\n"
+ "  -v, --verbose  show all command lines while building\n"
+ "  --quiet        don't show progress status, just command output\n"
++"  --frontend_file FILE  write the structured status stream to FILE\n"
+ "\n"
+ "  -C DIR   change to DIR before doing anything else\n"
+ "  -f FILE  specify input build file [default=build.ninja]\n"
+@@ -1690,12 +1691,13 @@
+               Options* options, BuildConfig* config) {
+   DeferGuessParallelism deferGuessParallelism(config);
+ 
+-  enum { OPT_VERSION = 1, OPT_QUIET = 2 };
++  enum { OPT_VERSION = 1, OPT_QUIET = 2, OPT_FRONTEND_FILE = 3 };
+   const option kLongOptions[] = {
+     { "help", no_argument, NULL, 'h' },
+     { "version", no_argument, NULL, OPT_VERSION },
+     { "verbose", no_argument, NULL, 'v' },
+     { "quiet", no_argument, NULL, OPT_QUIET },
++    { "frontend_file", required_argument, NULL, OPT_FRONTEND_FILE },
+     { NULL, 0, NULL, 0 }
+   };
+ 
+@@ -1758,6 +1760,9 @@
+       case 'v':
+         config->verbosity = BuildConfig::VERBOSE;
+         break;
++      case OPT_FRONTEND_FILE:
++        config->frontend_file = optarg;
++        break;
+       case OPT_QUIET:
+         config->verbosity = BuildConfig::NO_STATUS_UPDATE;
+         break;
+--- a/src/status_printer.cc
++++ b/src/status_printer.cc
+@@ -34,10 +34,15 @@
+ #include "build.h"
+ #include "debug_flags.h"
+ #include "exit_status.h"
++#include "status_serializer.h"
+ 
+ using namespace std;
+ 
+ Status* Status::factory(const BuildConfig& config) {
++#ifndef _WIN32
++  if (!config.frontend_file.empty())
++    return StatusSerializer_factory(config);
++#endif
+   return new StatusPrinter(config);
+ }
+ 
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,6 +149,7 @@
+ 	src/real_command_runner.cc
+ 	src/state.cc
+ 	src/status_printer.cc
++	src/status_serializer.cc
+ 	src/string_piece_util.cc
+ 	src/util.cc
+ 	src/version.cc
+--- a/configure.py
++++ b/configure.py
+@@ -560,6 +560,7 @@
+              'real_command_runner',
+              'state',
+              'status_printer',
++             'status_serializer',
+              'string_piece_util',
+              'util',
+              'version']:
+--- /dev/null
++++ b/src/status_serializer.h
+@@ -0,0 +1,67 @@
++// Copyright 2026 OpenWave contributors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++// The message layout follows frontend.proto from the Android Open Source
++// Project (platform/external/ninja, Apache-2.0, Copyright 2017 Google Inc.).
++
++#ifndef NINJA_STATUS_SERIALIZER_H_
++#define NINJA_STATUS_SERIALIZER_H_
++
++#include <stdarg.h>
++#include <stdint.h>
++
++#include <string>
++#include <unordered_map>
++
++#include "status.h"
++
++struct BuildConfig;
++
++struct StatusSerializer : Status {
++  explicit StatusSerializer(const BuildConfig& config);
++  ~StatusSerializer() override;
++
++  void EdgeAddedToPlan(const Edge* edge) override;
++  void EdgeRemovedFromPlan(const Edge* edge) override;
++  void BuildEdgeStarted(const Edge* edge, int64_t start_time_millis) override;
++  void BuildEdgeFinished(Edge* edge, int64_t start_time_millis,
++                         int64_t end_time_millis, ExitStatus exit_code,
++                         const std::string& output) override;
++  void BuildStarted() override;
++  void BuildFinished() override;
++  void SetExplanations(Explanations* explanations) override;
++
++  void Info(const char* msg, ...) override;
++  void Warning(const char* msg, ...) override;
++  void Error(const char* msg, ...) override;
++
++ private:
++  enum Level { kInfo = 0, kWarning = 1, kError = 2, kDebug = 3 };
++
++  void Message(Level level, const char* msg, va_list ap);
++  void SendTotalEdges();
++  void Send(const std::string& status_message);
++
++  const BuildConfig& config_;
++  int fd_ = -1;
++  bool broken_ = false;
++  bool build_started_ = false;
++  uint32_t total_edges_ = 0;
++  uint32_t next_id_ = 0;
++  std::unordered_map<const Edge*, uint32_t> ids_;
++};
++
++Status* StatusSerializer_factory(const BuildConfig& config);
++
++#endif  // NINJA_STATUS_SERIALIZER_H_
+--- /dev/null
++++ b/src/status_serializer.cc
+@@ -0,0 +1,265 @@
++// Copyright 2026 OpenWave contributors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++// The message layout follows frontend.proto from the Android Open Source
++// Project (platform/external/ninja, Apache-2.0, Copyright 2017 Google Inc.).
++
++#include "status_serializer.h"
++
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++
++#include <vector>
++
++#include "build.h"
++#include "graph.h"
++#include "util.h"
++
++using namespace std;
++
++namespace {
++
++enum WireType { kVarint = 0, kLengthDelimited = 2 };
++
++void PutVarint(string* out, uint64_t value) {
++  while (value >= 0x80) {
++    out->push_back(static_cast<char>((value & 0x7f) | 0x80));
++    value >>= 7;
++  }
++  out->push_back(static_cast<char>(value));
++}
++
++void PutTag(string* out, int field, WireType type) {
++  PutVarint(out, (static_cast<uint64_t>(field) << 3) | type);
++}
++
++void PutUint(string* out, int field, uint64_t value) {
++  PutTag(out, field, kVarint);
++  PutVarint(out, value);
++}
++
++void PutSint32(string* out, int field, int32_t value) {
++  PutTag(out, field, kVarint);
++  uint32_t zigzag = (static_cast<uint32_t>(value) << 1) ^
++                    static_cast<uint32_t>(value >> 31);
++  PutVarint(out, zigzag);
++}
++
++void PutBool(string* out, int field, bool value) {
++  PutUint(out, field, value ? 1 : 0);
++}
++
++void PutString(string* out, int field, const string& value) {
++  PutTag(out, field, kLengthDelimited);
++  PutVarint(out, value.size());
++  out->append(value);
++}
++
++void PutMessage(string* out, int field, const string& payload) {
++  PutString(out, field, payload);
++}
++
++enum StatusField {
++  kTotalEdges = 1,
++  kBuildStarted = 2,
++  kBuildFinished = 3,
++  kEdgeStarted = 4,
++  kEdgeFinished = 5,
++  kMessage = 6,
++};
++
++void IgnoreSigpipe(int) {}
++
++}  // namespace
++
++Status* StatusSerializer_factory(const BuildConfig& config) {
++  return new StatusSerializer(config);
++}
++
++StatusSerializer::StatusSerializer(const BuildConfig& config)
++    : config_(config) {
++  struct sigaction action;
++  memset(&action, 0, sizeof(action));
++  action.sa_handler = IgnoreSigpipe;
++  sigemptyset(&action.sa_mask);
++  sigaction(SIGPIPE, &action, NULL);
++
++  fd_ = open(config.frontend_file.c_str(), O_WRONLY | O_CLOEXEC);
++  if (fd_ < 0) {
++    Fatal("cannot open --frontend_file '%s': %s", config.frontend_file.c_str(),
++          strerror(errno));
++  }
++}
++
++StatusSerializer::~StatusSerializer() {
++  if (fd_ >= 0)
++    close(fd_);
++}
++
++void StatusSerializer::Send(const string& status_message) {
++  if (broken_)
++    return;
++  string frame;
++  PutVarint(&frame, status_message.size());
++  frame.append(status_message);
++  size_t done = 0;
++  while (done < frame.size()) {
++    ssize_t written = write(fd_, frame.data() + done, frame.size() - done);
++    if (written < 0) {
++      if (errno == EINTR)
++        continue;
++      broken_ = true;
++      return;
++    }
++    done += static_cast<size_t>(written);
++  }
++}
++
++void StatusSerializer::SendTotalEdges() {
++  string total;
++  PutUint(&total, 1, total_edges_);
++  string status;
++  PutMessage(&status, kTotalEdges, total);
++  Send(status);
++}
++
++void StatusSerializer::EdgeAddedToPlan(const Edge*) {
++  ++total_edges_;
++  if (build_started_)
++    SendTotalEdges();
++}
++
++void StatusSerializer::EdgeRemovedFromPlan(const Edge*) {
++  if (total_edges_ > 0)
++    --total_edges_;
++  if (build_started_)
++    SendTotalEdges();
++}
++
++void StatusSerializer::BuildEdgeStarted(const Edge* edge,
++                                        int64_t start_time_millis) {
++  uint32_t id = next_id_++;
++  ids_[edge] = id;
++
++  string started;
++  PutUint(&started, 1, id);
++  PutUint(&started, 2, static_cast<uint64_t>(start_time_millis));
++  size_t explicit_and_implicit = edge->inputs_.size() - edge->order_only_deps_;
++  for (size_t i = 0; i < explicit_and_implicit; ++i)
++    PutString(&started, 3, edge->inputs_[i]->path());
++  for (const Node* output : edge->outputs_)
++    PutString(&started, 4, output->path());
++  PutString(&started, 5, edge->GetBinding("description"));
++  PutString(&started, 6, edge->EvaluateCommand());
++  PutBool(&started, 7, edge->use_console());
++
++  string status;
++  PutMessage(&status, kEdgeStarted, started);
++  Send(status);
++}
++
++void StatusSerializer::BuildEdgeFinished(Edge* edge, int64_t,
++                                         int64_t end_time_millis,
++                                         ExitStatus exit_code,
++                                         const string& output) {
++  uint32_t id = 0;
++  auto found = ids_.find(edge);
++  if (found != ids_.end()) {
++    id = found->second;
++    ids_.erase(found);
++  }
++
++  string finished;
++  PutUint(&finished, 1, id);
++  PutUint(&finished, 2, static_cast<uint64_t>(end_time_millis));
++  PutSint32(&finished, 3, static_cast<int32_t>(exit_code));
++  PutString(&finished, 4, output);
++
++  string status;
++  PutMessage(&status, kEdgeFinished, finished);
++  Send(status);
++}
++
++void StatusSerializer::BuildStarted() {
++  build_started_ = true;
++
++  string started;
++  PutUint(&started, 1, config_.parallelism > 0 ? config_.parallelism : 0);
++  PutBool(&started, 2, config_.verbosity == BuildConfig::VERBOSE);
++  string status;
++  PutMessage(&status, kBuildStarted, started);
++  Send(status);
++
++  SendTotalEdges();
++}
++
++void StatusSerializer::BuildFinished() {
++  string status;
++  PutMessage(&status, kBuildFinished, string());
++  Send(status);
++}
++
++void StatusSerializer::SetExplanations(Explanations*) {}
++
++void StatusSerializer::Message(Level level, const char* msg, va_list ap) {
++  char stack_buffer[1024];
++  va_list copy;
++  va_copy(copy, ap);
++  int needed = vsnprintf(stack_buffer, sizeof(stack_buffer), msg, copy);
++  va_end(copy);
++
++  string text;
++  if (needed < 0) {
++    text = msg;
++  } else if (static_cast<size_t>(needed) < sizeof(stack_buffer)) {
++    text.assign(stack_buffer, needed);
++  } else {
++    vector<char> heap(static_cast<size_t>(needed) + 1);
++    vsnprintf(heap.data(), heap.size(), msg, ap);
++    text.assign(heap.data(), needed);
++  }
++
++  string message;
++  PutUint(&message, 1, level);
++  PutString(&message, 2, text);
++  string status;
++  PutMessage(&status, kMessage, message);
++  Send(status);
++}
++
++void StatusSerializer::Info(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  Message(kInfo, msg, ap);
++  va_end(ap);
++}
++
++void StatusSerializer::Warning(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  Message(kWarning, msg, ap);
++  va_end(ap);
++}
++
++void StatusSerializer::Error(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  Message(kError, msg, ap);
++  va_end(ap);
++}

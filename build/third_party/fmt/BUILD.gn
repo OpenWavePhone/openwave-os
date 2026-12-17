@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("fmt") {
+  kind = "cmake"
+  source_dir = "//third_party/fmt-12.2.1"
+  configure_args = openwave_cmake_args + [
+                     "-DBUILD_SHARED_LIBS=ON",
+                     "-DFMT_TEST=OFF",
+                     "-DFMT_DOC=OFF",
+                     "-DFMT_INSTALL=ON",
+                   ]
+  provides = [
+    "usr/include/fmt/core.h",
+    "usr/lib64/libfmt.so",
+    "usr/lib64/pkgconfig/fmt.pc",
+  ]
+}
