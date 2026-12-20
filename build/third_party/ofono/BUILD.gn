@@ -1,0 +1,33 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+action("phone_telephony") {
+  mnemonic = "target Autotools: oFono for the Phone app"
+  script = "//build/tools/phone_telephony.py"
+  outputs = [ "$root_build_dir/stamps/phone_telephony.installed" ]
+  depfile = "$root_build_dir/depfiles/phone_telephony.d"
+  deps = [
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/libselinux",
+  ]
+  if (openwave_sysroot_mode == "build") {
+    deps += [ "//build/host/glib:glib_host($host_toolchain)" ]
+  }
+  args = [
+    "--source-root=" + rebase_path("//third_party", ""),
+    "--sysroot=$openwave_sysroot_dir",
+    "--sdk=$openwave_sdk_dir",
+    "--triple=$openwave_triple",
+    "--service=" + rebase_path("//OceanLauncher/OceanPhone/service", ""),
+    "--identity=" +
+        rebase_path("//userspace/sdk/libopenwave-identity", ""),
+    "--work=" + rebase_path("$root_build_dir/external/phone_telephony", ""),
+    "--output=" +
+        rebase_path("$root_build_dir/stage/openwave-phone-telephony", ""),
+    "--stamp=stamps/phone_telephony.installed",
+    "--depfile=depfiles/phone_telephony.d",
+    "--path=$openwave_host_root_dir/glib/bin",
+    "--jobs=$openwave_jobs",
+  ]
+}

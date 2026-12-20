@@ -38,11 +38,17 @@ ocean_app("ocean_calculator") {
   bundle = "com.openwave.calculator"
 }
 
+ocean_app("ocean_phone") {
+  directory = "OceanPhone"
+  bundle = "com.openwave.phone"
+}
+
 group("apps") {
   deps = [
     ":ocean_calculator",
     ":ocean_files",
     ":ocean_launcher",
+    ":ocean_phone",
     ":ocean_photos",
     ":ocean_settings",
     ":ocean_unarchiver",

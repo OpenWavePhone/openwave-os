@@ -24,6 +24,8 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanUnarchiver"
                  "OceanUnarchiver")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanCalculator"
                  "OceanCalculator")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanPhone"
+                 "OceanPhone")
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/display/kms.json" DESTINATION /etc/openwave)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../config/waydroid/zz-openwave-waydroid.conf" DESTINATION /etc/dbus-1/system.d)

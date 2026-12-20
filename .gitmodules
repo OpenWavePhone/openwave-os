@@ -35,3 +35,6 @@
 [submodule "build/gn"]
 	path = build/gn
 	url = https://github.com/OpenWavePhone/gn.git
+[submodule "OceanLauncher/OceanPhone"]
+	path = OceanLauncher/OceanPhone
+	url = https://github.com/OpenWavePhone/OceanPhone.git
