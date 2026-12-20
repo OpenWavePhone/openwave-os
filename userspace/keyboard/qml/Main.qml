@@ -10,11 +10,49 @@ LayerPanelWindow {
     readonly property real keyboardHeight: inputPanel.height
     readonly property real headroom: keyboardHeight * 0.3
 
+    readonly property bool wanted: listener.shown
+    property real slide: 0
+    property bool waitingForFrame: false
+
     requestedHeight: Math.ceil(keyboardHeight + headroom)
-    exclusiveZone: Math.ceil(keyboardHeight)
+    exclusiveZone: wanted ? Math.ceil(keyboardHeight) : 0
     interactiveRegion: Qt.rect(0, height - keyboardHeight, width, keyboardHeight)
 
+    function move() {
+        waitingForFrame = false
+        motion.stop()
+        motion.to = wanted ? 1 : 0
+        motion.duration = KeyboardSettings.reduceMotion ? 0 : wanted ? 275 : 340
+        motion.easing.bezierCurve = wanted ? [0.2, 0, 0, 1, 1, 1] : [0.3, 0, 1, 1, 1, 1]
+        motion.start()
+    }
+
+    onWantedChanged: {
+        if (wanted && !visible) {
+            waitingForFrame = true
+            visible = true
+        } else if (visible) {
+            move()
+        }
+    }
+    onFrameSwapped: if (waitingForFrame) move()
+
+    Timer {
+        interval: 500
+        running: root.waitingForFrame
+        onTriggered: root.move()
+    }
+
+    NumberAnimation {
+        id: motion
+        target: root
+        property: "slide"
+        easing.type: Easing.BezierSpline
+        onFinished: if (!root.wanted) root.visible = false
+    }
+
     InputListenerItem {
+        id: listener
         focus: true
         engine: inputPanel.InputContext.inputEngine
     }
@@ -23,7 +61,7 @@ LayerPanelWindow {
         id: inputPanel
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        y: root.height - height * root.slide
         focusPolicy: Qt.NoFocus
 
         function updateLocales() {

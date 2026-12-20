@@ -31,7 +31,7 @@ void KeyboardSettings::loadAccent()
     if (!file.open(QIODevice::ReadOnly))
         return;
     const QList<QByteArray> parts = file.readAll().simplified().split(' ');
-    if (parts.size() != 4)
+    if (parts.size() != 5)
         return;
     bool ok[4] = {false, false, false, false};
     const qreal hue = parts[0].toDouble(&ok[0]);
@@ -40,6 +40,11 @@ void KeyboardSettings::loadAccent()
     const qreal height = parts[3].toDouble(&ok[3]);
     if (!ok[0] || !ok[1] || !ok[2] || !ok[3] || width < 100 || height < 100)
         return;
+    const bool reduce = parts[4] == "1";
+    if (reduce != m_reduceMotion) {
+        m_reduceMotion = reduce;
+        emit reduceMotionChanged();
+    }
     const qreal clampedHue = hue < 0 ? 0 : (hue > 1 ? 1 : hue);
     const qreal clampedSaturation = saturation < 0 ? 0 : (saturation > 1 ? 1 : saturation);
     if (!qFuzzyCompare(1 + clampedHue, 1 + m_hue) || !qFuzzyCompare(1 + clampedSaturation, 1 + m_saturation)) {

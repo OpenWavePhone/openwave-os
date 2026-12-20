@@ -19,6 +19,7 @@ class KeyboardSettings : public QObject
     Q_PROPERTY(QString fontFamily READ fontFamily CONSTANT)
     Q_PROPERTY(qreal screenWidth READ screenWidth NOTIFY screenChanged)
     Q_PROPERTY(qreal screenHeight READ screenHeight NOTIFY screenChanged)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY reduceMotionChanged)
 
 public:
     explicit KeyboardSettings(QObject *parent = nullptr);
@@ -30,10 +31,12 @@ public:
     QString fontFamily() const;
     qreal screenWidth() const;
     qreal screenHeight() const;
+    bool reduceMotion() const { return m_reduceMotion; }
 
 signals:
     void accentChanged();
     void screenChanged();
+    void reduceMotionChanged();
 
 private:
     void loadAccent();
@@ -44,4 +47,5 @@ private:
     qreal m_saturation = 0.7;
     qreal m_screenWidth = 768;
     qreal m_screenHeight = 1366;
+    bool m_reduceMotion = false;
 };

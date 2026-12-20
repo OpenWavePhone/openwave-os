@@ -42,17 +42,25 @@ InputListenerItem::InputListenerItem()
 
         if (m_input.hasContext()) {
             QGuiApplication::inputMethod()->setVisible(true);
-            window()->setVisible(true);
+            setShown(true);
         }
     });
     connect(&m_input, &InputPlugin::resetRequested, this, [] {
         QGuiApplication::inputMethod()->reset();
     });
     connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, this, [this] {
-        window()->setVisible(QGuiApplication::inputMethod()->isVisible());
+        setShown(QGuiApplication::inputMethod()->isVisible());
     });
 
     QGuiApplication::inputMethod()->update(Qt::ImQueryAll);
+}
+
+void InputListenerItem::setShown(bool shown)
+{
+    if (m_shown == shown)
+        return;
+    m_shown = shown;
+    Q_EMIT shownChanged();
 }
 
 void InputListenerItem::setEngine(QVirtualKeyboardInputEngine *)

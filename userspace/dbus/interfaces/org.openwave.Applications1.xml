@@ -6,7 +6,7 @@
     <method name="UpdateWebAppIcon"><arg name="icon" type="ay" direction="in"/></method>
     <method name="UninstallWebApp"><arg name="appId" type="s" direction="in"/></method>
     <method name="UninstallApplication"><arg name="appId" type="s" direction="in"/></method>
-    <method name="SetKeyboardColour"><arg name="hue" type="s" direction="in"/><arg name="saturation" type="s" direction="in"/></method>
+    <method name="SendAndroidInput"><arg name="action" type="s" direction="in"/><arg name="value" type="s" direction="in"/></method>
     <method name="ShowApplicationDetails"><arg name="appId" type="s" direction="in"/></method>
     <method name="TakeApplicationDetailsRequest"><arg name="appId" type="s" direction="out"/></method>
     <method name="GetSessionIdentity"><arg name="userId" type="u" direction="out"/><arg name="session" type="s" direction="out"/></method>
@@ -48,6 +48,9 @@
     <method name="SetSessionReady"><arg name="ready" type="b" direction="in"/><arg name="ready" type="b" direction="out"/></method>
     <method name="CommitLaunch"><arg name="ticket" type="s" direction="in"/><arg name="pid" type="u" direction="out"/></method>
     <method name="CancelLaunch"><arg name="ticket" type="s" direction="in"/></method>
+    <signal name="AndroidForegroundChanged"><arg name="appId" type="s"/><arg name="order" type="as"/></signal>
+    <signal name="AndroidInputChanged"><arg name="shown" type="b"/><arg name="numeric" type="b"/><arg name="secret" type="b"/></signal>
+    <signal name="AndroidBackHome"/>
     <signal name="ApplicationStarted"><arg name="appId" type="s"/><arg name="pid" type="u"/></signal>
     <signal name="ApplicationStopped"><arg name="appId" type="s"/><arg name="status" type="i"/></signal>
     <signal name="ApplicationCrashed"><arg name="appId" type="s"/><arg name="status" type="i"/></signal>

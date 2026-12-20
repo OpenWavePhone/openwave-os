@@ -5,6 +5,7 @@ import configparser
 import json
 import os
 import re
+import select
 import signal
 import stat
 import struct
@@ -49,8 +50,22 @@ USER_MONITOR_INTERFACES = ['id.waydro.waydroid.IUserMonitor', 'lineageos.waydroi
 TRANSACTION_USER_UNLOCKED = 1
 TRANSACTION_PACKAGE_STATE_CHANGED = 2
 PACKAGE_MODES = {0: 'added', 1: 'removed', 2: 'updated'}
-KEYBOARD_SETTING = 'openwave_keyboard_colour'
-PERMILLE = re.compile(r'0|[1-9][0-9]{0,2}|1000')
+IME_SERVICE = 'openwaveime'
+IME_PACKAGE = 'com.openwave.openland'
+IME_HOST_INTERFACE = 'com.openwave.openland.IImeHost'
+IME_CLIENT_INTERFACE = 'com.openwave.openland.IImeClient'
+IME_ATTACH = 1
+IME_STATE = 2
+IME_COMMIT = 1
+IME_PREEDIT = 2
+IME_DELETE = 3
+IME_KEY = 4
+IME_COVER = 5
+IME_HIDE = 6
+IME_KEYS = {'enter': 66, 'backspace': 67, 'tab': 61, 'escape': 111, 'left': 21, 'right': 22, 'up': 19, 'down': 20,
+            'delete': 112, 'home': 122, 'end': 123}
+MAX_IME_TEXT = 4000
+MAX_IME_LINE = 65536
 IDLE_SETTING = 'openwave_android_idle'
 IDLE_POLL_MS = 1000
 TASKS_POLL_MS = 250
@@ -71,6 +86,8 @@ TRANSACTION_PACKAGE_UID = 5
 TRANSACTION_UID_FLAGS = 24
 FLAG_SYSTEM = 1
 FALLBACK_HOME = 'com.android.settings/com.android.settings.FallbackHome'
+OPENLAND_HOME = 'com.openwave.openland/com.openwave.openland.HomeActivity'
+HOME_ACTIVITIES = frozenset({FALLBACK_HOME, OPENLAND_HOME})
 LAUNCH_SEQ_SETTING = 'openwave_android_launch_seq'
 LAUNCH_SECONDS = 5
 FRONT_POLL_MS = 150
@@ -311,7 +328,7 @@ class BackWatch:
         launched = now < self.deadline
         self.deadline = 0
         previous, was_home = self.task, self.at_home
-        self.task, self.at_home = task, name == FALLBACK_HOME
+        self.task, self.at_home = task, name in HOME_ACTIVITIES
         new = task > self.newest
         self.newest = max(self.newest, task)
         if launched:
@@ -408,11 +425,14 @@ class Packages(AndroidService):
     def __init__(self, platform):
         super().__init__(platform, PACKAGE_SERVICE, PACKAGE_INTERFACE)
 
-    def is_system(self, package):
+    def uid(self, package):
         uid = self.number(TRANSACTION_PACKAGE_UID, ('string16', package), ('int64', 0), ('int32', 0))
         if uid < 0:
             raise Failure(f'Android does not know {package}')
-        return bool(self.number(TRANSACTION_UID_FLAGS, ('int32', uid)) & FLAG_SYSTEM)
+        return uid
+
+    def is_system(self, package):
+        return bool(self.number(TRANSACTION_UID_FLAGS, ('int32', self.uid(package))) & FLAG_SYSTEM)
 
 
 class Platform:
@@ -523,9 +543,6 @@ class Platform:
             self.call(TRANSACTION_SETPROP, 'waydroid.active_apps', SETTINGS_PACKAGE)
         self.call(TRANSACTION_SETTINGS_PUT_STRING, 'policy_control', immersive_policy(multi),
                   integer=SETTINGS_GLOBAL)
-
-    def keyboard_colour(self, hue, saturation):
-        self.call(TRANSACTION_SETTINGS_PUT_STRING, KEYBOARD_SETTING, f'{hue},{saturation}', integer=SETTINGS_GLOBAL)
 
     def launch(self, package):
         multi = self.multi_window()
@@ -658,7 +675,7 @@ def watch():
             _, stamp = state['platform'].call(TRANSACTION_SETTINGS_GET_INT, LAUNCH_SEQ_SETTING,
                                               integer=SETTINGS_GLOBAL).read_int32()
             if back['watch'].update(front, stamp, time.monotonic()) and not state['platform'].multi_window():
-                emit({'event': 'idle', 'left': True})
+                emit({'event': 'back_home'})
         except (BrokenPipeError, OSError):
             stop()
         except Exception as error:
@@ -695,6 +712,175 @@ def watch():
     return outcome['status']
 
 
+def ime_command(line):
+    try:
+        message = json.loads(line)
+        name = message['cmd']
+        if name in ('commit', 'preedit'):
+            text = message['text']
+            if not isinstance(text, str) or len(text) > MAX_IME_TEXT or (name == 'commit' and not text):
+                return None
+            return (IME_COMMIT if name == 'commit' else IME_PREEDIT), [('string16', text)]
+        if name == 'delete':
+            before, after = message['before'], message['after']
+            if not all(type(value) is int and 0 <= value <= MAX_IME_TEXT for value in (before, after)):
+                return None
+            return IME_DELETE, [('int32', before), ('int32', after)]
+        if name == 'key':
+            return IME_KEY, [('int32', IME_KEYS[message['key']])]
+        if name == 'cover':
+            permille = message['permille']
+            if type(permille) is not int or not 0 < permille < 1000:
+                return None
+            return IME_COVER, [('int32', permille)]
+        if name == 'hide':
+            return IME_HIDE, []
+    except (KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
+class ImeBridge:
+    def __init__(self, owner, connect, report):
+        self.owner = owner
+        self.connect = connect
+        self.report = report
+        self.client = None
+        self.shown = False
+
+    def request(self, sender, code, reader):
+        if sender != self.owner():
+            return False
+        if code == IME_ATTACH:
+            remote = reader.read_object()
+            if remote is None:
+                return False
+            self.client = self.connect(remote, self.lost)
+            return True
+        if code == IME_STATE and self.client is not None:
+            values = []
+            for _ in range(3):
+                ok, value = reader.read_int32()
+                if not ok:
+                    return False
+                values.append(bool(value))
+            self.state(*values)
+            return True
+        return False
+
+    def state(self, shown, numeric, secret):
+        if not shown and not self.shown:
+            return
+        self.shown = shown
+        self.report({'event': 'ime', 'shown': shown, 'numeric': numeric, 'secret': secret})
+
+    def lost(self):
+        self.client = None
+        self.state(False, False, False)
+
+    def command(self, line):
+        parsed = ime_command(line)
+        if parsed is None or self.client is None:
+            return False
+        self.client(*parsed)
+        return True
+
+
+def ime():
+    import gbinder
+    from gi.repository import GLib
+    path, manager_protocol, binder_protocol = binder_device()
+    try:
+        manager = gbinder.ServiceManager(path, manager_protocol, binder_protocol)
+    except TypeError:
+        manager = gbinder.ServiceManager(path)
+    if not manager.is_present():
+        raise Failure('Android service manager is not running')
+    context = GLib.MainContext.default()
+    outcome = {'status': 0, 'uid': None, 'running': True}
+
+    def stop(status):
+        outcome['status'] = status
+        outcome['running'] = False
+
+    def report(event):
+        try:
+            emit(event)
+        except (BrokenPipeError, OSError):
+            stop(1)
+
+    def owner():
+        if outcome['uid'] is None:
+            outcome['uid'] = Packages(Platform()).uid(IME_PACKAGE)
+        return outcome['uid']
+
+    def connect(remote, lost):
+        client = gbinder.Client(remote, IME_CLIENT_INTERFACE)
+        remote.add_death_handler(lost)
+
+        def send(code, arguments, keep=remote):
+            request = client.new_request()
+            for kind, value in arguments:
+                getattr(request, 'append_' + kind)(value)
+            client.transact_sync_oneway(code, request)
+
+        return send
+
+    bridge = ImeBridge(owner, connect, report)
+
+    def handler(request, code, flags):
+        reply = local.new_reply()
+        try:
+            accepted = bridge.request(request.sender_euid(), code, request.init_reader())
+        except Exception as error:
+            report({'event': 'note', 'message': f'keyboard request failed: {type(error).__name__}: {error}'[:200]})
+            accepted = False
+        if not accepted:
+            return reply, -1
+        reply.append_int32(0)
+        return reply, 0
+
+    local = manager.new_local_object([IME_HOST_INTERFACE], handler)
+
+    def presence():
+        if not manager.is_present():
+            stop(0)
+            return
+        status = manager.add_service_sync(IME_SERVICE, local)
+        if status:
+            report({'event': 'error', 'message': f'cannot register {IME_SERVICE} ({status})'})
+            stop(1)
+
+    presence()
+    handle = manager.add_presence_handler(presence)
+    pending = bytearray()
+    source = sys.stdin.fileno()
+
+    def readable():
+        chunk = os.read(source, 4096)
+        if not chunk:
+            stop(0)
+            return
+        pending.extend(chunk)
+        while (end := pending.find(b'\n')) >= 0:
+            line = bytes(pending[:end])
+            del pending[:end + 1]
+            try:
+                bridge.command(line)
+            except Exception as error:
+                report({'event': 'note', 'message': f'keyboard command failed: {type(error).__name__}'})
+        if len(pending) > MAX_IME_LINE:
+            pending.clear()
+
+    while outcome['running']:
+        while context.pending():
+            context.iteration(False)
+        if outcome['running'] and select.select([source], [], [], LOOP_TICK_SECONDS)[0]:
+            readable()
+    manager.remove_handler(handle)
+    return outcome['status']
+
+
 def close_all(platform, tasks):
     platform.announce()
     tasks.remove_recent()
@@ -710,9 +896,9 @@ def main(argv):
         print('android-apps: requires the appd root identity', file=sys.stderr)
         return 126
     try:
-        if argv == ['watch']:
+        if argv in (['watch'], ['ime']):
             try:
-                return watch()
+                return watch() if argv == ['watch'] else ime()
             except Exception as error:
                 import traceback
                 where = ' <- '.join(f'{Path(frame.filename).name}:{frame.lineno}:{frame.name}'
@@ -753,10 +939,6 @@ def main(argv):
             if outcome['removed']:
                 return 0
             return EXIT_CANCELLED if outcome.get('cancelled') else 1
-        if len(argv) == 3 and argv[0] == 'keyboard' and all(PERMILLE.fullmatch(value) for value in argv[1:]):
-            Platform().keyboard_colour(int(argv[1]), int(argv[2]))
-            print(json.dumps({'keyboard': 'coloured'}))
-            return 0
         if argv == ['screen', 'settings']:
             Platform().screen(SETTINGS_ACTION)
             print(json.dumps({'opened': 'settings'}))
@@ -789,7 +971,7 @@ def main(argv):
             close_all(platform, Tasks(platform))
             print(json.dumps({'closed': 'all'}))
             return 0
-        print('android-apps: usage: list | launch PACKAGE | view PACKAGE URL | remove PACKAGE | close PACKAGE | close-all | keyboard HUE SATURATION | watch', file=sys.stderr)
+        print('android-apps: usage: list | launch PACKAGE | view PACKAGE URL | remove PACKAGE | close PACKAGE | close-all | watch | ime', file=sys.stderr)
         return 2
     except (Failure, OSError) as error:
         print(f'android-apps: {error}', file=sys.stderr)

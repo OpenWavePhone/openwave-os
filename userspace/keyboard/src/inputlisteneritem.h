@@ -20,11 +20,13 @@ class InputListenerItem : public QQuickItem
     QML_ELEMENT
 
     Q_PROPERTY(QVirtualKeyboardInputEngine *engine WRITE setEngine)
+    Q_PROPERTY(bool shown READ shown NOTIFY shownChanged)
 
 public:
     InputListenerItem();
 
     void setEngine(QVirtualKeyboardInputEngine *engine);
+    bool shown() const { return m_shown; }
 
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
@@ -32,6 +34,12 @@ public:
     void keyReleaseEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
 
+Q_SIGNALS:
+    void shownChanged();
+
 private:
+    void setShown(bool shown);
+
     InputPlugin m_input;
+    bool m_shown = false;
 };

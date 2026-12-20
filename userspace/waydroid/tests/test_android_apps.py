@@ -1,6 +1,10 @@
 from pathlib import Path
 import base64
 import importlib.util
+from unittest import mock
+import types
+import sys
+import os
 import struct
 import tempfile
 import unittest
@@ -294,27 +298,108 @@ class WindowModeTests(unittest.TestCase):
         self.assertIn((apps.TRANSACTION_LAUNCH_INTENT, 'android.settings.SETTINGS', ''), platform.sent)
 
 
-class KeyboardColourTests(unittest.TestCase):
-    def test_only_permille_values_are_accepted(self):
-        for value in ('0', '7', '17', '700', '1000'):
-            self.assertTrue(apps.PERMILLE.fullmatch(value), value)
-        for value in ('', '-1', '007', '1001', '0.5', '5;reboot', '10000'):
-            self.assertFalse(apps.PERMILLE.fullmatch(value), value)
+class Reader:
+    def __init__(self, *values):
+        self.values = list(values)
 
-    def test_colour_is_one_fixed_global_setting(self):
-        calls = []
+    def read_object(self):
+        return self.values.pop(0) if self.values else None
 
-        class Fake:
-            def call(self, code, *strings, **options):
-                calls.append((code, strings, options))
+    def read_int32(self):
+        return (True, self.values.pop(0)) if self.values else (False, 0)
 
-        apps.Platform.keyboard_colour(Fake(), 17, 700)
-        self.assertEqual(calls, [(apps.TRANSACTION_SETTINGS_PUT_STRING, ('openwave_keyboard_colour', '17,700'),
-                                  {'integer': apps.SETTINGS_GLOBAL})])
+
+class ImeTests(unittest.TestCase):
+    OWNER = 10060
+
+    def bridge(self):
+        sent, events = [], []
+        bridge = apps.ImeBridge(lambda: self.OWNER, lambda remote, lost: lambda code, args: sent.append((code, args)),
+                                events.append)
+        return bridge, sent, events
+
+    def test_only_openland_may_attach_and_receive_text(self):
+        bridge, sent, events = self.bridge()
+        self.assertFalse(bridge.request(10123, apps.IME_ATTACH, Reader(object())))
+        self.assertIsNone(bridge.client)
+        self.assertFalse(bridge.command(b'{"cmd":"commit","text":"secret"}'))
+        self.assertTrue(bridge.request(self.OWNER, apps.IME_ATTACH, Reader(object())))
+        self.assertFalse(bridge.request(10123, apps.IME_STATE, Reader(1, 0, 0)))
+        self.assertEqual((sent, events), ([], []))
+
+    def test_state_is_reported_and_a_lost_client_hides_the_keyboard(self):
+        bridge, _, events = self.bridge()
+        bridge.request(self.OWNER, apps.IME_ATTACH, Reader(object()))
+        self.assertTrue(bridge.request(self.OWNER, apps.IME_STATE, Reader(0, 0, 0)))
+        self.assertEqual(events, [])
+        self.assertTrue(bridge.request(self.OWNER, apps.IME_STATE, Reader(1, 1, 0)))
+        bridge.lost()
+        self.assertEqual(events, [{'event': 'ime', 'shown': True, 'numeric': True, 'secret': False},
+                                  {'event': 'ime', 'shown': False, 'numeric': False, 'secret': False}])
+        self.assertFalse(bridge.command(b'{"cmd":"hide"}'))
+
+    def test_commands_are_checked_before_they_reach_android(self):
+        bridge, sent, _ = self.bridge()
+        bridge.request(self.OWNER, apps.IME_ATTACH, Reader(object()))
+        for line in (b'{"cmd":"commit","text":"\\u011f\\u00fc"}', b'{"cmd":"preedit","text":""}',
+                     b'{"cmd":"delete","before":1,"after":0}', b'{"cmd":"key","key":"enter"}',
+                     b'{"cmd":"cover","permille":420}', b'{"cmd":"hide"}'):
+            self.assertTrue(bridge.command(line), line)
+        self.assertEqual(sent, [
+            (apps.IME_COMMIT, [('string16', '\u011f\u00fc')]), (apps.IME_PREEDIT, [('string16', '')]),
+            (apps.IME_DELETE, [('int32', 1), ('int32', 0)]), (apps.IME_KEY, [('int32', 66)]),
+            (apps.IME_COVER, [('int32', 420)]), (apps.IME_HIDE, [])])
+        for line in (b'', b'[]', b'{"cmd":"commit","text":""}', b'{"cmd":"commit","text":5}',
+                     b'{"cmd":"key","key":"power"}', b'{"cmd":"cover","permille":1000}',
+                     b'{"cmd":"delete","before":-1,"after":0}', b'{"cmd":"cover","permille":true}',
+                     b'{"cmd":"commit","text":"' + b'a' * 4001 + b'"}'):
+            self.assertIsNone(apps.ime_command(line), line[:60])
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ImeLoopTests(unittest.TestCase):
+    def test_the_keyboard_loop_reads_appd_without_a_glib_main_loop(self):
+        registered, seen = [], []
+
+        class Context:
+            def pending(self):
+                return False
+
+        class Manager:
+            def is_present(self):
+                return True
+
+            def new_local_object(self, interfaces, handler):
+                return object()
+
+            def add_service_sync(self, name, local):
+                registered.append(name)
+                return 0
+
+            def add_presence_handler(self, handler):
+                return 1
+
+            def remove_handler(self, handle):
+                seen.append('removed')
+
+        gbinder = types.SimpleNamespace(ServiceManager=lambda *arguments: Manager())
+        glib = types.SimpleNamespace(MainContext=types.SimpleNamespace(default=Context))
+        repository = types.SimpleNamespace(GLib=glib)
+        read, write = os.pipe()
+        os.write(write, b'{"cmd":"hide"}\n')
+        os.close(write)
+        with os.fdopen(read, 'rb') as source, \
+                mock.patch.dict(sys.modules, {'gbinder': gbinder, 'gi': types.SimpleNamespace(repository=repository),
+                                              'gi.repository': repository}), \
+                mock.patch.object(apps, 'binder_device', lambda: ('/dev/binder', 'aidl3', 'aidl3')), \
+                mock.patch.object(apps.sys, 'stdin', source), \
+                mock.patch.object(apps.ImeBridge, 'command', lambda bridge, line: seen.append(line)):
+            self.assertEqual(apps.ime(), 0)
+        self.assertEqual(registered, [apps.IME_SERVICE])
+        self.assertEqual(seen, [b'{"cmd":"hide"}', 'removed'])
 
 
 class UserMonitorTests(unittest.TestCase):
@@ -425,6 +510,12 @@ class BackTests(unittest.TestCase):
         app = (5, 'com.android.settings/com.android.settings.Settings')
         self.assertEqual(self.watch((self.HOME, 1, 0), (app, 2, 1), (app, 2, 20), (self.HOME, 2, 21),
                                     (self.HOME, 2, 22)), [False, False, False, True, False])
+
+    def test_back_to_the_openland_home_returns_once(self):
+        home = (1, apps.OPENLAND_HOME)
+        app = (5, 'com.android.settings/com.android.settings.Settings')
+        self.assertEqual(self.watch((home, 1, 0), (app, 2, 1), (app, 2, 20), (home, 2, 21),
+                                    (home, 2, 22)), [False, False, False, True, False])
 
     def test_back_that_uncovers_an_older_app_returns(self):
         first, second = (5, 'org.a/org.a.Main'), (6, 'org.b/org.b.Main')
