@@ -1,6 +1,7 @@
 <node>
   <interface name="org.openwave.Permissions1">
     <method name="QueryFor"><arg name="caller" type="s" direction="in"/><arg name="permission" type="s" direction="in"/><arg name="correlation" type="s" direction="in"/><arg name="correlation" type="s" direction="out"/><arg name="state" type="s" direction="out"/></method>
+    <method name="QueryApplication"><arg name="application" type="s" direction="in"/><arg name="permission" type="s" direction="in"/><arg name="state" type="s" direction="out"/></method>
     <method name="RequestPermission"><arg name="permission" type="s" direction="in"/><arg name="state" type="s" direction="out"/></method>
     <method name="CheckPermission"><arg name="permission" type="s" direction="in"/><arg name="state" type="s" direction="out"/></method>
     <method name="GetPermissionStatus"><arg name="permission" type="s" direction="in"/><arg name="state" type="s" direction="out"/></method>
