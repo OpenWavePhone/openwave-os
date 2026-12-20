@@ -1,3 +1,5 @@
+import("//build/paths.gni")
+
 _test_install = "$root_build_dir/test-install"
 
 executable("hello") {

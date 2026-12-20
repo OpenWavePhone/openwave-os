@@ -1,8 +1,9 @@
+import("//build/paths.gni")
 import("//build/toolchain/cross.gni")
 
 action("files") {
 
-  mnemonic = "host~Cross:~files"
+  mnemonic = "host Generate: cross files"
   script = "//build/tools/toolchain_tools.py"
   outputs = [
     "$root_build_dir/stamps/cross-files",

@@ -1,3 +1,7 @@
+pool("console") {
+  depth = 1
+}
+
 group("openwave") {
   deps = [ "//build/tests" ]
 }
@@ -8,6 +12,30 @@ group("modules") {
 
 group("toolchain") {
   deps = []
+}
+
+group("kernel_llvm") {
+  deps = [ "//build/llvm:kernel_llvm($host_toolchain)" ]
+}
+
+group("kernel_config") {
+  deps = [ "//build/kernel:kernel_config($host_toolchain)" ]
+}
+
+group("kernel") {
+  deps = [ "//build/kernel:kernel($host_toolchain)" ]
+}
+
+group("kernel_modules") {
+  deps = [ "//build/kernel:kernel_modules($host_toolchain)" ]
+}
+
+group("kernel_install") {
+  deps = [ "//build/kernel:kernel_install($host_toolchain)" ]
+}
+
+group("kernel_image") {
+  deps = [ "//build/kernel:kernel_image($host_toolchain)" ]
 }
 
 group("default") {

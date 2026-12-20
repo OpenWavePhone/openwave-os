@@ -1,3 +1,5 @@
+import("//build/paths.gni")
+
 _stamp = "$root_build_dir/stamps/llvm.stage0"
 _triple = openwave_triple
 _sdk = openwave_sdk_dir
@@ -10,7 +12,7 @@ if (openwave_llvm_mode == "source") {
 
   action("patch") {
 
-    mnemonic = "host~Patch:~llvm-project"
+    mnemonic = "host Patch: llvm-project"
     script = "//build/tools/toolchain_tools.py"
     inputs = [ "//patches/llvm/openwave-llvm.patch" ]
     outputs = [ "$root_build_dir/stamps/llvm.patch" ]
@@ -27,7 +29,7 @@ if (openwave_llvm_mode == "source") {
 
   action("build") {
 
-    mnemonic = "host~Build:~clang"
+    mnemonic = "host Build: clang"
     script = "//build/tools/toolchain_tools.py"
     deps = [ ":patch" ]
     inputs = [ "//patches/llvm/openwave-llvm.patch" ]
@@ -54,24 +56,32 @@ if (openwave_llvm_mode == "prebuilt") {
 
   action("prebuilt") {
 
-    mnemonic = "host~Fetch:~llvm~prebuilt"
-    script = "//build/tools/toolchain_tools.py"
+    mnemonic = "host Fetch: openwave-llvm"
+    script = "//build/tools/prebuilt_tools.py"
+    inputs = [ openwave_prebuilt_manifest ]
     outputs = [ "$root_build_dir/stamps/llvm.prebuilt" ]
     args = [
-      "prebuilt",
-      "--sdk=$_sdk",
+      "install",
+      "--manifest=" + rebase_path(openwave_prebuilt_manifest, ""),
+      "--id=openwave-llvm",
+      "--prebuilt-root=" + rebase_path(openwave_prebuilt_root, ""),
+      "--cache=" + rebase_path(openwave_prebuilt_cache, ""),
+      "--host-os=$host_os",
+      "--host-arch=$openwave_host_arch",
       "--triple=$_triple",
-      "--tag=$_tag",
-      "--url=https://github.com/OpenWavePhone/toolchain-prebuilt/releases/download/$_tag/openwave-sdk-$_triple.tar.gz",
-      "--sha256=40722e968a06f2c62c771a8a1baa0e0b34bdb8c50aeaba68b88598bf5b040968",
-      "--cache=" + rebase_path("//out/downloads", ""),
+      "--version=$_tag",
+      "--expect-dir=$_sdk",
+      "--stamp=stamps/llvm.prebuilt",
     ]
+    if (openwave_prebuilt_offline) {
+      args += [ "--offline" ]
+    }
   }
 }
 
 action("llvm") {
 
-  mnemonic = "host~Toolchain:~llvm"
+  mnemonic = "host Toolchain: llvm"
   script = "//build/tools/toolchain_tools.py"
   outputs = [ _stamp ]
   depfile = "$root_build_dir/depfiles/llvm.d"
@@ -90,4 +100,42 @@ action("llvm") {
     "--depfile=depfiles/llvm.d",
     "--resource-dir=$openwave_resource_dir",
   ]
+}
+
+_kernel_llvm_arguments = [
+  "--manifest=" + rebase_path(openwave_prebuilt_manifest, ""),
+  "--id=kernel-llvm",
+  "--prebuilt-root=" + rebase_path(openwave_prebuilt_root, ""),
+  "--host-os=$host_os",
+  "--host-arch=$openwave_host_arch",
+]
+
+action("kernel_llvm_install") {
+  mnemonic = "host Fetch: kernel-llvm"
+  script = "//build/tools/prebuilt_tools.py"
+  inputs = [ openwave_prebuilt_manifest ]
+  outputs = [ "$root_build_dir/stamps/kernel-llvm.installed" ]
+  args = [ "install" ] + _kernel_llvm_arguments + [
+           "--cache=" + rebase_path(openwave_prebuilt_cache, ""),
+           "--stamp=stamps/kernel-llvm.installed",
+         ]
+  if (openwave_prebuilt_offline) {
+    args += [ "--offline" ]
+  }
+}
+
+action("kernel_llvm") {
+  mnemonic = "host Toolchain: kernel-llvm"
+  script = "//build/tools/prebuilt_tools.py"
+  inputs = [ openwave_prebuilt_manifest ]
+  outputs = [ "$root_build_dir/stamps/kernel-llvm.verified" ]
+  depfile = "$root_build_dir/depfiles/kernel-llvm.d"
+  deps = [ ":kernel_llvm_install" ]
+  args = [ "verify-kernel" ] + _kernel_llvm_arguments + [
+           "--forbid=" + openwave_sdk_dir,
+           "--forbid=" + openwave_sysroot_dir,
+           "--forbid=" + rebase_path("//toolchain", ""),
+           "--stamp=stamps/kernel-llvm.verified",
+           "--depfile=depfiles/kernel-llvm.d",
+         ]
 }

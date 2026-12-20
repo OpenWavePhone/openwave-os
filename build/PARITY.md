@@ -64,3 +64,22 @@ Kept, with the reason:
 
 Still dangling: the READMEs of the Ocean apps, `userspace/daemons`, `userspace/half` and the portal still say `ninja userspace`. The Ocean apps and `daemons` are separate repositories and were not edited.
 
+## `build.ninja` removed (2026-12-20)
+
+The top-level `build.ninja`, `scripts/progress.py`, its test and `scripts/steps/help.txt` are removed. The tables above describe the flow as it was. The targets that were left are now run directly:
+
+| Former target | Now |
+| --- | --- |
+| `sync` | `python3 scripts/sync-sources.py` |
+| `check-sources` | `python3 scripts/sync-sources.py --check` |
+| `kernel` | `./build-openwave -C <dir> kernel_image`, which builds into `<dir>/kernel`. `bash scripts/steps/kernel.sh` still builds `out/linux`, the default of `run-openwave` |
+| `llvm`, `llvm-patch` | `openwave_llvm_mode = "source"`, or `bash scripts/steps/llvm.sh` and `llvm-patch.sh` |
+| `prebuilt-sdk` | `openwave_llvm_mode = "prebuilt"`, or `bash scripts/steps/prebuilt-sdk.sh` |
+| `wpe-qt-adapter` | `bash scripts/steps/wpe-qt-adapter.sh` |
+| `browser-engine`, `-deps`, `-media`, `-engine` | `bash scripts/steps/browser-engine.sh [deps, media or engine]` |
+| `modem` | `bash scripts/steps/modem.sh` |
+| `image` | `bash scripts/make-image.sh` |
+
+Run directly, these scripts print their full output and write no `out/logs/<target>.log`.
+
+The top-level `README.md` and `build/README.md` still mention `build.ninja` and have not been changed.

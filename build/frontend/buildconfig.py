@@ -1,10 +1,12 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
+from .ninja_build import load_pin
 from .scanner import dump_json, read_json, write_if_changed, ScanError
 
 STATE_SCHEMA = 1
@@ -25,6 +27,24 @@ def supports_frontend(binary):
     return 'frontend_file' in (result.stdout + result.stderr)
 
 
+def ninja_log_limit(binary):
+    try:
+        result = subprocess.run([str(binary), '--version'], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    pin = load_pin()
+    return pin['build_log_version'] if result.stdout.strip() == pin['version'] else None
+
+
+def build_log_version(build_dir):
+    try:
+        with open(Path(build_dir) / '.ninja_log', 'rb') as stream:
+            match = re.match(rb'# ninja log v(\d+)', stream.readline(64))
+    except OSError:
+        return None
+    return int(match.group(1)) if match else None
+
+
 def find_gn(root, explicit=None):
     candidates = []
     if explicit:
@@ -43,20 +63,11 @@ def find_gn(root, explicit=None):
 
 
 def find_ninja(root, explicit=None):
-    candidates = []
-    if explicit:
-        candidates.append(Path(explicit))
-    if os.environ.get('OPENWAVE_NINJA'):
-        candidates.append(Path(os.environ['OPENWAVE_NINJA']))
-    candidates.append(Path(root) / 'out' / 'frontend' / 'bin' / 'ninja')
-    for candidate in candidates:
-        if candidate.is_file() and os.access(candidate, os.X_OK) and supports_frontend(candidate):
-            return candidate, True
-    for name in ('ninja', 'ninja-build'):
-        found = shutil.which(name)
-        if found:
-            return Path(found), supports_frontend(found)
-    return None, False
+    chosen = explicit or os.environ.get('OPENWAVE_NINJA')
+    candidate = Path(chosen) if chosen else Path(root) / load_pin()['install_dir'] / 'bin' / 'ninja'
+    if candidate.is_file() and os.access(candidate, os.X_OK) and supports_frontend(candidate):
+        return candidate
+    return None
 
 
 class BuildState:

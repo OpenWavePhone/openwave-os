@@ -72,7 +72,7 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
-    run('ninja', '-C', ROOT, '-f', 'build.ninja', 'llvm-patch')
+    run('bash', ROOT / 'scripts/steps/llvm-patch.sh')
     sdk = ROOT / 'toolchain'
     sdk.mkdir(exist_ok=True)
     if args.merge_existing:

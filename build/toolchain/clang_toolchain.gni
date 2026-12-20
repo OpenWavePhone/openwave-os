@@ -40,7 +40,7 @@ template("clang_toolchain") {
       depfile = "{{output}}.d"
       command = "$_cc -MMD -MF $depfile {{defines}} {{include_dirs}} {{asmflags}} -c {{source}} -o {{output}}"
       depsformat = "gcc"
-      description = "$_side Asm: {{label_name}}"
+      description = "$_side ASM: {{label_name}}"
       outputs =
           [ "{{source_out_dir}}/{{target_output_name}}.{{source_name_part}}.o" ]
     }
@@ -76,7 +76,7 @@ template("clang_toolchain") {
       outfile = "{{output_dir}}/{{target_output_name}}{{output_extension}}"
       rspfile = "$outfile.rsp"
       command = "$_ld {{ldflags}} -o $outfile @$rspfile {{solibs}} {{libs}}"
-      description = "$_side Link: {{target_output_name}}{{output_extension}}"
+      description = "$_side Executable: {{target_output_name}}{{output_extension}}"
       rspfile_content = "{{inputs}}"
       outputs = [ outfile ]
       default_output_dir = "{{root_out_dir}}"

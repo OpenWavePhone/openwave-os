@@ -1,3 +1,4 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 sysroot_package("librepo") {

@@ -1,0 +1,45 @@
+diff --git a/src/status.cc b/src/status.cc
+index eadb517..afc4fa9 100644
+--- a/src/status.cc
++++ b/src/status.cc
+@@ -279,7 +279,7 @@ void StatusPrinter::Debug(const char* msg, ...) {
+ #include "proto.h"
+ 
+ StatusSerializer::StatusSerializer(const BuildConfig& config) :
+-    config_(config), subprocess_(NULL), total_edges_(0) {
++    config_(config), subprocess_set_(NULL), subprocess_(NULL), total_edges_(0) {
+   if (config.frontend != NULL) {
+     int output_pipe[2];
+     if (pipe(output_pipe) < 0)
+@@ -292,7 +292,8 @@ StatusSerializer::StatusSerializer(const BuildConfig& config) :
+     EdgeCommand c;
+     c.command = config.frontend;
+     c.use_console = true;
+-    subprocess_ = subprocess_set_.Add(c, output_pipe[0]);
++    subprocess_set_ = new SubprocessSet;
++    subprocess_ = subprocess_set_->Add(c, output_pipe[0]);
+     close(output_pipe[0]);
+   } else if (config.frontend_file != NULL) {
+     f_ = fopen(config.frontend_file, "wb");
+@@ -315,7 +316,7 @@ StatusSerializer::~StatusSerializer() {
+   fclose(f_);
+   if (subprocess_ != NULL) {
+     subprocess_->Finish();
+-    subprocess_set_.Clear();
++    delete subprocess_set_;
+   }
+ }
+ 
+diff --git a/src/status.h b/src/status.h
+index 75e5469..336390f 100644
+--- a/src/status.h
++++ b/src/status.h
+@@ -158,7 +158,7 @@ struct StatusSerializer : Status {
+ 
+   ninja::Status proto_;
+ 
+-  SubprocessSet subprocess_set_;
++  SubprocessSet* subprocess_set_;
+   Subprocess* subprocess_;
+ 
+   int total_edges_;

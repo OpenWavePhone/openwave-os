@@ -1,8 +1,9 @@
+import os
 import re
 import threading
 import time
 
-LABEL_SUFFIX = re.compile(r'^(?P<mnemonic>\S+) //\S*$')
+LABEL_SUFFIX = re.compile(r'^(?P<mnemonic>.+?) //\S*$')
 
 
 def clean_description(description, command):
@@ -11,7 +12,7 @@ def clean_description(description, command):
         return command.strip().split('\n', 1)[0]
     match = LABEL_SUFFIX.match(text)
     if match:
-        return match.group('mnemonic').replace('~', ' ')
+        return match.group('mnemonic')
     return text
 
 
@@ -26,6 +27,7 @@ class Action:
         self.start_ms = start_ms
         self.started = time.monotonic()
         self.slot = 0
+        self.header_printed = False
 
 
 class ActionResult:
@@ -135,6 +137,8 @@ class StatusManager:
     def on_EdgeStarted(self, event):
         with self.lock:
             description = clean_description(event.desc, event.command)
+            if [os.path.basename(path) for path in event.outputs] == ['build.ninja.stamp']:
+                description = 'GN: ' + description
             action = Action(event.id, description, event.command, event.outputs, event.inputs,
                             event.console, event.start_time)
             action.slot = self.next_slot()

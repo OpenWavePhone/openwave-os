@@ -1,5 +1,8 @@
 import argparse
+import fcntl
+import hashlib
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -29,9 +32,31 @@ def parse_args(argv):
     parser.add_argument('--scan-only', action='store_true')
     parser.add_argument('--gn')
     parser.add_argument('--ninja')
+    parser.add_argument('--accept-full-rebuild', action='store_true')
     parser.add_argument('--root', default=str(ROOT))
     parser.add_argument('--out-dir')
     return parser.parse_args(argv)
+
+
+def try_lock(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, 'a')
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+def remove_stale_fifos(out_dir):
+    for fifo in Path(out_dir).glob('.ninja_fifo.*'):
+        owner = fifo.name.rsplit('.', 1)[-1]
+        if not owner.isdigit() or int(owner) == os.getpid() or not os.path.exists('/proc/%s' % owner):
+            try:
+                fifo.unlink()
+            except OSError:
+                pass
 
 
 def elapsed_text(seconds):
@@ -53,7 +78,10 @@ class Frontend:
         self.logset = None
         self.pending_notices = []
         self.sigterm = threading.Event()
+        self.signal_number = signal.SIGTERM
         self.process = None
+        self.counts = None
+        self.locks = []
 
     def say(self, text):
         self.stdout.write(text + '\n')
@@ -80,11 +108,21 @@ class Frontend:
         if interrupted:
             return '#### build interrupted %s ####' % stamp
         if ok:
-            return '#### build completed successfully %s ####' % stamp
+            counts = self.counts
+            prefix = terminal.progress_prefix(counts) if counts and counts.total else ''
+            return '%sBuild completed successfully %s' % (prefix, stamp)
         return '#### failed to build some targets %s ####' % stamp
 
     def open_logs(self):
-        self.logset = logs.LogSet(self.out_dir)
+        directory = self.out_dir
+        shared = try_lock(self.out_dir / 'locks' / 'logs.lock')
+        if shared:
+            self.locks.append(shared)
+        else:
+            key = hashlib.sha256(str(self.build_dir).encode()).hexdigest()[:12]
+            directory = self.out_dir / ('logs-' + key)
+            self.stdout.write('Another build is writing the shared logs; this build logs to %s\n' % directory)
+        self.logset = logs.LogSet(directory)
         for text in self.pending_notices:
             self.logset.build_line(text)
         self.pending_notices = []
@@ -145,8 +183,7 @@ class Frontend:
             command.append('-k%d' % self.args.keep_going)
         if self.args.dry_run:
             command.append('-n')
-        if fifo:
-            command += ['--frontend_file', str(fifo)]
+        command += ['--frontend_file', str(fifo)]
         command += self.args.targets
         return command
 
@@ -156,16 +193,29 @@ class Frontend:
             return terminal.SmartOutput(self.stdout, verbose=self.args.verbose, quiet=self.args.quiet, color=color)
         return terminal.PlainOutput(self.stdout, verbose=self.args.verbose, quiet=self.args.quiet)
 
-    def run_ninja(self, ninja_path, structured):
+    def check_build_log(self, ninja_path):
+        limit = buildconfig.ninja_log_limit(ninja_path)
+        found = buildconfig.build_log_version(self.build_dir)
+        if limit is None or found is None or found <= limit:
+            return True
+        if not self.args.accept_full_rebuild:
+            self.warn('error: %s was last built by a newer Ninja (build log v%d; AOSP Ninja writes v%d).\n'
+                      'AOSP Ninja cannot compare those command hashes and would rebuild everything in it.\n'
+                      'Pass --accept-full-rebuild to do that, or choose another directory with -C.'
+                      % (self.build_dir, found, limit))
+            return False
+        if not self.args.dry_run:
+            log = self.build_dir / '.ninja_log'
+            kept = log.with_name('.ninja_log.v%d' % found)
+            os.replace(log, kept)
+            self.say('Kept the old build log as %s; everything will be rebuilt.' % kept)
+        return True
+
+    def run_ninja(self, ninja_path):
+        if not self.check_build_log(ninja_path):
+            return 1, False
         interactive = terminal.interactive_stream(self.stdout, self.args.no_interactive)
-        if not structured:
-            self.warn('Structured frontend unavailable: running stock ninja. '
-                      'Build the patched one with build/frontend/ninja_build.py --fetch.')
-            command = self.ninja_command(ninja_path, None)
-            started = time.monotonic()
-            code = subprocess.call(command, cwd=self.build_dir)
-            self.metrics['ninja_seconds'] = round(time.monotonic() - started, 3)
-            return code, False
+        remove_stale_fifos(self.out_dir)
         fifo = self.out_dir / ('.ninja_fifo.%d' % os.getpid())
         output = self.make_outputs(interactive)
         manager = status.StatusManager([output, self.logset], on_output_error=self.warn)
@@ -174,21 +224,29 @@ class Frontend:
         reader.start()
         command = self.ninja_command(ninja_path, fifo)
         self.logset.verbose_line('ninja: ' + ' '.join(command))
+        if shutil.which('setpriv'):
+            command = ['setpriv', '--pdeathsig', 'TERM', '--'] + command
         started = time.monotonic()
         interrupted = False
         process = subprocess.Popen(command, cwd=self.build_dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, errors='replace', bufsize=1)
-        self.process = process
         relay = threading.Thread(target=self.relay_output, args=(process, output, manager), daemon=True)
         relay.start()
+        self.process = process
         try:
+            forwarded = None
             while True:
                 try:
                     code = process.wait(timeout=0.2)
                     break
                 except subprocess.TimeoutExpired:
-                    if self.sigterm.is_set() and process.poll() is None:
+                    if not self.sigterm.is_set():
+                        continue
+                    if forwarded is None:
+                        forwarded = time.monotonic()
                         process.terminate()
+                    elif time.monotonic() - forwarded > 30:
+                        process.kill()
         except KeyboardInterrupt:
             interrupted = True
             try:
@@ -203,20 +261,24 @@ class Frontend:
         relay.join(5)
         reader.close()
         self.metrics['ninja_seconds'] = round(time.monotonic() - started, 3)
+        stopped = interrupted or self.sigterm.is_set()
         if code < 0:
             manager.cancel_running('ninja terminated by signal %d' % -code)
         elif manager.running:
             manager.cancel_running('ninja exited with actions still running')
         manager.finish()
+        if code == 0 and not stopped and manager.build_started and not manager.build_finished:
+            self.warn('warning: the frontend stream ended before Ninja reported the end of the build')
         if reader.dropped:
             self.warn('warning: %d frontend events were dropped' % reader.dropped)
+        self.counts = manager.counts()
         self.metrics['actions_total'] = manager.total
         self.metrics['actions_finished'] = manager.finished
         self.metrics['actions_failed'] = manager.failed
         self.metrics['frames'] = reader.frames
-        if interrupted or self.sigterm.is_set():
-            return (code if code else 130), True
-        return code, False
+        if stopped:
+            return (130 if interrupted else 128 + self.signal_number), True
+        return (128 - code if code < 0 else code), False
 
     def relay_output(self, process, output, manager):
         for line in process.stdout:
@@ -229,7 +291,12 @@ class Frontend:
                 output.write(text)
 
     def run(self):
-        signal.signal(signal.SIGTERM, lambda signum, frame: self.sigterm.set())
+        def stop(signum, frame):
+            self.signal_number = signum
+            self.sigterm.set()
+
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, stop)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.open_logs()
         exit_code = 1
@@ -259,6 +326,12 @@ class Frontend:
         if self.args.scan_only:
             self.say('%d modules registered.' % len(scan_result.modules))
             return 0, False
+        key = hashlib.sha256(str(self.build_dir).encode()).hexdigest()[:12]
+        build_lock = try_lock(self.out_dir / 'locks' / ('build-%s.lock' % key))
+        if build_lock is None:
+            self.warn('error: another build-openwave is already building %s' % self.build_dir)
+            return 1, False
+        self.locks.append(build_lock)
         self.say('Checking build configuration...')
         gn_path = buildconfig.find_gn(self.root, self.args.gn)
         state = buildconfig.BuildState(self.out_dir / 'discovery', self.build_dir.relative_to(self.root)
@@ -277,13 +350,14 @@ class Frontend:
             state.save(buildconfig.current_record(self.build_dir, scan_result))
         else:
             self.say('Build graph unchanged.')
-        ninja_path, structured = buildconfig.find_ninja(self.root, self.args.ninja)
+        ninja_path = buildconfig.find_ninja(self.root, self.args.ninja)
         if ninja_path is None:
-            self.warn('error: ninja was not found')
+            self.warn('error: AOSP Ninja was not found. Build it with: '
+                      'python3 build/frontend/ninja_build.py --fetch')
             return 1, False
         if not self.args.quiet:
             self.stdout.write('\n')
-        return self.run_ninja(ninja_path, structured)
+        return self.run_ninja(ninja_path)
 
 
 def main(argv=None):

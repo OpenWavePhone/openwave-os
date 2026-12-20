@@ -1,3 +1,5 @@
+import("//build/paths.gni")
+
 if (openwave_sysroot_mode == "build") {
   external_build("qt_host") {
     host = true

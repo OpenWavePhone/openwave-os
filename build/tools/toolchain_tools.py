@@ -5,8 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -167,33 +165,16 @@ def check_provides(arguments):
 def download(url, destination, digest):
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_name(destination.name + '.partial')
-    with urllib.request.urlopen(url) as response, open(partial, 'wb') as stream:
-        shutil.copyfileobj(response, stream)
+    try:
+        with urllib.request.urlopen(url) as response, open(partial, 'wb') as stream:
+            shutil.copyfileobj(response, stream)
+    except (OSError, ValueError) as error:
+        partial.unlink(missing_ok=True)
+        raise SystemExit(f'cannot download {url}: {error}')
     if file_digest(partial) != digest:
         partial.unlink()
         raise SystemExit(f'SHA-256 mismatch for {url}')
     os.replace(partial, destination)
-
-
-def install_prebuilt(arguments):
-    sdk = Path(arguments.sdk)
-    marker = sdk / '.archive-sha256'
-    if sdk.is_dir():
-        if marker.is_file() and marker.read_text().strip() == arguments.sha256:
-            print(f'prebuilt SDK present: {sdk}')
-            return
-        raise SystemExit(f'{sdk} exists but is not the pinned prebuilt SDK ({arguments.sha256})')
-    archive = Path(arguments.cache) / f'openwave-sdk-{arguments.tag}-{arguments.triple}.tar.gz'
-    if not archive.is_file() or file_digest(archive) != arguments.sha256:
-        download(arguments.url, archive, arguments.sha256)
-    sdk.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=sdk.parent, prefix='.install.') as stage:
-        with tarfile.open(archive) as bundle:
-            bundle.extractall(stage, filter='data')
-        tree = Path(stage) / f'openwave-sdk-{arguments.triple}'
-        (tree / '.archive-sha256').write_text(arguments.sha256 + '\n')
-        os.replace(tree, sdk)
-    print(f'installed prebuilt SDK: {sdk}')
 
 
 def apply_llvm_patch(arguments):
@@ -337,14 +318,6 @@ def main():
     provides.add_argument('--provides', action='append', default=[])
     provides.add_argument('--stamp', required=True)
 
-    prebuilt = commands.add_parser('prebuilt')
-    prebuilt.add_argument('--sdk', required=True)
-    prebuilt.add_argument('--triple', required=True)
-    prebuilt.add_argument('--tag', required=True)
-    prebuilt.add_argument('--url', required=True)
-    prebuilt.add_argument('--sha256', required=True)
-    prebuilt.add_argument('--cache', required=True)
-
     patch = commands.add_parser('patch')
     patch.add_argument('--source', required=True)
     patch.add_argument('--patch', required=True)
@@ -379,7 +352,7 @@ def main():
     host.add_argument('--stamp', required=True)
 
     arguments = parser.parse_args()
-    {'verify': verify_sdk, 'verify-sysroot': verify_sysroot, 'provides': check_provides, 'prebuilt': install_prebuilt, 'patch': apply_llvm_patch,
+    {'verify': verify_sdk, 'verify-sysroot': verify_sysroot, 'provides': check_provides, 'patch': apply_llvm_patch,
      'build-llvm': build_llvm, 'cross-files': write_cross_files,
      'host-tools': check_host_tools}[arguments.command](arguments)
 

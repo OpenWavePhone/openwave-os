@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import signal
 import sys
@@ -7,6 +8,13 @@ import time
 
 from . import protocol
 from .status import StatusOutput
+
+
+ESCAPE_SEQUENCE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])')
+
+
+def strip_escapes(text):
+    return ESCAPE_SEQUENCE.sub('', text)
 
 
 def duration_text(seconds):
@@ -79,15 +87,22 @@ class PlainOutput(StatusOutput):
         self.lock = threading.Lock()
 
     def write(self, text):
+        text = strip_escapes(text)
         with self.lock:
             self.stream.write(text if text.endswith('\n') else text + '\n')
             self.stream.flush()
+
+    def start_action(self, action, counts):
+        if action.console and not self.quiet:
+            line = action.command if self.verbose and action.command else action.description
+            self.write(progress_prefix(counts) + line.split('\n', 1)[0])
+            action.header_printed = True
 
     def finish_action(self, result, counts):
         if result.failed:
             self.write(failure_block(result, self.verbose))
             return
-        if not self.quiet:
+        if not self.quiet and not result.action.header_printed:
             line = result.action.command if self.verbose and result.action.command else result.action.description
             self.write(progress_prefix(counts) + line)
         if result.output.strip():
@@ -223,6 +238,8 @@ class SmartOutput(StatusOutput):
         self.stream.flush()
 
     def print_text(self, text):
+        if not self.color:
+            text = strip_escapes(text)
         if self.pending_newline:
             self.stream.write('\n')
         self.stream.write(text.rstrip('\n'))
@@ -232,6 +249,10 @@ class SmartOutput(StatusOutput):
     def start_action(self, action, counts):
         with self.lock:
             self.running.append(action)
+            if not self.quiet:
+                line = action.command if self.verbose and action.command else action.description
+                self.status_text = (progress_prefix(counts) + line).split('\n', 1)[0]
+                self.status_printed = False
             self.refresh()
 
     def finish_action(self, result, counts):

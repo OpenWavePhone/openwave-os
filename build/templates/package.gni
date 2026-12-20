@@ -1,4 +1,9 @@
 template("sysroot_package") {
+  _sysroot_dir = openwave_sysroot_fixed_dir
+  if (_sysroot_dir == "") {
+    _sysroot_dir =
+        rebase_path("$root_build_dir/openwave-sysroot/$openwave_triple", "")
+  }
   assert(defined(invoker.provides), "provides is required")
 
   if (openwave_sysroot_mode == "build") {
@@ -14,12 +19,12 @@ template("sysroot_package") {
                                "testonly",
                                "visibility",
                              ])
-      mnemonic = "target~Provides:~$target_name"
+      mnemonic = "target Generate: $target_name provides"
       script = "//build/tools/toolchain_tools.py"
       outputs = [ "$root_build_dir/stamps/${target_name}.installed" ]
       args = [
         "provides",
-        "--sysroot=$openwave_sysroot_dir",
+        "--sysroot=$_sysroot_dir",
         "--stamp=stamps/${target_name}.installed",
       ]
       foreach(item, invoker.provides) {

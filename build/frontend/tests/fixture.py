@@ -61,7 +61,7 @@ def tools():
             gn = candidate
             break
     ninja = None
-    for candidate in (os.environ.get('OPENWAVE_NINJA'), str(REPO / 'out' / 'frontend' / 'bin' / 'ninja')):
+    for candidate in (os.environ.get('OPENWAVE_NINJA'), str(REPO / 'out' / 'frontend' / 'aosp-ninja' / 'bin' / 'ninja')):
         if candidate and Path(candidate).is_file():
             ninja = candidate
             break
@@ -71,7 +71,7 @@ def tools():
 def add_slow_module(root, seconds=60):
     write(root / 'slow' / 'sleep.py', 'import sys, time\ntime.sleep(float(sys.argv[1]))\nopen(sys.argv[2], "w").write("done")\n')
     write(root / 'slow' / 'BUILD.gn', 'openwave_module("slow") {\n  deps = [ ":sleeper" ]\n}\n\n'
-          'action("sleeper") {\n  mnemonic = "target~Sleep:~sleeper"\n  script = "sleep.py"\n'
+          'action("sleeper") {\n  mnemonic = "target Sleep: sleeper"\n  script = "sleep.py"\n'
           '  outputs = [ "$target_gen_dir/sleeper.stamp" ]\n'
           '  args = [ "%s", rebase_path(outputs[0], root_build_dir) ]\n}\n' % seconds)
 
@@ -80,3 +80,17 @@ def add_failing_module(root):
     write(root / 'broken' / 'BUILD.gn', 'openwave_module("broken") {\n  deps = [ ":brokenexe" ]\n}\n\n'
           'executable("brokenexe") {\n  sources = [ "bad.c" ]\n}\n')
     write(root / 'broken' / 'bad.c', 'int main(void) { return missing_symbol_here(; }\n')
+
+
+def add_console_module(root, lines=12, delay=0.25):
+    root = Path(root)
+    with open(root / 'BUILD.gn', 'a') as stream:
+        stream.write('\npool("console") {\n  depth = 1\n}\n')
+    write(root / 'loud' / 'loud.py', 'import sys, time\nfor number in range(int(sys.argv[1])):\n'
+          '    print("line %d" % number, flush=True)\n    time.sleep(float(sys.argv[2]))\n'
+          'open(sys.argv[3], "w").write("done")\n')
+    write(root / 'loud' / 'BUILD.gn', 'openwave_module("loud") {\n  deps = [ ":louder" ]\n}\n\n'
+          'action("louder") {\n  mnemonic = "target Console: loud job"\n  script = "loud.py"\n'
+          '  pool = "//:console($default_toolchain)"\n'
+          '  outputs = [ "$target_gen_dir/louder.stamp" ]\n'
+          '  args = [ "%d", "%s", rebase_path(outputs[0], root_build_dir) ]\n}\n' % (lines, delay))

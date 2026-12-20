@@ -1,0 +1,10 @@
+openwave_host_root_dir =
+    rebase_path("$root_build_dir/openwave-host/$openwave_host_name", "")
+openwave_bootstrap_sysroot_dir =
+    rebase_path("$root_build_dir/openwave-sysroot-bootstrap/$openwave_triple",
+                "")
+openwave_sysroot_dir = openwave_sysroot_fixed_dir
+if (openwave_sysroot_dir == "") {
+  openwave_sysroot_dir =
+      rebase_path("$root_build_dir/openwave-sysroot/$openwave_triple", "")
+}

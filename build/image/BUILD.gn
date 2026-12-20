@@ -1,3 +1,4 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 if (openwave_sysroot_mode == "build") {
@@ -13,6 +14,7 @@ if (openwave_sysroot_mode == "build") {
     "scripts/split-rootfs.py",
     "scripts/image-owners.py",
     "scripts/openwave-label-ext4.py",
+    "scripts/openwave_policy.py",
     "userspace/boot",
     "userspace/systemd",
     "userspace/security",
@@ -23,7 +25,7 @@ if (openwave_sysroot_mode == "build") {
 
   action("image_tree") {
 
-    mnemonic = "target~Image:~tree"
+    mnemonic = "target Image: tree"
     script = "//build/tools/image_tools.py"
     pool = "//build/pools:image($host_toolchain)"
     deps = [
@@ -64,7 +66,7 @@ if (openwave_sysroot_mode == "build") {
 
   action("disks") {
 
-    mnemonic = "target~Image:~system.img~userdata.img"
+    mnemonic = "target Image: system.img userdata.img"
     script = "//build/tools/image_tools.py"
     pool = "//build/pools:image($host_toolchain)"
     deps = [ ":image_tree" ]

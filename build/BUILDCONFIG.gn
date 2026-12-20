@@ -39,18 +39,35 @@ assert(openwave_sysroot_mode == "installed" || openwave_sysroot_mode == "build",
        "openwave_sysroot_mode must be installed or build")
 
 openwave_resource_dir = "$openwave_sdk_dir/lib/clang/$openwave_clang_version"
-openwave_host_root_dir = rebase_path("//out/openwave-host", "")
-openwave_bootstrap_sysroot_dir =
-    rebase_path("//out/openwave-sysroot-bootstrap/$openwave_triple", "")
-
-if (openwave_sysroot == "" && openwave_sysroot_mode == "build") {
-  openwave_sysroot_dir =
-      rebase_path("//out/openwave-sysroot/$openwave_triple", "")
-} else if (openwave_sysroot == "") {
-  openwave_sysroot_dir = "$openwave_sdk_dir/sysroot/$openwave_triple"
+if (openwave_sysroot != "") {
+  openwave_sysroot_fixed_dir = rebase_path(openwave_sysroot, "")
+} else if (openwave_sysroot_mode == "build") {
+  openwave_sysroot_fixed_dir = ""
 } else {
-  openwave_sysroot_dir = rebase_path(openwave_sysroot, "")
+  openwave_sysroot_fixed_dir = "$openwave_sdk_dir/sysroot/$openwave_triple"
 }
+
+_host_arch_names = {
+  x64 = "x86_64"
+  arm64 = "aarch64"
+}
+assert(_host_arch_names[host_cpu] != "", "unsupported host_cpu: $host_cpu")
+openwave_host_arch = _host_arch_names[host_cpu]
+openwave_host_name = "$host_os-$openwave_host_arch"
+
+kernel_llvm_dir = exec_script("//build/tools/prebuilt_tools.py",
+                              [
+                                "path",
+                                "--manifest=" +
+                                    rebase_path(openwave_prebuilt_manifest, ""),
+                                "--id=kernel-llvm",
+                                "--prebuilt-root=" +
+                                    rebase_path(openwave_prebuilt_root, ""),
+                                "--host-os=$host_os",
+                                "--host-arch=$openwave_host_arch",
+                              ],
+                              "trim string",
+                              [ openwave_prebuilt_manifest ])
 
 host_toolchain = "//build/toolchain:host"
 openwave_toolchain = "//build/toolchain:openwave_$openwave_arch"

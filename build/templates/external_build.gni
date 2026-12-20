@@ -1,4 +1,9 @@
 template("external_build") {
+  _sysroot_dir = openwave_sysroot_fixed_dir
+  if (_sysroot_dir == "") {
+    _sysroot_dir =
+        rebase_path("$root_build_dir/openwave-sysroot/$openwave_triple", "")
+  }
   assert(defined(invoker.kind), "kind is required")
   assert(defined(invoker.source_dir), "source_dir is required")
   assert(invoker.kind == "cmake" || invoker.kind == "meson" ||
@@ -16,7 +21,7 @@ template("external_build") {
   _depfile = "$root_build_dir/depfiles/$_name.d"
   _work = rebase_path("$root_build_dir/external/$_name", "")
 
-  _install_root = openwave_sysroot_dir
+  _install_root = _sysroot_dir
   if (defined(invoker.install_root)) {
     _install_root = rebase_path(invoker.install_root, "")
   }
@@ -89,7 +94,7 @@ template("external_build") {
   }
 
   action(_name) {
-    mnemonic = "$_side~$_what:~" + string_replace(_display, " ", "~")
+    mnemonic = "$_side $_what: " + _display
     forward_variables_from(invoker,
                            [
                              "testonly",

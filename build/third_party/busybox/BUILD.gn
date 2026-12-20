@@ -1,3 +1,4 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 _applets = [
@@ -63,7 +64,7 @@ stage_package("busybox_raw") {
 
 if (openwave_sysroot_mode == "build") {
   action("busybox") {
-    mnemonic = "target~Make:~busybox"
+    mnemonic = "target Make: busybox"
     script = "//build/tools/stage_tools.py"
     deps = [
       ":busybox_raw",

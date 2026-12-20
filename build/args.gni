@@ -12,6 +12,16 @@ declare_args() {
   openwave_host_cxx = "/usr/bin/c++"
   openwave_sdk = ""
   openwave_sysroot = ""
+  openwave_prebuilt_manifest = "//build/prebuilts/manifest.json"
+  openwave_prebuilt_root = "//out/prebuilt"
+  openwave_prebuilt_cache = "//out/downloads"
+  openwave_prebuilt_offline = false
+  openwave_kernel_source = "//linux"
+  openwave_kernel_config = "//kernel.config"
+  openwave_kernel_fragments = [ "//kernel-fragments/virtual-guest.config" ]
+  openwave_kernel_localversion = ""
+  openwave_kernel_commit_input = "//.git/logs/HEAD"
+  openwave_kernel_verbose = false
   openwave_jobs = 4
   openwave_heavy_jobs = 1
   openwave_prefix = "/usr"

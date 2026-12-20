@@ -1,0 +1,733 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -150,6 +150,7 @@
+ 	src/state.cc
+ 	src/status_printer.cc
+ 	src/status_serializer.cc
++	src/status_smart.cc
+ 	src/string_piece_util.cc
+ 	src/util.cc
+ 	src/version.cc
+--- a/configure.py
++++ b/configure.py
+@@ -387,7 +387,7 @@
+         pass
+     if platform.is_mingw():
+         cflags += ['-D_WIN32_WINNT=0x0601', '-D__USE_MINGW_ANSI_STDIO=1']
+-    ldflags = ['-L$builddir']
++    ldflags = ['-L$builddir', '-pthread']
+     if platform.uses_usr_local():
+         cflags.append('-I/usr/local/include')
+         ldflags.append('-L/usr/local/lib')
+@@ -561,6 +561,7 @@
+              'state',
+              'status_printer',
+              'status_serializer',
++             'status_smart',
+              'string_piece_util',
+              'util',
+              'version']:
+--- a/src/build.h
++++ b/src/build.h
+@@ -187,6 +187,8 @@
+   bool disable_jobserver_client = false;
+   /// File or FIFO that receives the structured status stream.
+   std::string frontend_file;
++  /// Comma separated options that enable the terminal status display.
++  std::string status_display;
+   int failures_allowed = 1;
+   /// The maximum load average we must not exceed. A negative value
+   /// means that we do not have any limit.
+--- a/src/ninja.cc
++++ b/src/ninja.cc
+@@ -235,6 +235,7 @@
+ "  -v, --verbose  show all command lines while building\n"
+ "  --quiet        don't show progress status, just command output\n"
+ "  --frontend_file FILE  write the structured status stream to FILE\n"
++"  --status_display OPTS  draw the status table (smart[,nocolor,verbose,quiet,height=N])\n"
+ "\n"
+ "  -C DIR   change to DIR before doing anything else\n"
+ "  -f FILE  specify input build file [default=build.ninja]\n"
+@@ -1691,13 +1692,14 @@
+               Options* options, BuildConfig* config) {
+   DeferGuessParallelism deferGuessParallelism(config);
+ 
+-  enum { OPT_VERSION = 1, OPT_QUIET = 2, OPT_FRONTEND_FILE = 3 };
++  enum { OPT_VERSION = 1, OPT_QUIET = 2, OPT_FRONTEND_FILE = 3, OPT_STATUS_DISPLAY = 4 };
+   const option kLongOptions[] = {
+     { "help", no_argument, NULL, 'h' },
+     { "version", no_argument, NULL, OPT_VERSION },
+     { "verbose", no_argument, NULL, 'v' },
+     { "quiet", no_argument, NULL, OPT_QUIET },
+     { "frontend_file", required_argument, NULL, OPT_FRONTEND_FILE },
++    { "status_display", required_argument, NULL, OPT_STATUS_DISPLAY },
+     { NULL, 0, NULL, 0 }
+   };
+ 
+@@ -1763,6 +1765,9 @@
+       case OPT_FRONTEND_FILE:
+         config->frontend_file = optarg;
+         break;
++      case OPT_STATUS_DISPLAY:
++        config->status_display = optarg;
++        break;
+       case OPT_QUIET:
+         config->verbosity = BuildConfig::NO_STATUS_UPDATE;
+         break;
+--- a/src/status_printer.cc
++++ b/src/status_printer.cc
+@@ -35,13 +35,19 @@
+ #include "debug_flags.h"
+ #include "exit_status.h"
+ #include "status_serializer.h"
++#include "status_smart.h"
+ 
+ using namespace std;
+ 
+ Status* Status::factory(const BuildConfig& config) {
+ #ifndef _WIN32
++  Status* inner = nullptr;
+   if (!config.frontend_file.empty())
+-    return StatusSerializer_factory(config);
++    inner = StatusSerializer_factory(config);
++  if (!config.status_display.empty() && SmartStatus_available())
++    return SmartStatus_factory(config, inner);
++  if (inner)
++    return inner;
+ #endif
+   return new StatusPrinter(config);
+ }
+--- /dev/null
++++ b/src/status_smart.h
+@@ -0,0 +1,104 @@
++// Copyright 2026 OpenWave contributors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++// The terminal layout follows build/soong/ui/terminal/smart_status.go from the
++// Android Open Source Project (Apache-2.0, Copyright 2018 Google Inc.).
++
++#ifndef NINJA_STATUS_SMART_H_
++#define NINJA_STATUS_SMART_H_
++
++#include <stdarg.h>
++#include <stdint.h>
++
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include "status.h"
++
++struct BuildConfig;
++
++struct SmartStatus : Status {
++  SmartStatus(const BuildConfig& config, Status* inner);
++  ~SmartStatus() override;
++
++  void EdgeAddedToPlan(const Edge* edge) override;
++  void EdgeRemovedFromPlan(const Edge* edge) override;
++  void BuildEdgeStarted(const Edge* edge, int64_t start_time_millis) override;
++  void BuildEdgeFinished(Edge* edge, int64_t start_time_millis,
++                         int64_t end_time_millis, ExitStatus exit_code,
++                         const std::string& output) override;
++  void BuildStarted() override;
++  void BuildFinished() override;
++  void SetExplanations(Explanations* explanations) override;
++
++  void Info(const char* msg, ...) override;
++  void Warning(const char* msg, ...) override;
++  void Error(const char* msg, ...) override;
++
++ private:
++  struct Running {
++    const Edge* edge;
++    std::string description;
++    std::chrono::steady_clock::time_point started;
++  };
++  enum Level { kInfo, kWarning, kError };
++
++  void Message(Level level, const std::string& text);
++  void Begin();
++  void End();
++  void Tick();
++  void UpdateSize();
++  void ComputeTableHeight();
++  void DrawTable();
++  void Refresh();
++  void PrintText(const std::string& text);
++  void Write(const std::string& text);
++  std::string ProgressPrefix() const;
++
++  const BuildConfig& config_;
++  Status* inner_;
++  bool color_ = true;
++  bool quiet_ = false;
++  bool verbose_ = false;
++  int requested_height_ = 0;
++
++  std::mutex lock_;
++  std::condition_variable wake_;
++  std::thread ticker_;
++  bool stop_ = false;
++  bool active_ = false;
++
++  int width_ = 80;
++  int height_ = 24;
++  int table_height_ = 0;
++  uint32_t total_ = 0;
++  uint32_t finished_ = 0;
++  std::string status_text_;
++  bool status_printed_ = false;
++  bool pending_newline_ = false;
++  bool dirty_ = false;
++  bool failed_seen_ = false;
++  int after_failure_ = 0;
++  std::vector<Running> running_;
++  std::chrono::steady_clock::time_point last_draw_;
++};
++
++bool SmartStatus_available();
++Status* SmartStatus_factory(const BuildConfig& config, Status* inner);
++
++#endif  // NINJA_STATUS_SMART_H_
+--- /dev/null
++++ b/src/status_smart.cc
+@@ -0,0 +1,524 @@
++// Copyright 2026 OpenWave contributors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++// The terminal layout follows build/soong/ui/terminal/smart_status.go from the
++// Android Open Source Project (Apache-2.0, Copyright 2018 Google Inc.).
++
++#include "status_smart.h"
++
++#include <errno.h>
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++#include <algorithm>
++
++#include "build.h"
++#include "graph.h"
++
++using namespace std;
++
++namespace {
++
++volatile sig_atomic_t g_winch = 0;
++
++void OnWinch(int) { g_winch = 1; }
++
++const char kClearLine[] = "\x1b[K";
++const char kReset[] = "\x1b[0m";
++const char kBold[] = "\x1b[1m";
++const char kRed[] = "\x1b[31m";
++const char kYellow[] = "\x1b[33m";
++const char kHideCursor[] = "\x1b[?25l";
++const char kShowCursor[] = "\x1b[?25h";
++const char kResetMargins[] = "\x1b[r";
++
++string Cursor(int row, int column) {
++  char buffer[32];
++  snprintf(buffer, sizeof(buffer), "\x1b[%d;%dH", row, column);
++  return buffer;
++}
++
++string Margins(int top, int bottom) {
++  char buffer[32];
++  snprintf(buffer, sizeof(buffer), "\x1b[%d;%dr", top, bottom);
++  return buffer;
++}
++
++string PanDown(int lines) {
++  char buffer[16];
++  snprintf(buffer, sizeof(buffer), "\x1b[%dS", lines);
++  return buffer;
++}
++
++bool QuerySize(int* columns, int* rows) {
++  struct winsize size;
++  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) != 0)
++    return false;
++  if (size.ws_col == 0 || size.ws_row == 0)
++    return false;
++  *columns = size.ws_col;
++  *rows = size.ws_row;
++  return true;
++}
++
++string Trim(const string& text) {
++  size_t begin = text.find_first_not_of(" \t\r\n");
++  if (begin == string::npos)
++    return string();
++  size_t end = text.find_last_not_of(" \t\r\n");
++  return text.substr(begin, end - begin + 1);
++}
++
++string FirstLine(const string& text) {
++  size_t newline = text.find('\n');
++  return newline == string::npos ? text : text.substr(0, newline);
++}
++
++string StripTrailingNewlines(string text) {
++  while (!text.empty() && text.back() == '\n')
++    text.pop_back();
++  return text;
++}
++
++string CleanDescription(const string& description, const string& command) {
++  string text = Trim(description);
++  if (text.empty())
++    return FirstLine(Trim(command));
++  size_t space = text.rfind(' ');
++  if (space != string::npos && space > 0 &&
++      text.compare(space + 1, 2, "//") == 0 &&
++      text.find_first_of(" \t\n", space + 1) == string::npos) {
++    return text.substr(0, space);
++  }
++  return text;
++}
++
++string Elide(const string& text, int width) {
++  if (width > 0 && static_cast<int>(text.size()) > width)
++    return text.substr(0, width);
++  return text;
++}
++
++bool HasToken(const string& list, const string& token) {
++  size_t position = 0;
++  while (position <= list.size()) {
++    size_t comma = list.find(',', position);
++    if (comma == string::npos)
++      comma = list.size();
++    if (list.compare(position, comma - position, token) == 0)
++      return true;
++    position = comma + 1;
++  }
++  return false;
++}
++
++int TokenNumber(const string& list, const string& name) {
++  size_t position = 0;
++  string prefix = name + "=";
++  while (position <= list.size()) {
++    size_t comma = list.find(',', position);
++    if (comma == string::npos)
++      comma = list.size();
++    if (list.compare(position, prefix.size(), prefix) == 0)
++      return atoi(list.substr(position + prefix.size(), comma - position - prefix.size()).c_str());
++    position = comma + 1;
++  }
++  return 0;
++}
++
++}  // namespace
++
++SmartStatus::SmartStatus(const BuildConfig& config, Status* inner)
++    : config_(config), inner_(inner) {
++  const string& options = config.status_display;
++  color_ = !HasToken(options, "nocolor");
++  quiet_ = HasToken(options, "quiet") ||
++           config.verbosity == BuildConfig::QUIET ||
++           config.verbosity == BuildConfig::NO_STATUS_UPDATE;
++  verbose_ = HasToken(options, "verbose") ||
++             config.verbosity == BuildConfig::VERBOSE;
++  requested_height_ = TokenNumber(options, "height");
++  last_draw_ = chrono::steady_clock::now() - chrono::seconds(1);
++}
++
++SmartStatus::~SmartStatus() {
++  End();
++  delete inner_;
++}
++
++void SmartStatus::ComputeTableHeight() {
++  int height = requested_height_;
++  if (height <= 0)
++    height = max(2, min(10, height_ / 4));
++  table_height_ = max(1, min(height, height_ - 1));
++}
++
++void SmartStatus::Write(const string& text) {
++  size_t done = 0;
++  while (done < text.size()) {
++    ssize_t written = write(STDOUT_FILENO, text.data() + done, text.size() - done);
++    if (written < 0) {
++      if (errno == EINTR)
++        continue;
++      return;
++    }
++    done += static_cast<size_t>(written);
++  }
++}
++
++string SmartStatus::ProgressPrefix() const {
++  int percent = 0;
++  if (total_ > 0)
++    percent = static_cast<int>(min<uint64_t>(100, static_cast<uint64_t>(finished_) * 100 / total_));
++  char buffer[64];
++  snprintf(buffer, sizeof(buffer), "[%3d%% %u/%u] ", percent, finished_, total_);
++  return buffer;
++}
++
++void SmartStatus::Begin() {
++  lock_guard<mutex> guard(lock_);
++  if (active_)
++    return;
++  int columns = 0, rows = 0;
++  if (QuerySize(&columns, &rows)) {
++    width_ = columns;
++    height_ = rows;
++  }
++  ComputeTableHeight();
++  stop_ = false;
++  active_ = true;
++  pending_newline_ = false;
++  status_text_.clear();
++  status_printed_ = false;
++  string start;
++  for (int line = 0; line < table_height_; ++line)
++    start += '\n';
++  start += kHideCursor;
++  Write(start);
++  struct sigaction action;
++  memset(&action, 0, sizeof(action));
++  action.sa_handler = OnWinch;
++  sigemptyset(&action.sa_mask);
++  action.sa_flags = SA_RESTART;
++  sigaction(SIGWINCH, &action, nullptr);
++  DrawTable();
++  ticker_ = thread(&SmartStatus::Tick, this);
++}
++
++void SmartStatus::End() {
++  {
++    unique_lock<mutex> guard(lock_);
++    if (!active_)
++      return;
++    stop_ = true;
++    wake_.notify_all();
++  }
++  if (ticker_.joinable())
++    ticker_.join();
++  lock_guard<mutex> guard(lock_);
++  if (after_failure_ > 0) {
++    char buffer[160];
++    snprintf(buffer, sizeof(buffer),
++             "%d %s completed after the action that failed. See verbose.log.gz for their output.",
++             after_failure_, after_failure_ == 1 ? "action" : "actions");
++    PrintText(buffer);
++  }
++  after_failure_ = 0;
++  string last = status_printed_ ? string() : status_text_;
++  status_text_.clear();
++  running_.clear();
++  DrawTable();
++  int below = height_ - table_height_ + (pending_newline_ ? 1 : 0);
++  string finish = kResetMargins;
++  finish += Cursor(below, 1);
++  if (!last.empty())
++    finish += Elide(last, width_) + "\n";
++  finish += kShowCursor;
++  Write(finish);
++  active_ = false;
++  pending_newline_ = false;
++  failed_seen_ = false;
++}
++
++void SmartStatus::Tick() {
++  unique_lock<mutex> guard(lock_);
++  int64_t last_second = -1;
++  while (!stop_) {
++    wake_.wait_for(guard, chrono::milliseconds(200));
++    if (stop_)
++      break;
++    if (g_winch) {
++      g_winch = 0;
++      UpdateSize();
++      DrawTable();
++    }
++    int64_t second = chrono::duration_cast<chrono::seconds>(
++        chrono::steady_clock::now().time_since_epoch()).count();
++    if (dirty_ || second != last_second) {
++      last_second = second;
++      DrawTable();
++    }
++  }
++}
++
++void SmartStatus::UpdateSize() {
++  int columns = 0, rows = 0;
++  if (!QuerySize(&columns, &rows))
++    return;
++  int old_scrolling = height_ - table_height_;
++  width_ = columns;
++  height_ = rows;
++  ComputeTableHeight();
++  int scrolling = height_ - table_height_;
++  if (scrolling < old_scrolling)
++    Write(PanDown(min(old_scrolling - scrolling, table_height_)));
++}
++
++void SmartStatus::Refresh() {
++  if (chrono::steady_clock::now() - last_draw_ >= chrono::milliseconds(100))
++    DrawTable();
++  else
++    dirty_ = true;
++}
++
++void SmartStatus::DrawTable() {
++  last_draw_ = chrono::steady_clock::now();
++  dirty_ = false;
++  int scrolling = height_ - table_height_;
++  string out = Margins(1, scrolling);
++  auto now = chrono::steady_clock::now();
++  for (int line = 0; line < table_height_; ++line) {
++    out += Cursor(scrolling + 1 + line, 1);
++    if (line == 0) {
++      if (!status_text_.empty()) {
++        string text = Elide(status_text_, width_);
++        if (color_)
++          out += string(kBold) + text + kReset;
++        else
++          out += text;
++      }
++    } else if (static_cast<size_t>(line - 1) < running_.size()) {
++      const Running& action = running_[line - 1];
++      int seconds = static_cast<int>(chrono::duration_cast<chrono::milliseconds>(now - action.started).count() / 1000.0 + 0.5);
++      const char* tint = "";
++      if (color_) {
++        if (seconds >= 60)
++          tint = "\x1b[31m\x1b[1m";
++        else if (seconds >= 30)
++          tint = "\x1b[33m\x1b[1m";
++      }
++      char stamp[32];
++      snprintf(stamp, sizeof(stamp), "[%2d:%02d ] ", seconds / 60, seconds % 60);
++      string label = Elide(FirstLine(action.description), width_ - static_cast<int>(strlen(stamp)));
++      if (*tint) {
++        string trimmed = stamp;
++        trimmed.erase(trimmed.find_last_not_of(' ') + 1);
++        out += string(tint) + trimmed + kReset + " " + label;
++      } else {
++        out += string(stamp) + label;
++      }
++    }
++    out += kClearLine;
++  }
++  out += Cursor(scrolling, 1);
++  Write(out);
++}
++
++void SmartStatus::PrintText(const string& text) {
++  string out;
++  if (pending_newline_)
++    out += '\n';
++  out += StripTrailingNewlines(text);
++  pending_newline_ = true;
++  Write(out);
++}
++
++void SmartStatus::EdgeAddedToPlan(const Edge* edge) {
++  if (inner_)
++    inner_->EdgeAddedToPlan(edge);
++  lock_guard<mutex> guard(lock_);
++  ++total_;
++}
++
++void SmartStatus::EdgeRemovedFromPlan(const Edge* edge) {
++  if (inner_)
++    inner_->EdgeRemovedFromPlan(edge);
++  lock_guard<mutex> guard(lock_);
++  if (total_ > 0)
++    --total_;
++}
++
++void SmartStatus::BuildEdgeStarted(const Edge* edge, int64_t start_time_millis) {
++  if (inner_)
++    inner_->BuildEdgeStarted(edge, start_time_millis);
++  string command = edge->EvaluateCommand();
++  string description = CleanDescription(edge->GetBinding("description"), command);
++  Running action;
++  action.edge = edge;
++  action.description = description;
++  action.started = chrono::steady_clock::now();
++  lock_guard<mutex> guard(lock_);
++  running_.push_back(action);
++  if (!quiet_) {
++    string line = (verbose_ && !command.empty()) ? FirstLine(command) : description;
++    status_text_ = FirstLine(ProgressPrefix() + line);
++    status_printed_ = false;
++  }
++  if (active_)
++    Refresh();
++}
++
++void SmartStatus::BuildEdgeFinished(Edge* edge, int64_t start_time_millis,
++                                    int64_t end_time_millis, ExitStatus exit_code,
++                                    const string& output) {
++  string command = edge->EvaluateCommand();
++  string description = CleanDescription(edge->GetBinding("description"), command);
++  {
++    lock_guard<mutex> guard(lock_);
++    for (size_t index = 0; index < running_.size(); ++index) {
++      if (running_[index].edge == edge) {
++        running_.erase(running_.begin() + index);
++        break;
++      }
++    }
++    ++finished_;
++    string line = (verbose_ && !command.empty()) ? FirstLine(command) : description;
++    if (!quiet_) {
++      status_text_ = FirstLine(ProgressPrefix() + line);
++      status_printed_ = false;
++    }
++    if (active_)
++      Refresh();
++    bool failed = exit_code != ExitSuccess;
++    string body = Trim(output).empty() ? string() : StripTrailingNewlines(output);
++    string text;
++    if (failed) {
++      failed_seen_ = true;
++      text = "FAILED: " + description;
++      if (!command.empty())
++        text += "\n" + command;
++      if (!body.empty())
++        text += "\n" + body;
++      if (active_)
++        PrintText(text);
++      else
++        Write(StripTrailingNewlines(text) + "\n");
++    } else if (!body.empty()) {
++      if (failed_seen_) {
++        ++after_failure_;
++      } else if (active_) {
++        if (!quiet_) {
++          PrintText(status_text_);
++          status_printed_ = true;
++        }
++        PrintText(body);
++      } else {
++        Write(body + "\n");
++      }
++    }
++  }
++  if (inner_)
++    inner_->BuildEdgeFinished(edge, start_time_millis, end_time_millis, exit_code, output);
++}
++
++void SmartStatus::BuildStarted() {
++  if (inner_)
++    inner_->BuildStarted();
++  Begin();
++}
++
++void SmartStatus::BuildFinished() {
++  End();
++  if (inner_)
++    inner_->BuildFinished();
++}
++
++void SmartStatus::SetExplanations(Explanations* explanations) {
++  if (inner_)
++    inner_->SetExplanations(explanations);
++}
++
++string FormatMessage(const char* msg, va_list ap) {
++  char stack_buffer[1024];
++  va_list copy;
++  va_copy(copy, ap);
++  int needed = vsnprintf(stack_buffer, sizeof(stack_buffer), msg, copy);
++  va_end(copy);
++  if (needed < 0)
++    return msg;
++  if (static_cast<size_t>(needed) < sizeof(stack_buffer))
++    return string(stack_buffer, needed);
++  vector<char> heap(static_cast<size_t>(needed) + 1);
++  vsnprintf(heap.data(), heap.size(), msg, ap);
++  return string(heap.data(), needed);
++}
++
++void SmartStatus::Message(Level level, const string& text) {
++  if (level == kInfo && quiet_)
++    return;
++  string line = "ninja: ";
++  if (level == kWarning)
++    line += "warning: ";
++  else if (level == kError)
++    line += "error: ";
++  line += text;
++  lock_guard<mutex> guard(lock_);
++  if (active_)
++    PrintText(line);
++  else
++    Write(line + "\n");
++}
++
++void SmartStatus::Info(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  string text = FormatMessage(msg, ap);
++  va_end(ap);
++  if (inner_)
++    inner_->Info("%s", text.c_str());
++  Message(kInfo, text);
++}
++
++void SmartStatus::Warning(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  string text = FormatMessage(msg, ap);
++  va_end(ap);
++  if (inner_)
++    inner_->Warning("%s", text.c_str());
++  Message(kWarning, text);
++}
++
++void SmartStatus::Error(const char* msg, ...) {
++  va_list ap;
++  va_start(ap, msg);
++  string text = FormatMessage(msg, ap);
++  va_end(ap);
++  if (inner_)
++    inner_->Error("%s", text.c_str());
++  Message(kError, text);
++}
++
++bool SmartStatus_available() {
++  int columns = 0, rows = 0;
++  return isatty(STDOUT_FILENO) && QuerySize(&columns, &rows);
++}
++
++Status* SmartStatus_factory(const BuildConfig& config, Status* inner) {
++  return new SmartStatus(config, inner);
++}

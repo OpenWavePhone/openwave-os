@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 SKIPPED_DIRECTORIES = {'.git'}
+SKIPPED_FILES = {'.wraplock'}
 CLEAN_ENVIRONMENT = ('CC', 'CXX', 'AR', 'AS', 'LD', 'NM', 'RANLIB', 'STRIP', 'CFLAGS', 'CXXFLAGS',
                      'CPPFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH',
                      'CMAKE_TOOLCHAIN_FILE', 'CMAKE_PREFIX_PATH', 'PKG_CONFIG_PATH',
@@ -28,6 +29,8 @@ def source_files(root):
     for directory, names, files in os.walk(root):
         names[:] = [name for name in names if name not in SKIPPED_DIRECTORIES]
         for name in files:
+            if name in SKIPPED_FILES:
+                continue
             path = Path(directory, name)
             if path.exists():
                 yield path

@@ -1,3 +1,4 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 if (openwave_sysroot_mode == "build") {
@@ -18,11 +19,13 @@ if (openwave_sysroot_mode == "build") {
     "com.openwave.photos",
     "com.openwave.unarchiver",
     "com.openwave.calculator",
+    "com.openwave.phone",
+    "openwave-phone-telephony",
   ]
 
   action("rootfs_stage") {
 
-    mnemonic = "target~Rootfs:~stage"
+    mnemonic = "target Rootfs: stage"
     script = "//build/tools/rootfs_tools.py"
     deps = [
       "//:apps",
@@ -32,6 +35,7 @@ if (openwave_sysroot_mode == "build") {
       "//:sdk",
       "//:userspace_config",
       "//build/third_party/busybox",
+      "//build/third_party/ofono:phone_telephony",
       "//build/third_party/util-linux",
       "//build/third_party:timezone",
       "//build/third_party:waydroid_host",
@@ -60,7 +64,7 @@ if (openwave_sysroot_mode == "build") {
 
   action("rootfs") {
 
-    mnemonic = "target~Rootfs:~rootfs"
+    mnemonic = "target Rootfs: rootfs"
     script = "//build/tools/rootfs_tools.py"
     pool = "//build/pools:image($host_toolchain)"
     deps = [

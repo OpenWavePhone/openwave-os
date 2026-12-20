@@ -1,10 +1,11 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 _headers = "$root_build_dir/external/openwave_sdk_headers"
 
 action("openwave_sdk_headers") {
 
-  mnemonic = "target~SDK:~headers"
+  mnemonic = "target Generate: SDK headers"
   script = "//build/tools/stage_tools.py"
   outputs = [ "$root_build_dir/stamps/openwave_sdk_headers.linked" ]
   depfile = "$root_build_dir/depfiles/openwave_sdk_headers.d"

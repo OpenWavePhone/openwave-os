@@ -53,18 +53,3 @@ fetch_tar() {
     echo "$sha  $archive" | sha256sum --check
     if [[ ! -d "$ROOT/third_party/$name" ]]; then tar -xf "$archive" -C "$ROOT/third_party"; fi
 }
-
-progress_part() {
-    [[ -z "${OPENWAVE_PROGRESS:-}" ]] || printf '@@part %s\n' "$1"
-}
-
-progress_plan_ninja() {
-    [[ -n "${OPENWAVE_PROGRESS:-}" && -f "$2/build.ninja" ]] || return 0
-    printf '@@plan %s %s\n' "$1" "$(ninja -C "$2" -n 2>/dev/null | awk '$1 == "@@n" { total = $3 } END { print total + 0 }')"
-}
-
-progress_plan_make() {
-    local label="$1"; shift
-    [[ -n "${OPENWAVE_PROGRESS:-}" ]] || return 0
-    printf '@@plan %s %s\n' "$label" "$(make -n "$@" 2>/dev/null | python3 -B "$ROOT/scripts/progress.py" --count)"
-}

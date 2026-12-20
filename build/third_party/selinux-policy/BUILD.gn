@@ -1,8 +1,9 @@
+import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
 action("selinux_policy") {
 
-  mnemonic = "target~SELinux:~policy"
+  mnemonic = "target Generate: SELinux policy"
   script = "//build/tools/stage_tools.py"
   deps = [
     "//build/third_party/libselinux",

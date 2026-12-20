@@ -14,7 +14,7 @@ template("fetch_source") {
   _stamp = "$root_build_dir/stamps/$target_name.fetched"
 
   action(target_name) {
-    mnemonic = "host~Source:~$target_name"
+    mnemonic = "host Source: $target_name"
     forward_variables_from(invoker,
                            [
                              "deps",
@@ -47,7 +47,7 @@ template("patched_source") {
   _stamp = "$root_build_dir/stamps/$target_name.patched"
 
   action(target_name) {
-    mnemonic = "host~Source:~$target_name"
+    mnemonic = "host Source: $target_name"
     forward_variables_from(invoker,
                            [
                              "deps",

@@ -5,6 +5,7 @@ import unittest
 
 from build.frontend import logs, protocol, status, terminal
 from build.frontend.tests import wire
+from build.frontend.tests.screen import Screen, ScreenStream
 
 ESCAPE = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
 
@@ -14,8 +15,8 @@ def strip(text):
 
 
 class DescriptionTests(unittest.TestCase):
-    def test_label_suffix_is_removed_and_tildes_become_spaces(self):
-        self.assertEqual(status.clean_description('target~Qt:~Ocean~Browser //build/x:y(//build/toolchain:z)', ''),
+    def test_label_suffix_is_removed_from_a_mnemonic_with_spaces(self):
+        self.assertEqual(status.clean_description('target Qt: Ocean Browser //build/x:y(//build/toolchain:z)', ''),
                          'target Qt: Ocean Browser')
 
     def test_toolchain_descriptions_are_kept(self):
@@ -207,8 +208,7 @@ class SmartTests(unittest.TestCase):
             stream.truncate(0)
             stream.seek(0)
             output.draw_table()
-        line = [l for l in strip(stream.getvalue()).split('x') if True]
-        self.assertLessEqual(strip(stream.getvalue()).count('x'), 30 - len('[ 0:00 ] '))
+        self.assertLessEqual(strip(stream.getvalue()).count('x'), 30 + 30 - len('[ 0:00 ] ') - len('[  0% 0/1] '))
         output.finish(status.Counts(1, 0, 0, 0))
 
     def test_resize_changes_margins_and_pans_when_the_table_grows(self):
@@ -306,6 +306,129 @@ class SmartTests(unittest.TestCase):
         self.assertEqual(len(lines), 200)
         for line in lines:
             self.assertRegex(line, r'^worker-\d line-\d{3}$')
+
+
+def screen_smart(size=(60, 14), **options):
+    screen = Screen(*size)
+    stream = ScreenStream(screen)
+    holder = {'size': size}
+    output = terminal.SmartOutput(stream, size_provider=lambda: holder['size'], install_signals=False, **options)
+    return output, screen, stream, holder
+
+
+def console_action(id, text):
+    action = status.Action(id, text, 'cmd', [], [], True, 0)
+    return action
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_the_table_stays_pinned_while_a_console_job_runs(self):
+        output, screen, stream, _ = screen_smart()
+        quick = make_action(1, 'target C++: appd')
+        output.start_action(quick, status.Counts(6, 0, 1, 0))
+        output.finish_action(make_result(quick), status.Counts(6, 1, 0, 0))
+        kernel = console_action(2, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(6, 1, 1, 0))
+        with output.lock:
+            output.draw_table()
+        lines = screen.lines()
+        height = output.table_height
+        pinned = lines[screen.rows - height:]
+        self.assertTrue(pinned[0].startswith('[ 16% 1/6] target Kernel: Linux'), pinned)
+        self.assertTrue(any(line.startswith('[ 0:') and 'target Kernel: Linux' in line for line in pinned), pinned)
+        self.assertEqual(screen.bottom, screen.rows - height - 1)
+        output.finish(status.Counts(6, 1, 1, 0))
+
+    def test_output_written_by_the_job_scrolls_above_the_pinned_table(self):
+        output, screen, stream, _ = screen_smart()
+        kernel = console_action(1, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(4, 0, 1, 0))
+        for number in range(30):
+            output.print_raw('  CC      mm/file%d.o\n' % number)
+        with output.lock:
+            output.draw_table()
+        lines = screen.lines()
+        height = output.table_height
+        scroll = '\n'.join(lines[:screen.rows - height])
+        pinned = lines[screen.rows - height:]
+        self.assertIn('mm/file29.o', scroll)
+        self.assertNotIn('mm/file29.o', '\n'.join(pinned))
+        self.assertTrue(any(line.startswith('[ 0:') and 'target Kernel: Linux' in line for line in pinned), pinned)
+        self.assertGreater(screen.scrolled, 0)
+        output.finish(status.Counts(4, 0, 1, 0))
+
+    def test_the_table_returns_when_the_job_finishes(self):
+        output, screen, stream, _ = screen_smart()
+        other = make_action(1, 'target Qt: slow', started=__import__('time').monotonic() - 5)
+        output.start_action(other, status.Counts(6, 0, 1, 0))
+        kernel = console_action(2, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(6, 0, 2, 0))
+        for number in range(20):
+            screen.feed('  CC      kernel/file%d.o\n' % number)
+        output.finish_action(make_result(kernel), status.Counts(6, 1, 1, 0))
+        with output.lock:
+            output.draw_table()
+        lines = screen.lines()
+        height = output.table_height
+        pinned = lines[screen.rows - height:]
+        self.assertTrue(pinned[0].startswith('[ 16% 1/6] target Kernel: Linux'), pinned)
+        self.assertTrue(any('target Qt: slow' in line and line.startswith('[ 0:') for line in pinned), pinned)
+        self.assertIn('kernel/file19.o', '\n'.join(lines[:screen.rows - height]))
+        self.assertEqual(screen.top, 0)
+        self.assertEqual(screen.bottom, screen.rows - height - 1)
+        output.finish(status.Counts(6, 1, 1, 0))
+
+    def test_a_failed_console_job_prints_its_failure_after_the_table_returns(self):
+        output, screen, stream, _ = screen_smart()
+        kernel = console_action(1, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(3, 0, 1, 0))
+        screen.feed('make: *** boom\n')
+        output.finish_action(make_result(kernel, failed=True, output='kernel: build failed\n'), status.Counts(3, 1, 0, 1))
+        text = screen.text()
+        self.assertIn('FAILED: target Kernel: Linux', text)
+        self.assertIn('kernel: build failed', text)
+        self.assertIn('make: *** boom', text)
+        output.finish(status.Counts(3, 1, 0, 1))
+
+    def test_other_actions_finishing_during_a_console_job_print_whole_lines(self):
+        output, screen, stream, _ = screen_smart()
+        kernel = console_action(1, 'target Kernel: Linux')
+        other = make_action(2, 'target Config: userspace')
+        output.start_action(other, status.Counts(5, 0, 1, 0))
+        output.start_action(kernel, status.Counts(5, 0, 2, 0))
+        output.finish_action(make_result(other, output='config: 4 entries unchanged\n'), status.Counts(5, 1, 1, 0))
+        text = screen.text()
+        self.assertIn('config: 4 entries unchanged', text)
+        self.assertIn('[ 20% 1/5] target Config: userspace', text)
+        output.finish_action(make_result(kernel), status.Counts(5, 2, 0, 0))
+        output.finish(status.Counts(5, 2, 0, 0))
+
+    def test_cancelled_console_jobs_restore_the_screen(self):
+        output, screen, stream, _ = screen_smart()
+        manager = status.StatusManager([output])
+        manager.handle(protocol.decode_status(wire.total_edges(2)))
+        manager.handle(protocol.decode_status(wire.edge_started(1, 'target Kernel: Linux //build/kernel:kernel(//x)', console=True)))
+        manager.cancel_running('interrupted')
+        manager.finish()
+        self.assertEqual(screen.top, 0)
+        self.assertEqual(screen.bottom, screen.rows - 1)
+
+    def test_plain_output_prints_the_header_when_a_console_job_starts(self):
+        stream = io.StringIO()
+        output = terminal.PlainOutput(stream)
+        kernel = console_action(1, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(4, 1, 1, 0))
+        self.assertEqual(stream.getvalue(), '[ 25% 1/4] target Kernel: Linux\n')
+        output.finish_action(make_result(kernel), status.Counts(4, 2, 0, 0))
+        self.assertEqual(stream.getvalue().count('target Kernel: Linux'), 1)
+
+    def test_plain_output_prints_a_failed_console_job_once(self):
+        stream = io.StringIO()
+        output = terminal.PlainOutput(stream)
+        kernel = console_action(1, 'target Kernel: Linux')
+        output.start_action(kernel, status.Counts(4, 0, 1, 0))
+        output.finish_action(make_result(kernel, failed=True, output='kernel: failed\n'), status.Counts(4, 1, 0, 1))
+        self.assertEqual(stream.getvalue().count('FAILED: target Kernel: Linux'), 1)
 
 
 class PlainTests(unittest.TestCase):

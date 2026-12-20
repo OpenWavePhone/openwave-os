@@ -1,0 +1,117 @@
+import("//build/paths.gni")
+
+_patches = [ "//patches/linux/0001-mac80211_hwsim-accept-empty-tx-info.patch" ]
+
+_inputs = [ openwave_kernel_config ] + _patches + openwave_kernel_fragments
+
+_common = [
+  "--source=" + rebase_path(openwave_kernel_source, ""),
+  "--build=kernel/build",
+  "--arch=$openwave_arch",
+  "--llvm-dir=$kernel_llvm_dir",
+  "--jobs=$openwave_jobs",
+  "--config=" + rebase_path(openwave_kernel_config, ""),
+  "--patch-dir=" + rebase_path("//patches/linux", ""),
+]
+
+foreach(_patch, _patches) {
+  _common += [ "--patch=" + rebase_path(_patch, "") ]
+}
+
+foreach(_fragment, openwave_kernel_fragments) {
+  _common += [ "--fragment=" + rebase_path(_fragment, "") ]
+}
+
+if (openwave_kernel_localversion != "") {
+  _common += [ "--localversion=$openwave_kernel_localversion" ]
+} else {
+  _common += [ "--commit-source=" + rebase_path("//", "") ]
+  if (openwave_kernel_commit_input != "") {
+    _inputs += [ openwave_kernel_commit_input ]
+  }
+}
+
+if (openwave_kernel_verbose) {
+  _common += [ "--verbose" ]
+}
+
+action("kernel_patch") {
+  mnemonic = "target Kernel: patch"
+  script = "//build/tools/kernel_tools.py"
+  inputs = _inputs
+  outputs = [ "$root_build_dir/stamps/kernel-patch.applied" ]
+  args = [ "patch" ] + _common + [ "--stamp=stamps/kernel-patch.applied" ]
+}
+
+action("kernel_config") {
+  mnemonic = "target Kernel: config"
+  script = "//build/tools/kernel_tools.py"
+  inputs = _inputs
+  outputs = [
+    "$root_build_dir/stamps/kernel-config.done",
+    "$root_build_dir/kernel/config-report.json",
+  ]
+  deps = [
+    ":kernel_patch",
+    "//build/llvm:kernel_llvm($host_toolchain)",
+  ]
+  args = [ "configure" ] + _common + [
+           "--stamp=stamps/kernel-config.done",
+           "--report=kernel/config-report.json",
+           "--log=kernel/logs/config.log",
+         ]
+  if (openwave_arch == "x86_64") {
+    args += [ "--requirements=" +
+              rebase_path("//userspace/waydroid/kernel-requirements.txt", "") ]
+    inputs += [ "//userspace/waydroid/kernel-requirements.txt" ]
+  }
+}
+
+action("kernel") {
+  mnemonic = "target Kernel: Linux"
+  script = "//build/tools/kernel_tools.py"
+  inputs = _inputs
+  outputs = [ "$root_build_dir/stamps/kernel.built" ]
+  depfile = "$root_build_dir/depfiles/kernel.d"
+  pool = "//:console($default_toolchain)"
+  deps = [ ":kernel_config" ]
+  args = [ "build" ] + _common + [
+           "--stream",
+           "--stamp=stamps/kernel.built",
+           "--depfile=depfiles/kernel.d",
+           "--log=kernel/logs/build.log",
+         ]
+}
+
+action("kernel_modules") {
+  mnemonic = "target Kernel: modules"
+  script = "//build/tools/kernel_tools.py"
+  inputs = _inputs
+  outputs = [ "$root_build_dir/stamps/kernel-modules.installed" ]
+  depfile = "$root_build_dir/depfiles/kernel-modules.d"
+  pool = "//:console($default_toolchain)"
+  deps = [ ":kernel" ]
+  args = [ "modules" ] + _common + [
+           "--stream",
+           "--modules-dir=kernel/modules",
+           "--stamp=stamps/kernel-modules.installed",
+           "--depfile=depfiles/kernel-modules.d",
+           "--log=kernel/logs/modules.log",
+         ]
+}
+
+action("kernel_install") {
+  mnemonic = "target Install: kernel"
+  script = "//build/tools/kernel_tools.py"
+  inputs = _inputs
+  outputs = [ "$root_build_dir/stamps/kernel-install.done" ]
+  deps = [ ":kernel" ]
+  args = [ "install" ] + _common + [
+           "--install-dir=kernel/install",
+           "--stamp=stamps/kernel-install.done",
+         ]
+}
+
+group("kernel_image") {
+  deps = [ ":kernel_install" ]
+}

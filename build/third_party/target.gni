@@ -1,3 +1,5 @@
+import("//build/paths.gni")
+
 openwave_target_env = [
   "CC=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt",
   "CXX=$openwave_sdk_dir/bin/clang++ --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt",

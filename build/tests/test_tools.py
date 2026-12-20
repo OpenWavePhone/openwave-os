@@ -153,6 +153,16 @@ class ExternalBuildTests(unittest.TestCase):
         self.assertIn(str(root / 'Makefile'), depfile)
         self.assertIn(str(extra / 'shared.cmake'), depfile)
 
+    def test_depfile_ignores_meson_lock_files(self):
+        root = self.package('alpha', {'lib/a.txt': 'a.txt'})
+        (root / 'subprojects').mkdir()
+        (root / 'subprojects' / '.wraplock').write_text('')
+        (root / 'subprojects' / 'real.wrap').write_text('x')
+        self.assertEqual(self.build('alpha', root).returncode, 0)
+        depfile = (self.base / 'alpha.d').read_text()
+        self.assertNotIn('.wraplock', depfile)
+        self.assertIn(str(root / 'subprojects' / 'real.wrap'), depfile)
+
     def test_depfile_relative_roots_limit_the_walk_to_those_subdirectories(self):
         root = self.package('alpha', {'lib/a.txt': 'a.txt'})
         (root / 'inside').mkdir()

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "toolchains": {
+    "kernel-llvm": {
+      "version": "21.1.8",
+      "purpose": "Linux kernel, kernel modules and GKI builds only",
+      "install_dir": "out/prebuilt/kernel-llvm/{version}/{host}",
+      "required_binaries": [
+        "clang", "clang++", "ld.lld", "llvm-ar", "llvm-nm", "llvm-objcopy",
+        "llvm-objdump", "llvm-readelf", "llvm-strip"
+      ],
+      "optional_binaries": [
+        "llvm-ranlib", "llvm-addr2line", "llvm-size"
+      ],
+      "artifacts": [
+        {
+          "host_os": "linux",
+          "host_arch": "x86_64",
+          "targets": ["x86_64", "aarch64"],
+          "url": "https://www.kernel.org/pub/tools/llvm/files/llvm-21.1.8-x86_64.tar.gz",
+          "sha256": "ce8ab88cd7caff18a017ca661d071550c2308c55478e6aae99e083aa87080b0d",
+          "format": "tar.gz"
+        },
+        {
+          "host_os": "linux",
+          "host_arch": "aarch64",
+          "targets": ["x86_64", "aarch64"],
+          "url": "https://www.kernel.org/pub/tools/llvm/files/llvm-21.1.8-aarch64.tar.gz",
+          "sha256": "9f2bd06eab5f34e515086300a507a1c1aebc39fcc6c7fcc449e439538b220b56",
+          "format": "tar.gz",
+          "note": "checksum copied from kernel.org sha256sums.asc; never downloaded or run (no aarch64 host available)"
+        }
+      ]
+    },
+    "openwave-llvm": {
+      "version": "llvmorg-v23.1.6",
+      "purpose": "OpenWave userspace, Qt, system libraries, services, applications and the SDK",
+      "install_dir": "out/prebuilt/{version}/{triple}",
+      "required_binaries": [
+        "clang", "clang++", "ld.lld", "llvm-ar", "llvm-nm", "llvm-ranlib",
+        "llvm-strip", "llvm-objcopy", "llvm-readelf", "llvm-objdump"
+      ],
+      "optional_binaries": [],
+      "artifacts": [
+        {
+          "host_os": "linux",
+          "host_arch": "x86_64",
+          "triple": "x86_64-unknown-openwave",
+          "targets": ["x86_64"],
+          "url": "https://github.com/OpenWavePhone/toolchain-prebuilt/releases/download/llvmorg-v23.1.6/openwave-sdk-x86_64-unknown-openwave.tar.gz",
+          "sha256": "40722e968a06f2c62c771a8a1baa0e0b34bdb8c50aeaba68b88598bf5b040968",
+          "format": "tar.gz",
+          "cache_name": "openwave-sdk-{version}-{triple}.tar.gz"
+        }
+      ]
+    }
+  },
+  "sources": {
+    "ninja": {
+      "purpose": "build executor for the GN graph; reports to build-openwave over the frontend protocol",
+      "url": "https://android.googlesource.com/platform/external/ninja",
+      "commit": "75a0997a4be6439f824ef84834dbc9ab76ab34e5",
+      "version": "1.9.0.git",
+      "build_log_version": 5,
+      "install_dir": "out/frontend/aosp-ninja"
+    }
+  }
+}

@@ -3,6 +3,11 @@ import("//build/third_party/target.gni")
 _sdk_stage = "$root_build_dir/stage/openwave-sdk"
 
 template("ocean_app") {
+  _sysroot_dir = openwave_sysroot_fixed_dir
+  if (_sysroot_dir == "") {
+    _sysroot_dir =
+        rebase_path("$root_build_dir/openwave-sysroot/$openwave_triple", "")
+  }
   assert(defined(invoker.directory), "directory is required")
   assert(defined(invoker.bundle), "bundle is required")
 
@@ -35,8 +40,8 @@ template("ocean_app") {
       "//build/third_party/qt",
     ]
     env = [
-      "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
-      "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+      "PKG_CONFIG_SYSROOT_DIR=$_sysroot_dir",
+      "PKG_CONFIG_LIBDIR=$_sysroot_dir/usr/lib64/pkgconfig:$_sysroot_dir/usr/lib/pkgconfig:$_sysroot_dir/usr/share/pkgconfig",
     ]
     if (!defined(configure_args)) {
       configure_args = []
@@ -45,7 +50,7 @@ template("ocean_app") {
       "-DCMAKE_BUILD_TYPE=Release",
       "-DCMAKE_PROJECT_INCLUDE=" +
           rebase_path("//build/cmake/enable-languages.cmake", ""),
-      "-DCMAKE_FIND_ROOT_PATH=$openwave_sysroot_dir;" +
+      "-DCMAKE_FIND_ROOT_PATH=$_sysroot_dir;" +
           rebase_path(_sdk_stage, ""),
       "-DOpenWaveSDK_DIR=" +
           rebase_path("$_sdk_stage/lib/cmake/OpenWaveSDK", ""),

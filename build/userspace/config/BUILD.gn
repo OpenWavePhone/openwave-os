@@ -16,7 +16,7 @@ if (openwave_sysroot_mode == "build") {
     "dbus/openwave-session-bus.conf=etc/dbus-1/openwave-session-bus.conf",
   ]
   action("userspace_config") {
-    mnemonic = "target~Config:~userspace"
+    mnemonic = "target Config: userspace"
     script = "//build/tools/stage_tools.py"
     outputs = [ "$root_build_dir/stamps/userspace_config.staged" ]
     depfile = "$root_build_dir/depfiles/userspace_config.d"
