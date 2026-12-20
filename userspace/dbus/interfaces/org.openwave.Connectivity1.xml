@@ -25,6 +25,12 @@
       <arg type="s" direction="in" />
       <arg type="s" direction="out" />
     </method>
+    <method name="SetCellularEnabled">
+      <arg type="b" direction="in" />
+    </method>
+    <method name="GetCellularNumber">
+      <arg type="s" direction="out" />
+    </method>
     <method name="SetWifiEnabled">
       <arg type="b" direction="in" />
     </method>

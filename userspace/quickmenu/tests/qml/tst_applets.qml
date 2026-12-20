@@ -116,7 +116,7 @@ Item {
 
         function test_registry_lists_the_shipped_applets_in_order() {
             const ids = Applets.AppletRegistry.panelApplets.map(item => item.id)
-            compare(ids, ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Lock"])
+            compare(ids, ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Ethernet", "Rotate", "Lock"])
         }
 
         function test_wifi_applet_reads_and_requests_state() {
@@ -150,6 +150,40 @@ Item {
             mouseClick(applet)
             compare(TestBackend.calls, [])
             TestBackend.wifiAvailable = true
+        }
+
+        function test_ethernet_applet_follows_the_wired_state() {
+            TestBackend.ethernetAvailable = false
+            TestBackend.ethernetState = "Unavailable"
+            TestBackend.touch()
+            const applet = load("Ethernet")
+            compare(applet.title, "Ethernet")
+            verify(!applet.available)
+            compare(applet.statusText, "No Ethernet adapter")
+            TestBackend.ethernetAvailable = true
+            TestBackend.ethernetState = "NoCable"
+            TestBackend.touch()
+            verify(applet.available)
+            verify(!applet.active)
+            compare(applet.statusText, "No cable")
+            TestBackend.ethernetState = "Connecting"
+            TestBackend.touch()
+            verify(applet.busy)
+            compare(applet.statusText, "Connecting")
+            TestBackend.ethernetState = "Connected"
+            TestBackend.touch()
+            verify(applet.active)
+            verify(!applet.busy)
+            compare(applet.statusText, "Connected")
+        }
+
+        function test_ethernet_applet_only_displays_and_never_calls_the_backend() {
+            TestBackend.ethernetAvailable = true
+            TestBackend.ethernetState = "Connected"
+            TestBackend.touch()
+            const applet = load("Ethernet")
+            mouseClick(applet)
+            compare(TestBackend.calls, [])
         }
 
         function test_bluetooth_applet() {
@@ -192,7 +226,7 @@ Item {
         }
 
         function test_applet_icons_resolve_inside_their_own_directories() {
-            for (const id of ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Lock"]) {
+            for (const id of ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Ethernet", "Rotate", "Lock"]) {
                 const applet = load(id)
                 verify(applet.icon.toString().indexOf("file://") === 0, id)
                 const image = findChild(applet, "appletIcon")

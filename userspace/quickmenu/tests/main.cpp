@@ -17,6 +17,9 @@ class Backend : public QObject
     Q_PROPERTY(bool wifiEnabled MEMBER wifiEnabled NOTIFY changed)
     Q_PROPERTY(bool wifiConnected MEMBER wifiConnected NOTIFY changed)
     Q_PROPERTY(int wifiStrength MEMBER wifiStrength NOTIFY changed)
+    Q_PROPERTY(bool ethernetAvailable MEMBER ethernetAvailable NOTIFY changed)
+    Q_PROPERTY(QString ethernetState MEMBER ethernetState NOTIFY changed)
+    Q_PROPERTY(QString primaryConnection MEMBER primaryConnection NOTIFY changed)
     Q_PROPERTY(bool bluetoothAvailable MEMBER bluetoothAvailable NOTIFY changed)
     Q_PROPERTY(bool bluetoothEnabled MEMBER bluetoothEnabled NOTIFY changed)
     Q_PROPERTY(bool airplaneMode MEMBER airplaneMode NOTIFY changed)
@@ -32,6 +35,9 @@ public:
     bool wifiEnabled = false;
     bool wifiConnected = false;
     int wifiStrength = 0;
+    bool ethernetAvailable = false;
+    QString ethernetState = QStringLiteral("Unavailable");
+    QString primaryConnection;
     bool bluetoothAvailable = true;
     bool bluetoothEnabled = false;
     bool airplaneMode = false;
@@ -117,6 +123,9 @@ public:
         m_backend.calls.clear();
         m_backend.wifiAvailable = true;
         m_backend.wifiEnabled = false;
+        m_backend.ethernetAvailable = false;
+        m_backend.ethernetState = QStringLiteral("Unavailable");
+        m_backend.primaryConnection.clear();
         m_backend.bluetoothAvailable = true;
         m_backend.bluetoothEnabled = false;
         m_backend.airplaneMode = false;

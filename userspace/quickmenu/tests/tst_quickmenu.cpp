@@ -77,6 +77,9 @@ class MockBackend : public QObject
     Q_PROPERTY(bool wifiEnabled MEMBER wifiEnabled NOTIFY changed)
     Q_PROPERTY(bool wifiConnected MEMBER wifiConnected NOTIFY changed)
     Q_PROPERTY(int wifiStrength MEMBER wifiStrength NOTIFY changed)
+    Q_PROPERTY(bool ethernetAvailable MEMBER ethernetAvailable NOTIFY changed)
+    Q_PROPERTY(QString ethernetState MEMBER ethernetState NOTIFY changed)
+    Q_PROPERTY(QString primaryConnection MEMBER primaryConnection NOTIFY changed)
     Q_PROPERTY(bool bluetoothAvailable MEMBER bluetoothAvailable NOTIFY changed)
     Q_PROPERTY(bool bluetoothEnabled MEMBER bluetoothEnabled NOTIFY changed)
     Q_PROPERTY(bool airplaneMode MEMBER airplaneMode NOTIFY changed)
@@ -91,6 +94,9 @@ public:
     bool wifiEnabled = false;
     bool wifiConnected = false;
     int wifiStrength = 0;
+    bool ethernetAvailable = false;
+    QString ethernetState = QStringLiteral("Unavailable");
+    QString primaryConnection;
     bool bluetoothAvailable = true;
     bool bluetoothEnabled = false;
     bool airplaneMode = false;
@@ -579,7 +585,8 @@ void QuickMenuTests::registryAcceptsTheShippedApplets()
                                       {QuickMenuAppletRegistry::System, base}},
                                      directory.filePath(QStringLiteral("prefs.ini")));
     QCOMPARE(ids(registry), (QStringList{QStringLiteral("WiFi"), QStringLiteral("Bluetooth"), QStringLiteral("MobileData"),
-                                         QStringLiteral("FlightMode"), QStringLiteral("Lock")}));
+                                         QStringLiteral("FlightMode"), QStringLiteral("Ethernet"), QStringLiteral("Rotate"),
+                                         QStringLiteral("Lock")}));
     QVERIFY2(registry.rejections().isEmpty(), qPrintable(firstRejection(registry)));
     for (const QString &id : {QStringLiteral("WiFi"), QStringLiteral("Bluetooth"), QStringLiteral("MobileData"), QStringLiteral("FlightMode")})
         QVERIFY(role(registry, id, QuickMenuAppletRegistry::RequiredRole).toBool());
@@ -1032,6 +1039,9 @@ void QuickMenuTests::systemReportsUnavailableWithoutBackend()
     QuickMenuSystem system(nullptr);
     QVERIFY(!system.connected());
     QVERIFY(!system.wifiAvailable());
+    QVERIFY(!system.ethernetAvailable());
+    QVERIFY(system.ethernetState().isEmpty());
+    QVERIFY(system.primaryConnection().isEmpty());
     QVERIFY(!system.wifiEnabled());
     QVERIFY(!system.bluetoothAvailable());
     QVERIFY(!system.cellularAvailable());
@@ -1063,6 +1073,14 @@ void QuickMenuTests::systemForwardsStateAndRequests()
     QVERIFY(system.wifiEnabled());
     QVERIFY(system.wifiConnected());
     QCOMPARE(system.wifiStrength(), 75);
+    QVERIFY(!system.ethernetAvailable());
+    backend.ethernetAvailable = true;
+    backend.ethernetState = QStringLiteral("Connected");
+    backend.primaryConnection = QStringLiteral("ethernet");
+    emit backend.changed();
+    QVERIFY(system.ethernetAvailable());
+    QCOMPARE(system.ethernetState(), QStringLiteral("Connected"));
+    QCOMPARE(system.primaryConnection(), QStringLiteral("ethernet"));
     QCOMPARE(system.volume(), 47);
     QCOMPARE(system.brightness(), 70);
     QVERIFY(system.cellularAvailable());

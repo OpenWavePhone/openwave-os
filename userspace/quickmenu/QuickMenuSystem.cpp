@@ -73,6 +73,15 @@ bool QuickMenuSystem::connected() const { return !m_backend.isNull(); }
 bool QuickMenuSystem::wifiAvailable() const { return flag("wifiAvailable"); }
 bool QuickMenuSystem::wifiEnabled() const { return flag("wifiEnabled"); }
 bool QuickMenuSystem::wifiConnected() const { return flag("wifiConnected"); }
+bool QuickMenuSystem::ethernetAvailable() const { return flag("ethernetAvailable"); }
+QString QuickMenuSystem::ethernetState() const
+{
+    return m_backend ? m_backend->property("ethernetState").toString() : QString();
+}
+QString QuickMenuSystem::primaryConnection() const
+{
+    return m_backend ? m_backend->property("primaryConnection").toString() : QString();
+}
 int QuickMenuSystem::wifiStrength() const { return number("wifiStrength"); }
 bool QuickMenuSystem::bluetoothAvailable() const { return flag("bluetoothAvailable"); }
 bool QuickMenuSystem::bluetoothEnabled() const { return flag("bluetoothEnabled"); }

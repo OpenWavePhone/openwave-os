@@ -17,6 +17,9 @@ class QuickMenuSystem : public QObject
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY changed FINAL)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY changed FINAL)
     Q_PROPERTY(bool wifiConnected READ wifiConnected NOTIFY changed FINAL)
+    Q_PROPERTY(bool ethernetAvailable READ ethernetAvailable NOTIFY changed FINAL)
+    Q_PROPERTY(QString ethernetState READ ethernetState NOTIFY changed FINAL)
+    Q_PROPERTY(QString primaryConnection READ primaryConnection NOTIFY changed FINAL)
     Q_PROPERTY(int wifiStrength READ wifiStrength NOTIFY changed FINAL)
     Q_PROPERTY(bool bluetoothAvailable READ bluetoothAvailable NOTIFY changed FINAL)
     Q_PROPERTY(bool bluetoothEnabled READ bluetoothEnabled NOTIFY changed FINAL)
@@ -46,6 +49,9 @@ public:
     bool wifiAvailable() const;
     bool wifiEnabled() const;
     bool wifiConnected() const;
+    bool ethernetAvailable() const;
+    QString ethernetState() const;
+    QString primaryConnection() const;
     int wifiStrength() const;
     bool bluetoothAvailable() const;
     bool bluetoothEnabled() const;
