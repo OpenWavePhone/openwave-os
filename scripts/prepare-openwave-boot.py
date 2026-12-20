@@ -266,6 +266,7 @@ def main():
     spec.loader.exec_module(policy)
     policy.prepare_stage_etc(root)
     shutil.copytree(output / 'stage/etc/selinux', root / 'etc/selinux', dirs_exist_ok=True)
+    policy.prune_stale_policies(root / 'etc/selinux/openwave/policy')
     policy.verify(root, args.target)
     aliases = library_aliases(root, args.target)
     count = verify_core_loader(root)

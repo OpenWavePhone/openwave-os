@@ -22,6 +22,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from openwave_policy import policy_name, policy_relative
+
 
 class SelinuxOpt(ctypes.Structure):
     _fields_ = [("type", ctypes.c_int), ("value", ctypes.c_char_p)]
@@ -160,9 +163,9 @@ def main():
     require(image != output, "Input and output must differ")
     contexts_root = args.contexts_root.resolve(strict=True) if args.contexts_root else rootfs
     fc = contexts_root / "etc/selinux/openwave/contexts/files/file_contexts"
-    policy = contexts_root / "etc/selinux/openwave/policy/policy.35"
+    policy = contexts_root / policy_relative()
     require(fc.is_file() and fc.stat().st_size > 0, f"Missing file_contexts: {fc}")
-    require(policy.is_file() and policy.stat().st_size > 0, f"Missing policy.35: {policy}")
+    require(policy.is_file() and policy.stat().st_size > 0, f"Missing {policy_name()}: {policy}")
     for tool in ("debugfs", "e2fsck", "cp"):
         need_tool(tool)
     print("Checking source image (read-only)...", flush=True)
@@ -182,7 +185,7 @@ def main():
             inode_contexts = {}
             # Refuse a rootfs/image mismatch before changing any inode labels.
             for source, guest in (() if args.contexts_root else
-                                  ((policy, '/etc/selinux/openwave/policy/policy.35'),
+                                  ((policy, '/' + policy_relative()),
                                    (fc, '/etc/selinux/openwave/contexts/files/file_contexts'))):
                 extracted = tmp / source.name
                 subprocess.run(['debugfs', '-R', f'dump {debugfs_quote(guest)} {debugfs_quote(str(extracted))}', str(image)],
@@ -252,7 +255,7 @@ def main():
             for guest in (("/", "/Users", "/Applications", "/SystemData/var")
                           if args.guest_prefix else
                           ("/", "/init", "/sbin/init", "/System/Services/com.openwave.appd/bin/appd",
-                           "/etc/selinux/openwave/policy/policy.35")):
+                           "/" + policy_relative())):
                 if (rootfs / guest.lstrip("/")).is_symlink() or \
                    (rootfs / guest.lstrip("/")).exists():
                     check_label(output, guest)

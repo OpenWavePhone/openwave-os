@@ -20,6 +20,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openwave_bundle_deploy as bundle_deploy
+from openwave_policy import policy_name, policy_relative
 sys.path.insert(0, str(ROOT / 'scripts'))
 from openwave_runtime_loader import guest_path, library_aliases, verify_core_loader
 from openwave_graphics_runtime import MESA_RECORD, verify_mesa_runtime
@@ -45,7 +46,7 @@ SHARE = {'X11', 'alsa', 'alsa-card-profile', 'applications', 'avahi', 'dbus-1',
          'libdrm', 'licenses', 'locale', 'ocean-browser', 'openwave-android',
          'pipewire', 'pixmaps', 'spa-0.2', 'wireplumber',
          'xkeyboard-config-2', 'xml', 'zoneinfo', 'xdg-desktop-portal'}
-QML = {'OpenWave/Application', 'OpenWave/Cover', 'OpenWave/Fonts', 'OpenWave/Theme', 'OpenWave/Controls', 'QML', 'QtQml', 'QtQml/Models', 'QtQml/WorkerScript', 'QtQuick',
+QML = {'OpenWave/Application', 'OpenWave/Cover', 'OpenWave/Overlay', 'OpenWave/Fonts', 'OpenWave/Theme', 'OpenWave/Controls', 'QML', 'QtQml', 'QtQml/Models', 'QtQml/WorkerScript', 'QtQuick',
        'QtQuick/Window', 'QtQuick/Controls', 'QtQuick/Controls/impl',
        'QtQuick/Controls/Basic', 'QtQuick/Controls/Basic/impl',
        'QtQuick/Controls/Fusion', 'QtQuick/Controls/Fusion/impl',
@@ -73,7 +74,7 @@ SERVICES = {'openwave-portal', 'wallpaperagentd', 'timed', 'connectivityd', 'aud
 BUNDLES = {'com.openwave.shell': 'ocean-launcher', 'com.openwave.ocean': 'ocean',
            'com.openwave.files': 'ocean-files', 'com.openwave.settings': 'ocean-settings',
            'com.openwave.photos': 'ocean-photos', 'com.openwave.unarchiver': 'ocean-unarchiver',
-           'com.openwave.calculator': 'ocean-calculator'}
+           'com.openwave.calculator': 'ocean-calculator', 'com.openwave.phone': 'ocean-phone'}
 
 ANDROID_PACKAGE_TREES = ('usr/lib/waydroid', 'usr/libexec/lxc', 'usr/lib64/lxc', 'usr/share/lxc',
                          'usr/share/waydroid-extra', 'usr/libexec/openwave-waydroid', 'usr/share/openwave-waydroid')
@@ -267,6 +268,34 @@ def needed(path):
     return names
 
 
+SELINUX_STAGE_FILES = (
+    'etc/selinux/config',
+    'etc/selinux/openwave/contexts/files/file_contexts',
+    'etc/selinux/openwave/build-manifest.json',
+)
+
+
+def install_selinux_policy(tree, stage):
+    source_policy = stage / policy_relative()
+    if not source_policy.exists() and not source_policy.is_symlink():
+        return False
+    entries = [Path(policy_relative())] + [Path(name) for name in SELINUX_STAGE_FILES]
+    for relative in entries:
+        source = stage / relative
+        if source.is_symlink() or not source.is_file():
+            raise RuntimeError(f'Staged SELinux artifact is missing or not a regular file: {source}')
+    policy_directory = tree / 'etc/selinux/openwave/policy'
+    if policy_directory.is_symlink():
+        raise RuntimeError(f'Symlink in trusted configuration path: {policy_directory}')
+    policy_directory.mkdir(parents=True, exist_ok=True)
+    for stale in policy_directory.glob('policy.*'):
+        if stale.name != policy_name():
+            stale.unlink()
+    for relative in entries:
+        copy_file(stage / relative, tree / relative)
+    return True
+
+
 def normalize_trusted_metadata(tree):
     """Apply appd's fixed trusted-config path requirements after overlays."""
     root = tree.resolve()
@@ -281,7 +310,7 @@ def normalize_trusted_metadata(tree):
         ('etc/selinux/openwave/contexts/files', 'directory', 0o755),
         ('etc/openwave/appd.conf', 'file', 0o644),
         ('etc/selinux/config', 'file', 0o644),
-        ('etc/selinux/openwave/policy/policy.35', 'file', 0o644),
+        (policy_relative(), 'file', 0o644),
         ('etc/selinux/openwave/contexts/files/file_contexts', 'file', 0o644),
     ):
         path = root / relative
@@ -415,6 +444,7 @@ def assemble(base):
             (build / name).mkdir(exist_ok=True)
         (build / 'tmp').chmod(0o1777)
         build.chmod(0o755)
+        install_selinux_policy(build, STAGE)
         normalize_trusted_metadata(build)
         for name in ('usr', 'usr/bin', 'usr/libexec', 'usr/share',
                      'usr/share/applications', 'usr/share/pixmaps',

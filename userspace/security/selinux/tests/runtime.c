@@ -26,6 +26,15 @@ static int context_is(const char *path, const char *type)
     okay = okay && strstr(context, type);
     freecon(context); return okay;
 }
+static int policy_protected(void)
+{
+    char path[96];
+    for (int version = 35; version >= 15; --version) {
+        snprintf(path, sizeof(path), "/etc/selinux/openwave/policy/policy.%d", version);
+        if (access(path, F_OK) == 0) return context_is(path, ":openwave_private_t:");
+    }
+    return 0;
+}
 static int confined(void)
 {
     check(context_is(NULL, ":openwave_app_t:"), "application domain transition");
@@ -80,7 +89,7 @@ int main(int argc, char **argv)
     check(service_type("/run/openwave/permissiond.pid", ":openwave_permissiond_t:"), "permissiond domain transition");
     check(service_type("/run/openwave/ocean.pid", ":openwave_shell_t:"), "compositor domain transition");
     check(context_is("/System/Services/com.openwave.appd/bin/appd", ":openwave_appd_exec_t:"), "appd entrypoint labeled");
-    check(context_is("/etc/selinux/openwave/policy/policy.35", ":openwave_private_t:"), "policy protected");
+    check(policy_protected(), "policy protected");
     check(context_is("/System/Applications/com.openwave.settings/bin/ocean-settings", ":openwave_settings_exec_t:"), "Settings entrypoint labeled");
     mkdir("/tmp/selinux-qa", 0755);
     mkdir("/tmp/selinux-qa/data", 0777); chmod("/tmp/selinux-qa/data", 0777);

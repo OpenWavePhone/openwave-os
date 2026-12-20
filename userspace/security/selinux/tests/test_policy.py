@@ -11,6 +11,7 @@ TRIPLE = os.environ.get('OPENWAVE_TARGET_TRIPLE', 'x86_64-unknown-openwave')
 BUILD = Path(os.environ.get('OPENWAVE_POLICY_BUILD',
     ROOT / 'out/boot-build' / TRIPLE / 'policy'))
 POLICY = ROOT / 'userspace/security/selinux/openwave.cil'
+POLICY_VERSION = (ROOT / 'userspace/security/selinux/policy-version').read_text().strip()
 
 
 class PolicyTests(unittest.TestCase):
@@ -331,7 +332,7 @@ class PolicyTests(unittest.TestCase):
             directory = Path(directory)
             policy = directory / 'policy.cil'
             policy.write_text(POLICY.read_text() + '\n' + rule + '\n')
-            return subprocess.run([str(BUILD / 'compile-policy'), str(directory / 'policy.35'),
+            return subprocess.run([str(BUILD / 'compile-policy'), str(directory / 'policy.out'), POLICY_VERSION,
                                    str(BUILD / 'kernel.cil'), str(BUILD / 'services.cil'), str(policy)],
                                   capture_output=True, text=True)
 
@@ -1044,8 +1045,8 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(), tempfile.TemporaryDirectory() as directory:
                 directory = Path(directory)
                 source = directory / 'mutated.cil'; source.write_text(text)
-                binary = directory / 'policy.35'
-                subprocess.run([str(BUILD / 'compile-policy'), str(binary),
+                binary = directory / 'policy.out'
+                subprocess.run([str(BUILD / 'compile-policy'), str(binary), POLICY_VERSION,
                     str(BUILD / 'kernel.cil'), str(BUILD / 'services.cil'), str(source)],
                     check=True, capture_output=True)
                 result = subprocess.run([str(BUILD / 'inspect-qa-policy'), str(binary)],

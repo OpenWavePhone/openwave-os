@@ -16,6 +16,7 @@
 /Data/Users/[^/]+/\.DataLocation/Applications/[^/]+(/.*)? system_u:object_r:openwave_app_data_t:s0
 /Data/Users/[^/]+/AndroidData(/.*)? system_u:object_r:openwave_android_share_t:s0
 /Data/Users/[^/]+/\.config(/.*)? system_u:object_r:openwave_user_config_t:s0
+/Data/Users/[^/]+/\.local/share/applications(/.*)? system_u:object_r:openwave_desktop_entry_t:s0
 /Data/Users/ocean/\.cache(/.*)? system_u:object_r:openwave_shell_state_t:s0
 /Data/Users/ocean/\.config/OpenWave(/.*)? system_u:object_r:openwave_shell_state_t:s0
 /Data/Users/ocean/\.local/state(/.*)? system_u:object_r:openwave_shell_state_t:s0

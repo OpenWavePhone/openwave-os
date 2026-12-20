@@ -96,6 +96,9 @@ class FileContextsTests(unittest.TestCase):
             ('/Data/System/Services', stat.S_IFDIR, 'openwave_system_data_t'),
             ('/Data/System/Services/com.openwave.permissiond', stat.S_IFDIR, 'openwave_permission_state_t'),
             ('/Data/System/Services/com.openwave.permissiond/policies.json', stat.S_IFREG, 'openwave_permission_state_t'),
+            ('/Data/Users/ocean/.local/share/applications', stat.S_IFDIR, 'openwave_desktop_entry_t'),
+            ('/Data/Users/ocean/.local/share/applications/waydroid.org.example.desktop', stat.S_IFREG, 'openwave_desktop_entry_t'),
+            ('/Data/Users/ocean/.local/share', stat.S_IFDIR, 'openwave_user_data_t'),
         ]
         if 'OPENWAVE_FILE_CONTEXTS' in os.environ:
             cases.extend([

@@ -3,16 +3,30 @@ import importlib.util
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from openwave_policy import policy_relative
 spec = importlib.util.spec_from_file_location('boot', ROOT / 'scripts/prepare-openwave-boot.py')
 boot = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(boot)
 policy_spec = importlib.util.spec_from_file_location('policy', ROOT / 'scripts/build-openwave-selinux.py')
 policy_builder = importlib.util.module_from_spec(policy_spec)
 policy_spec.loader.exec_module(policy_builder)
+
+
+class StalePolicyTests(unittest.TestCase):
+    def test_only_the_configured_policy_version_survives_pruning(self):
+        with tempfile.TemporaryDirectory(prefix='openwave-prune-') as tmp:
+            directory = Path(tmp)
+            for name in ('policy.30', 'policy.35', Path(policy_relative()).name, 'other.txt'):
+                (directory / name).write_bytes(b'x')
+            policy_builder.prune_stale_policies(directory)
+            self.assertEqual(sorted(path.name for path in directory.iterdir()),
+                             sorted([Path(policy_relative()).name, 'other.txt']))
 
 
 class ImageTests(unittest.TestCase):
@@ -123,7 +137,7 @@ class ImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)
             root = temp / 'root'; root.mkdir()
-            policy = root / 'etc/selinux/openwave/policy/policy.35'
+            policy = root / policy_relative()
             policy.parent.mkdir(parents=True); policy.write_bytes(b'policy fixture')
             contexts = root / 'etc/selinux/openwave/contexts/files/file_contexts'
             contexts.parent.mkdir(parents=True)

@@ -4,11 +4,14 @@
 
 int main(int argc, char **argv)
 {
-    if (argc < 3) return 2;
+    if (argc < 4) return 2;
+    char *end = NULL;
+    long version = strtol(argv[2], &end, 10);
+    if (!end || *end || version < 15 || version > 35) return 2;
     cil_db_t *db = NULL;
     cil_db_init(&db);
-    cil_set_policy_version(db, 35);
-    for (int i = 2; i < argc; ++i) {
+    cil_set_policy_version(db, (int)version);
+    for (int i = 3; i < argc; ++i) {
         FILE *file = fopen(argv[i], "rb");
         if (!file || fseek(file, 0, SEEK_END)) return 1;
         long length = ftell(file);

@@ -8,6 +8,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from openwave_policy import policy_relative
 SPEC = spec_from_file_location('assemble_openwave_rootfs', ROOT / 'scripts/assemble-openwave-rootfs.py')
 ASSEMBLER = module_from_spec(SPEC)
 sys.modules[SPEC.name] = ASSEMBLER
@@ -57,7 +59,7 @@ class PythonRuntimeAssemblyTests(unittest.TestCase):
                         (tree / relative).mkdir(parents=True, exist_ok=True)
                     for relative in (
                         'etc/openwave/appd.conf', 'etc/dbus-1/system.conf',
-                        'etc/selinux/config', 'etc/selinux/openwave/policy/policy.35',
+                        'etc/selinux/config', policy_relative(),
                         'etc/selinux/openwave/contexts/files/file_contexts',
                     ):
                         (tree / relative).write_text('test config\n')
@@ -69,7 +71,7 @@ class PythonRuntimeAssemblyTests(unittest.TestCase):
                         (tree / relative).chmod(0o775)
                     for relative in (
                         'etc/openwave/appd.conf', 'etc/dbus-1/system.conf',
-                        'etc/selinux/config', 'etc/selinux/openwave/policy/policy.35',
+                        'etc/selinux/config', policy_relative(),
                         'etc/selinux/openwave/contexts/files/file_contexts',
                     ):
                         (tree / relative).chmod(0o666)
@@ -83,7 +85,7 @@ class PythonRuntimeAssemblyTests(unittest.TestCase):
                                               'etc/selinux/openwave/contexts/files',
                                               'etc/openwave/appd.conf', 'etc/dbus-1/system.conf',
                                               'etc/selinux/config',
-                                              'etc/selinux/openwave/policy/policy.35',
+                                              policy_relative(),
                                               'etc/selinux/openwave/contexts/files/file_contexts',
                                           )))
         finally:
@@ -162,13 +164,64 @@ class PythonRuntimeAssemblyTests(unittest.TestCase):
             'usr/lib/waydroid/tools/services/__pycache__/user_manager.cpython-314.pyc')))
 
     def test_active_selinux_policy_comes_from_the_rootfs_base(self):
-        policy = Path('etc/selinux/openwave/policy/policy.35')
+        policy = Path(policy_relative())
         config = Path('etc/selinux/config')
         self.assertTrue(ASSEMBLER.source_file_allowed(0, policy))
         self.assertTrue(ASSEMBLER.source_file_allowed(0, config))
         self.assertFalse(ASSEMBLER.source_file_allowed(1, policy))
         self.assertFalse(ASSEMBLER.source_file_allowed(2, config))
         self.assertTrue(ASSEMBLER.source_file_allowed(2, Path('usr/lib64/libselinux.so.1')))
+
+    def test_the_staged_policy_replaces_the_base_policy_and_drops_stale_versions(self):
+        with tempfile.TemporaryDirectory(prefix='openwave-policy-install-') as tmp:
+            tree = Path(tmp) / 'tree'
+            stage = Path(tmp) / 'stage'
+            for root, files in ((tree, {'etc/selinux/openwave/policy/policy.31': b'old31',
+                                        'etc/selinux/openwave/policy/policy.99': b'old99',
+                                        'etc/selinux/openwave/contexts/files/file_contexts': b'old contexts',
+                                        'etc/selinux/config': b'old config'}),
+                                (stage, {policy_relative(): b'new policy',
+                                         'etc/selinux/openwave/contexts/files/file_contexts': b'new contexts',
+                                         'etc/selinux/openwave/build-manifest.json': b'{}',
+                                         'etc/selinux/config': b'new config'})):
+                for name, data in files.items():
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            self.assertTrue(ASSEMBLER.install_selinux_policy(tree, stage))
+            policies = sorted(path.name for path in (tree / 'etc/selinux/openwave/policy').iterdir())
+            self.assertEqual(policies, [Path(policy_relative()).name])
+            self.assertEqual((tree / policy_relative()).read_bytes(), b'new policy')
+            self.assertEqual((tree / 'etc/selinux/openwave/contexts/files/file_contexts').read_bytes(), b'new contexts')
+            self.assertEqual((tree / 'etc/selinux/config').read_bytes(), b'new config')
+            self.assertEqual((tree / 'etc/selinux/openwave/build-manifest.json').read_bytes(), b'{}')
+
+    def test_a_stage_without_a_policy_leaves_the_base_policy_alone(self):
+        with tempfile.TemporaryDirectory(prefix='openwave-policy-keep-') as tmp:
+            tree = Path(tmp) / 'tree'
+            stage = Path(tmp) / 'stage'
+            stage.mkdir()
+            kept = tree / 'etc/selinux/openwave/policy/policy.35'
+            kept.parent.mkdir(parents=True)
+            kept.write_bytes(b'base')
+            self.assertFalse(ASSEMBLER.install_selinux_policy(tree, stage))
+            self.assertEqual(kept.read_bytes(), b'base')
+
+    def test_an_incomplete_or_symlinked_stage_policy_is_refused(self):
+        with tempfile.TemporaryDirectory(prefix='openwave-policy-refuse-') as tmp:
+            tree = Path(tmp) / 'tree'
+            stage = Path(tmp) / 'stage'
+            (stage / policy_relative()).parent.mkdir(parents=True)
+            (stage / policy_relative()).write_bytes(b'policy only')
+            tree.mkdir()
+            with self.assertRaisesRegex(RuntimeError, 'missing or not a regular file'):
+                ASSEMBLER.install_selinux_policy(tree, stage)
+            (stage / policy_relative()).unlink()
+            target = Path(tmp) / 'elsewhere'
+            target.write_bytes(b'x')
+            (stage / policy_relative()).symlink_to(target)
+            with self.assertRaisesRegex(RuntimeError, 'missing or not a regular file'):
+                ASSEMBLER.install_selinux_policy(tree, stage)
 
     def test_web_engine_launchers_come_only_from_the_stage(self):
         launcher = Path('usr/libexec/wpe-webkit-2.0/WPENetworkProcess')

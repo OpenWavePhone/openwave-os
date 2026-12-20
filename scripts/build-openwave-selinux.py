@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from openwave_policy import policy_name, policy_relative, policy_version
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'userspace/security/selinux'
 DOMAINS = {
@@ -130,7 +133,8 @@ def render_services_cil():
 
 
 def policy_inputs():
-    paths = [Path(__file__).resolve(), SOURCE / 'compile-policy.c',
+    paths = [Path(__file__).resolve(), SOURCE / 'compile-policy.c', SOURCE / 'policy-version',
+             Path(__file__).resolve().parent / 'openwave_policy.py',
              SOURCE / 'kernel-policy.c', SOURCE / 'openwave.cil',
              SOURCE / 'file_contexts', SOURCE / 'config',
              SOURCE / 'tests/inspect_qa_policy.c',
@@ -166,6 +170,12 @@ def reject_context_sidecars(stage):
         raise SystemExit('Unsupported file_contexts companions: ' + ', '.join(companions))
 
 
+def prune_stale_policies(directory):
+    for stale in Path(directory).glob('policy.*'):
+        if stale.name != policy_name():
+            stale.unlink()
+
+
 def prepare_stage_etc(stage):
     etc = stage / 'etc'
     for relative in ('etc', 'etc/selinux', 'etc/selinux/openwave',
@@ -179,7 +189,7 @@ def prepare_stage_etc(stage):
             raise SystemExit(f'Invalid SELinux policy staging directory: {directory}')
         directory.chmod(0o755)
     reject_context_sidecars(stage)
-    for relative in ('etc/selinux/config', 'etc/selinux/openwave/policy/policy.35',
+    for relative in ('etc/selinux/config', policy_relative(),
                      'etc/selinux/openwave/contexts/files/file_contexts',
                      'etc/selinux/openwave/build-manifest.json'):
         if (stage / relative).is_symlink():
@@ -223,10 +233,10 @@ def build(sdk, triple, stage, output):
     domains = output / 'services.cil'
     services_cil, contexts = render_services_cil()
     write_if_changed(domains, services_cil)
-    policy = output / 'policy.35'
+    policy = output / policy_name()
     temporary = output / 'policy.tmp'
     extension_cil = [str(path) for directory in EXTENSIONS for path in sorted(directory.glob('*.cil'))]
-    subprocess.run([str(compiler), str(temporary), str(kernel), str(domains),
+    subprocess.run([str(compiler), str(temporary), str(policy_version()), str(kernel), str(domains),
                     str(SOURCE / 'openwave.cil'), *extension_cil], check=True)
     temporary.replace(policy)
     inspector = output / 'inspect-qa-policy'
@@ -246,6 +256,7 @@ def build(sdk, triple, stage, output):
         'inputs': policy_inputs(),
         'services_cil_sha256': hashlib.sha256(domains.read_bytes()).hexdigest(),
         'kernel_cil_sha256': hashlib.sha256(kernel.read_bytes()).hexdigest(),
+        'policy_version': policy_version(),
         'policy_sha256': hashlib.sha256(policy.read_bytes()).hexdigest(),
         'contexts_sha256': hashlib.sha256(contexts.encode()).hexdigest(),
         'config_sha256': hashlib.sha256((SOURCE / 'config').read_bytes()).hexdigest(),
@@ -255,10 +266,11 @@ def build(sdk, triple, stage, output):
     destination = etc / 'selinux/openwave'
     (destination / 'policy').mkdir(parents=True, exist_ok=True)
     (destination / 'contexts/files').mkdir(parents=True, exist_ok=True)
-    shutil.copy2(policy, destination / 'policy/policy.35')
+    shutil.copy2(policy, destination / 'policy' / policy_name())
+    prune_stale_policies(destination / 'policy')
     write_if_changed(destination / 'contexts/files/file_contexts', contexts)
     shutil.copy2(SOURCE / 'config', destination.parent / 'config')
-    for path in (destination / 'policy/policy.35', destination / 'contexts/files/file_contexts',
+    for path in (destination / 'policy' / policy_name(), destination / 'contexts/files/file_contexts',
                  destination.parent / 'config'):
         path.chmod(0o644)
     shutil.copy2(output / 'build-manifest.json', destination / 'build-manifest.json')
@@ -272,7 +284,7 @@ def verify(stage, triple):
     manifest = json.loads((destination / 'build-manifest.json').read_text())
     if manifest['target'] != triple or manifest['inputs'] != policy_inputs():
         raise SystemExit('Stale SELinux policy inputs: rebuild policy before packing')
-    for name, relative in (('policy', 'policy/policy.35'),
+    for name, relative in (('policy', 'policy/' + policy_name()),
                            ('contexts', 'contexts/files/file_contexts'), ('config', '../config')):
         if hashlib.sha256((destination / relative).read_bytes()).hexdigest() != manifest[name + '_sha256']:
             raise SystemExit(f'Stale or modified staged SELinux {name}')
