@@ -593,19 +593,43 @@ class PolicyTests(unittest.TestCase):
                 self.assert_no_permissions(shell, target, 'file', 'dir', 'lnk_file', 'sock_file')
         self.assert_no_permissions(shell, shell, 'capability', 'tcp_socket', 'udp_socket')
         self.assert_no_permissions(shell, 'openwave_run_t', 'file', 'sock_file')
-        self.assert_exact_permissions(shell, 'openwave_log_t', 'file', {'getattr', 'open', 'read'})
-        self.assert_exact_permissions(shell, 'openwave_log_t', 'dir', {'getattr', 'open', 'read', 'search'})
-        self.assert_exact_permissions(shell, 'openwave_proc_t', 'file', {'getattr', 'open', 'read'})
-        self.assert_exact_permissions(shell, 'openwave_sysfs_t', 'file', {'getattr', 'open', 'read'})
+        for target in ('openwave_log_t', 'openwave_proc_t', 'openwave_sysfs_t'):
+            with self.subTest(target=target):
+                self.assert_no_permissions(shell, target, 'file', 'dir', 'lnk_file')
+        self.assert_no_permissions(shell, shell, 'file', 'dir', 'lnk_file')
         self.assert_exact_permissions(shell, 'openwave_system_t', 'unix_stream_socket', {'getattr', 'getopt', 'read', 'shutdown', 'write'})
         for rule in ('(allow openwave_diagshell_t openwave_app_data_t (file (read)))',
                      '(allow openwave_diagshell_t openwave_user_data_t (dir (read)))',
                      '(allow openwave_diagshell_t openwave_user_bundle_t (file (execute)))',
                      '(allow openwave_diagshell_t self (tcp_socket (create)))',
                      '(allow openwave_diagshell_t openwave_run_t (sock_file (write)))',
+                     '(allow openwave_diagshell_t openwave_log_t (file (read)))',
+                     '(allow openwave_diagshell_t openwave_proc_t (file (read)))',
+                     '(allow openwave_diagshell_t openwave_sysfs_t (file (read)))',
                      '(allow openwave_diagnostics_t self (process (fork)))',
                      '(allow openwave_diagnostics_t openwave_log_t (file (read)))',
                      '(allow openwave_app_t openwave_diagnostics_device_t (chr_file (read)))'):
+            mutated = self.compile(rule)
+            self.assertNotEqual(mutated.returncode, 0, rule)
+            self.assertIn('neverallow', mutated.stderr, rule)
+
+    def test_only_the_shell_loggerctl_reads_the_logs_and_nothing_else(self):
+        logs = 'openwave_diaglogs_t'
+        shell = 'openwave_diagshell_t'
+        self.assert_exact_permissions(logs, 'openwave_log_t', 'file', {'getattr', 'open', 'read'})
+        self.assert_exact_permissions(logs, 'openwave_log_t', 'dir', {'getattr', 'open', 'read', 'search'})
+        self.assert_exact_permissions(shell, logs, 'process', {'sigkill', 'signal', 'signull', 'sigstop', 'transition'})
+        self.assert_exact_permissions(shell, logs, 'process2', {'nnp_transition'})
+        self.assert_no_permissions('openwave_app_t', logs, 'process')
+        for target in ('openwave_app_data_t', 'openwave_user_data_t', 'openwave_user_bundle_t',
+                       'openwave_app_exec_t', 'openwave_private_t', 'openwave_proc_t', 'openwave_sysfs_t'):
+            with self.subTest(target=target):
+                self.assert_no_permissions(logs, target, 'file', 'lnk_file', 'sock_file')
+        self.assert_no_permissions(logs, logs, 'capability', 'tcp_socket', 'udp_socket')
+        self.assert_no_permissions(logs, 'openwave_logger_t', 'unix_dgram_socket')
+        for rule in ('(allow openwave_diaglogs_t openwave_log_t (file (write)))',
+                     '(allow openwave_diaglogs_t openwave_user_data_t (file (read)))',
+                     '(allow openwave_diaglogs_t self (tcp_socket (create)))'):
             mutated = self.compile(rule)
             self.assertNotEqual(mutated.returncode, 0, rule)
             self.assertIn('neverallow', mutated.stderr, rule)
