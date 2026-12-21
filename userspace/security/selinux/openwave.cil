@@ -540,6 +540,9 @@
 (allow openwave_app_t openwave_run_t (file (read open getattr)))
 (allow openwave_app_t openwave_run_t (lnk_file (read getattr)))
 (allow openwave_app_t openwave_run_t (sock_file (read write open getattr)))
+(typetransition openwave_app_t openwave_run_t sock_file openwave_app_data_t)
+(typetransition openwave_app_t openwave_run_t dir openwave_app_data_t)
+(allow openwave_app_t openwave_run_t (dir (write add_name remove_name)))
 (allow openwave_app_t openwave_state_t (dir (search getattr)))
 (allow openwave_app_t openwave_dbus_t (unix_stream_socket (connectto)))
 
