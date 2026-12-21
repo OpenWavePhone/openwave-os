@@ -9,7 +9,6 @@ action("phone_telephony") {
   deps = [
     "//build/third_party/glib",
     "//build/third_party/libdbus",
-    "//build/third_party/libselinux",
   ]
   if (openwave_sysroot_mode == "build") {
     deps += [ "//build/host/glib:glib_host($host_toolchain)" ]
@@ -20,8 +19,6 @@ action("phone_telephony") {
     "--sdk=$openwave_sdk_dir",
     "--triple=$openwave_triple",
     "--service=" + rebase_path("//OceanLauncher/OceanPhone/service", ""),
-    "--identity=" +
-        rebase_path("//userspace/sdk/libopenwave-identity", ""),
     "--work=" + rebase_path("$root_build_dir/external/phone_telephony", ""),
     "--output=" +
         rebase_path("$root_build_dir/stage/openwave-phone-telephony", ""),

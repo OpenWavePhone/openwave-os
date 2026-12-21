@@ -20,7 +20,7 @@ CONFIGURE = ('--disable-static', '--disable-udev', '--disable-bluetooth', '--dis
 
 def parse():
     parser = argparse.ArgumentParser()
-    for name in ('source-root', 'sysroot', 'sdk', 'triple', 'service', 'identity', 'work', 'output', 'stamp', 'depfile'):
+    for name in ('source-root', 'sysroot', 'sdk', 'triple', 'service', 'work', 'output', 'stamp', 'depfile'):
         parser.add_argument(f'--{name}', required=True)
     parser.add_argument('--path', action='append', default=[])
     parser.add_argument('--jobs', default='4')
@@ -121,18 +121,12 @@ class Build:
 
     def plugins(self, ofono):
         service = Path(self.arguments.service).resolve()
-        identity = Path(self.arguments.identity).resolve()
-        caller = service / 'openwave-caller.c'
-        plugins = (('openwave-history', ('glib-2.0', 'dbus-1'), (caller,)),
-                   ('openwave-access', ('glib-2.0', 'dbus-1', 'gio-2.0', 'libselinux'),
-                    (caller, identity / 'OpenWaveIdentity.c')))
-        for name, packages, extra in plugins:
-            flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', *packages],
-                                            env=self.environment, text=True).split()
-            self.run(name, [*self.compiler.split(), '-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror',
-                            '-Wno-unused-parameter', '-DVERSION="1.0"', f'-I{ofono}', f'-I{ofono}/include',
-                            f'-I{identity}', '-o', str(self.work / f'{name}.so'),
-                            str(service / f'{name}.c'), *map(str, extra), *flags], ofono)
+        flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0', 'dbus-1'],
+                                        env=self.environment, text=True).split()
+        self.run('openwave-history', [*self.compiler.split(), '-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror',
+                                      '-Wno-unused-parameter', '-DVERSION="1.0"', f'-I{ofono}', f'-I{ofono}/include',
+                                      '-o', str(self.work / 'openwave-history.so'),
+                                      str(service / 'openwave-history.c'), *flags], ofono)
 
     def soname(self, path):
         text = subprocess.check_output([str(self.sdk / 'bin/llvm-readelf'), '-d', str(path)], text=True)
@@ -157,8 +151,7 @@ class Build:
         self.place(self.stage / BUNDLE / 'sbin/ofonod', bundle / 'sbin/ofonod', 0o755, strip=True)
         self.place(self.stage / BUNDLE / 'lib64/ofono/plugins/binderplugin.so',
                    bundle / 'lib64/ofono/plugins/binderplugin.so', strip=True)
-        for name in ('openwave-history.so', 'openwave-access.so'):
-            self.place(self.work / name, bundle / 'lib64/ofono/plugins' / name, strip=True)
+        self.place(self.work / 'openwave-history.so', bundle / 'lib64/ofono/plugins/openwave-history.so', strip=True)
         for name in SOURCES:
             directory = self.sources / ('ofono/ofono' if name == 'ofono' else name)
             for notice in sorted(directory.iterdir()):
@@ -186,7 +179,6 @@ def main():
     for name in SOURCES:
         inputs += source_files(Path(arguments.source_root) / name)
     inputs += source_files(Path(arguments.service))
-    inputs += source_files(Path(arguments.identity))
     Path(arguments.depfile).parent.mkdir(parents=True, exist_ok=True)
     Path(arguments.depfile).write_text(
         arguments.stamp + ': ' + ' '.join(str(path.resolve()).replace(' ', '\\ ') for path in inputs) + '\n')

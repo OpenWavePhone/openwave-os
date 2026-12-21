@@ -1,0 +1,5 @@
+{
+    "radio_host": {"path": "/usr/libexec/openwave-radio-host", "from": ["openwave_system_t"]},
+    "rild": {"path": "/usr/lib64/openwave-radio/apex/com.google.cf.rild/bin/hw/libcuttlefish-rild", "from": ["openwave_radio_host_t"]},
+    "ofono": {"path": "/System/Applications/com.openwave.phone/sbin/ofonod", "from": ["openwave_system_t"]}
+}
