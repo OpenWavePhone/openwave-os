@@ -563,30 +563,48 @@ class PolicyTests(unittest.TestCase):
         self.assertNotEqual(mutated.returncode, 0, mutated.stderr)
         self.assertIn('neverallow', mutated.stderr)
 
-    def test_diagnostic_bridge_only_reads_the_logger_store(self):
+    def test_diagnostic_bridge_only_relays_to_the_shell(self):
         bridge = 'openwave_diagnostics_t'
-        self.assert_exact_permissions(bridge, 'openwave_log_t', 'file', {'getattr', 'open', 'read'})
-        self.assert_exact_permissions(bridge, 'openwave_log_t', 'dir', {'getattr', 'open', 'read', 'search'})
+        shell = 'openwave_diagshell_t'
+        self.assert_no_permissions(bridge, 'openwave_log_t', 'file', 'dir')
         self.assert_exact_permissions(bridge, 'openwave_diagnostics_device_t', 'chr_file', {'getattr', 'open', 'read', 'write'})
-        self.assert_exact_permissions(bridge, 'openwave_diagnostics_log_t', 'file', {'append'})
         self.assert_exact_permissions(bridge, 'openwave_device_t', 'dir', {'search'})
         self.assert_no_permissions(bridge, 'openwave_device_t', 'chr_file')
         self.assert_no_permissions(bridge, 'openwave_logger_t', 'unix_dgram_socket')
         self.assert_no_permissions(bridge, 'openwave_logger_runtime_t', 'sock_file')
         self.assert_no_permissions(bridge, bridge, 'tcp_socket')
-        self.assert_exact_permissions(bridge, bridge, 'unix_stream_socket', {'create', 'connect', 'read', 'write', 'getattr'})
-        self.assert_exact_permissions(bridge, 'openwave_dbus_t', 'unix_stream_socket', {'connectto'})
-        self.assert_no_permissions(bridge, 'openwave_appd_t', 'unix_stream_socket')
-        self.assert_no_permissions(bridge, 'openwave_logger_t', 'unix_stream_socket')
-        self.assert_exact_permissions('openwave_appd_t', bridge, 'file', {'open', 'read', 'getattr'})
-        self.assert_no_permissions('openwave_appd_t', bridge, 'process')
         self.assert_no_permissions(bridge, bridge, 'capability')
+        self.assert_exact_permissions(bridge, bridge, 'unix_stream_socket', {'create', 'connect', 'read', 'write', 'getattr'})
+        self.assert_exact_permissions(bridge, shell, 'unix_stream_socket', {'connectto'})
+        self.assert_exact_permissions(bridge, 'openwave_diagshell_runtime_t', 'sock_file', {'write'})
+        self.assert_no_permissions(bridge, 'openwave_dbus_t', 'unix_stream_socket')
+        self.assert_no_permissions(bridge, 'openwave_appd_t', 'unix_stream_socket')
+        self.assert_no_permissions('openwave_appd_t', bridge, 'file', 'process')
         self.assert_no_permissions('openwave_app_t', 'openwave_diagnostics_device_t', 'chr_file')
         self.assert_exact_permissions('openwave_system_t', 'openwave_diagnostics_device_t', 'chr_file', {'getattr', 'relabelto'})
         self.assert_exact_permissions('openwave_udev_t', 'openwave_diagnostics_device_t', 'chr_file', {'getattr', 'setattr'})
-        for rule in ('(allow openwave_diagnostics_t self (process (fork)))',
-                     '(allow openwave_diagnostics_t openwave_log_t (file (write)))',
-                     '(allow openwave_diagnostics_t self (tcp_socket (create)))',
+
+    def test_diagnostic_shell_cannot_reach_apps_user_data_or_the_network(self):
+        shell = 'openwave_diagshell_t'
+        for target in ('openwave_app_data_t', 'openwave_user_data_t', 'openwave_user_bundle_t',
+                       'openwave_user_app_exec_t', 'openwave_app_exec_t', 'openwave_runtime_t',
+                       'openwave_private_t'):
+            with self.subTest(target=target):
+                self.assert_no_permissions(shell, target, 'file', 'dir', 'lnk_file', 'sock_file')
+        self.assert_no_permissions(shell, shell, 'capability', 'tcp_socket', 'udp_socket')
+        self.assert_no_permissions(shell, 'openwave_run_t', 'file', 'sock_file')
+        self.assert_exact_permissions(shell, 'openwave_log_t', 'file', {'getattr', 'open', 'read'})
+        self.assert_exact_permissions(shell, 'openwave_log_t', 'dir', {'getattr', 'open', 'read', 'search'})
+        self.assert_exact_permissions(shell, 'openwave_proc_t', 'file', {'getattr', 'open', 'read'})
+        self.assert_exact_permissions(shell, 'openwave_sysfs_t', 'file', {'getattr', 'open', 'read'})
+        self.assert_exact_permissions(shell, 'openwave_system_t', 'unix_stream_socket', {'getattr', 'getopt', 'read', 'shutdown', 'write'})
+        for rule in ('(allow openwave_diagshell_t openwave_app_data_t (file (read)))',
+                     '(allow openwave_diagshell_t openwave_user_data_t (dir (read)))',
+                     '(allow openwave_diagshell_t openwave_user_bundle_t (file (execute)))',
+                     '(allow openwave_diagshell_t self (tcp_socket (create)))',
+                     '(allow openwave_diagshell_t openwave_run_t (sock_file (write)))',
+                     '(allow openwave_diagnostics_t self (process (fork)))',
+                     '(allow openwave_diagnostics_t openwave_log_t (file (read)))',
                      '(allow openwave_app_t openwave_diagnostics_device_t (chr_file (read)))'):
             mutated = self.compile(rule)
             self.assertNotEqual(mutated.returncode, 0, rule)

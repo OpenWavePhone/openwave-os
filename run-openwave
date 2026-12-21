@@ -61,7 +61,7 @@ Options:
                     Use auto to detect it, or none to disable VNC
   --vnc-port PORT    VNC TCP port (default: 5900; range: 5900..65535)
   --qmp-socket PATH  Enable a private QMP socket for bounded QA shutdown control
-  --diagnostics      Enable the read-only Logger bridge: telnet 127.0.0.1 PORT
+  --diagnostics      Enable the sandboxed diagnostic shell: telnet 127.0.0.1 PORT
   --diagnostics-port PORT  Host-only telnet port for --diagnostics (default: 2323)
   -h, --help        Show this help
 
@@ -528,7 +528,7 @@ preflight() {
         echo "  USB Bluetooth: $USB_BLUETOOTH"
     fi
     if [[ "$DIAGNOSTICS" == on ]]; then
-        echo "  Diagnostics: telnet 127.0.0.1 $DIAGNOSTICS_PORT (read-only Logger bridge)"
+        echo "  Diagnostics: telnet 127.0.0.1 $DIAGNOSTICS_PORT (sandboxed diagnostic shell)"
     fi
 }
 

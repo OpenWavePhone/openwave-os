@@ -187,3 +187,6 @@
 /etc/systemd/user(/.*)? system_u:object_r:openwave_systemd_unit_t:s0
 /System/Services/openwave-identityd system_u:object_r:openwave_identityd_exec_t:s0
 /usr/lib/systemd/systemd-logind -- system_u:object_r:openwave_logind_exec_t:s0
+/usr/share/openwave/diagshell(/.*)? system_u:object_r:openwave_diagshell_root_t:s0
+/usr/share/openwave/diagshell/bin/busybox -- system_u:object_r:openwave_diagshell_exec_t:s0
+/run/openwave/diagshell\.sock -s system_u:object_r:openwave_diagshell_runtime_t:s0
