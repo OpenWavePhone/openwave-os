@@ -178,6 +178,9 @@ def overlay_daemons(daemons_stage, rootfs, count):
     for source in sorted((daemons_stage / 'usr/lib/tmpfiles.d').glob('openwave-*.conf')):
         place(source, rootfs / source.relative_to(daemons_stage))
         count[0] += 1
+    shell = Path('usr/share/openwave/diagshell')  # the root folder of diagshell@.service, empty mount points included
+    if (daemons_stage / shell).is_dir():
+        merge(daemons_stage / shell, rootfs / shell, count)
 
 
 OPENRC_PATHS = ('init', 'etc/init.d', 'etc/runlevels', 'etc/conf.d', 'etc/rc.conf', 'lib/rc', 'sbin/openrc',

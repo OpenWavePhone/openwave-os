@@ -102,10 +102,12 @@ def validate(root):
             text = unit.read_text()
             if re.search(r'rc-service|rc-update|openrc|/etc/init\.d', text):
                 problems.append(f'{unit.name} still refers to OpenRC')
+            directory = re.search(r'^RootDirectory=(/\S+)$', text, re.MULTILINE)
+            service_root = resolve(root, directory[1]) if directory else root
             for path in exec_paths(text):
                 if path.startswith('/Applications/'):
                     continue
-                target = resolve(root, path)
+                target = service_root and resolve(service_root, path)
                 if target is None or not target.exists():
                     problems.append(f'{unit.name}: missing executable {path}')
     return problems
