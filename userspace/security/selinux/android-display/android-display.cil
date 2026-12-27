@@ -1,0 +1,51 @@
+; OceanShell shows its picture through the composer in HALF's Android runtime, and loads the device's graphics driver
+; and buffer mapper into its own process. Needs HALF's policy extension (userspace/half/policies).
+(type openwave_android_gpu_t)
+
+(allow openwave_shell_t openwave_half_run_t (dir (getattr search)))
+(allow openwave_shell_t openwave_half_binder_t (chr_file (getattr open read write ioctl map)))
+(allowx openwave_shell_t openwave_half_binder_t (ioctl chr_file (0x6201 0x6205 0x6209)))
+(neverallowx openwave_shell_t openwave_half_binder_t (ioctl chr_file (not (0x6201 0x6205 0x6209))))
+(allow openwave_shell_t openwave_half_guest_t (binder (call transfer)))
+(allow openwave_half_guest_t openwave_shell_t (binder (call transfer)))
+(allow openwave_shell_t openwave_half_guest_t (fd (use)))
+(allow openwave_half_guest_t openwave_shell_t (fd (use)))
+
+(allow openwave_shell_t openwave_half_system_t (dir (getattr search open read)))
+(allow openwave_shell_t openwave_half_system_t (file (getattr open read map execute)))
+(allow openwave_shell_t openwave_half_system_t (lnk_file (getattr read)))
+(allow openwave_shell_t openwave_half_vendor_t (dir (getattr search open read)))
+(allow openwave_shell_t openwave_half_vendor_t (file (getattr open read map execute)))
+(allow openwave_shell_t openwave_half_vendor_t (lnk_file (getattr read)))
+
+; Not openwave_gpu_t, which sandboxed applications may use.
+(allow openwave_system_t openwave_android_gpu_t (chr_file (getattr relabelto)))
+(allow openwave_udev_t openwave_android_gpu_t (chr_file (getattr setattr)))
+(allow openwave_shell_t openwave_android_gpu_t (chr_file (getattr open read write ioctl map)))
+
+; The graphics allocator and composer. Every HALF Android service runs as openwave_half_guest_t, so this covers them all.
+; 0x4800 is DMA_HEAP_IOCTL_ALLOC, the only call a heap has.
+(typeattributeset openwave_dma_heap_allocator (openwave_half_guest_t))
+(allow openwave_half_guest_t openwave_dma_heap_t (chr_file (getattr open read ioctl)))
+(allowx openwave_half_guest_t openwave_dma_heap_t (ioctl chr_file (0x4800)))
+(neverallowx openwave_half_guest_t openwave_dma_heap_t (ioctl chr_file (not (0x4800))))
+(allow openwave_half_guest_t openwave_android_gpu_t (chr_file (getattr open read write ioctl map)))
+; udev gives the heap to the render group. The HALF runtime binds these devices into Android's /dev.
+(allow openwave_udev_t openwave_dma_heap_t (chr_file (setattr)))
+(allow openwave_half_android_t openwave_dma_heap_t (chr_file (getattr)))
+(allow openwave_half_android_t openwave_android_gpu_t (chr_file (getattr)))
+(allow openwave_half_android_t openwave_gpu_t (dir (getattr search)))
+(allow openwave_half_android_t openwave_gpu_t (chr_file (getattr)))
+; Cuttlefish's allocator takes its buffers from /dev/dri.
+(allow openwave_half_guest_t openwave_gpu_t (dir (getattr search open read)))
+(allow openwave_half_guest_t openwave_gpu_t (chr_file (getattr open read write ioctl map)))
+
+(neverallow openwave_shell_t openwave_dma_heap_t (chr_file (all)))
+(neverallow openwave_shell_t self (binder (set_context_mgr)))
+(neverallow openwave_shell_t openwave_binderfs_t (chr_file (all)))
+(neverallow openwave_shell_t openwave_binder_control_t (chr_file (all)))
+(neverallow openwave_shell_t openwave_half_guest_t (process (all)))
+(neverallow openwave_shell_t openwave_half_system_t (file (write append create unlink rename setattr entrypoint execute_no_trans)))
+(neverallow openwave_shell_t openwave_half_vendor_t (file (write append create unlink rename setattr entrypoint execute_no_trans)))
+(neverallow openwave_app_t openwave_android_gpu_t (chr_file (all)))
+(neverallow openwave_appd_t openwave_android_gpu_t (chr_file (open read write ioctl map)))

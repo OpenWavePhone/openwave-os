@@ -27,6 +27,7 @@ declare_args() {
   openwave_prefix = "/usr"
   openwave_timezone = "Europe/Istanbul"
   openwave_rpm_release = "1"
+  openwave_android_display = false
   openwave_image_size = "3G"
   openwave_data_size = "16G"
   openwave_image_min_free_gb = 12

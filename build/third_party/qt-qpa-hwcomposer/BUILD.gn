@@ -1,0 +1,35 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+_provides = []
+if (openwave_sysroot_mode == "build") {
+  _provides = [ "usr/plugins/platforms/libhwcomposer.so" ]
+
+  patched_source("qt_qpa_hwcomposer_source") {
+    source_dir = "//third_party/qt6-qpa-hwcomposer-plugin"
+    patches =
+        [ "//patches/qt6-qpa-hwcomposer-plugin/0001-openwave-qt-6.10.patch" ]
+  }
+}
+
+sysroot_package("qt_qpa_hwcomposer") {
+  kind = "cmake"
+  source_dir = "$root_build_dir/sources/qt_qpa_hwcomposer_source"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  if (openwave_sysroot_mode == "build") {
+    deps = [
+      ":qt_qpa_hwcomposer_source",
+      "//build/host/qt:qt_host($host_toolchain)",
+    ]
+  }
+  package_deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/libhybris",
+    "//build/third_party/qt",
+  ]
+
+  # The toolchain file sets PKG_CONFIG_LIBDIR itself.
+  env = [ "PKG_CONFIG_PATH=$openwave_sysroot_dir/usr/lib64/hybris/pkgconfig:$openwave_sysroot_dir/usr/lib64/hybris/lib/pkgconfig" ]
+  configure_args = [ "-DCMAKE_BUILD_TYPE=Release" ]
+  provides = _provides
+}

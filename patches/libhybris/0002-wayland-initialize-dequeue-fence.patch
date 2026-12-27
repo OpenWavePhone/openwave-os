@@ -1,0 +1,14 @@
+diff --git a/hybris/egl/platforms/wayland/wayland_window.cpp b/hybris/egl/platforms/wayland/wayland_window.cpp
+index 90756e6..17aaa81 100644
+--- a/hybris/egl/platforms/wayland/wayland_window.cpp
++++ b/hybris/egl/platforms/wayland/wayland_window.cpp
+@@ -66,6 +66,9 @@ static const struct wl_callback_listener frame_listener = {
+ };
+ 
+ int WaylandNativeWindow::dequeueBuffer(BaseNativeWindowBuffer **buffer, int *fenceFd){
++    if (fenceFd)
++        *fenceFd = -1;
++
+     HYBRIS_TRACE_BEGIN("wayland-platform", "dequeueBuffer", "");
+ 
+     WaylandNativeWindowBuffer *wnb=NULL;

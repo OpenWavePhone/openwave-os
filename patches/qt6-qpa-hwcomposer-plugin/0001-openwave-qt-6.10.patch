@@ -1,0 +1,80 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -4,7 +4,7 @@
+ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_INCLUDE_CURRENT_DIR ON)
+ 
+-find_package(Qt6 REQUIRED COMPONENTS Core Gui WaylandCompositor OpenGL DBus)
++find_package(Qt6 REQUIRED COMPONENTS Core CorePrivate Gui GuiPrivate OpenGL DBus)
+ find_package(PkgConfig)
+ pkg_check_modules(EGL REQUIRED egl)
+ pkg_check_modules(HWC_libhardware REQUIRED libhardware)
+@@ -33,12 +33,11 @@
+                 )
+ 
+ target_compile_definitions(hwcomposer PRIVATE QT_EGL_NO_X11 HWC_PLUGIN_HAVE_HWCOMPOSER1_API=1 HWC_PLUGIN_HAVE_HWCOMPOSER2_API=1)
++target_link_directories(hwcomposer PRIVATE ${HWC_hwcomposerwindow_LIBRARY_DIRS})
+ target_link_libraries(hwcomposer PUBLIC Qt::Core
+                                         Qt::CorePrivate
+                                         Qt::Gui
+                                         Qt::GuiPrivate
+-                                        Qt::WaylandCompositor
+-                                        Qt::WaylandCompositorPrivate
+                                         Qt::OpenGL 
+                                         Qt::DBus
+                                         ${EGL_LIBRARIES}
+@@ -59,4 +58,4 @@
+                                                 ${PKG_udev_INCLUDE_DIRS})
+ 
+ install(TARGETS hwcomposer
+-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/plugins/platforms/)
+\ No newline at end of file
++        LIBRARY DESTINATION ${QT6_INSTALL_PLUGINS}/platforms)
+\ No newline at end of file
+--- a/hwcomposer/hwcomposer_context.cpp
++++ b/hwcomposer/hwcomposer_context.cpp
+@@ -166,7 +166,7 @@
+                     .toInt();
+             udev_device_set_sysattr_value(
+                 udevDevice, "brightness",
+-                std::to_string(0).c_str());
++                const_cast<char *>(std::to_string(0).c_str()));
+         }
+         qDebug() << "sleepDisplay:" << restoreBrightness << "> 0";
+         display_off = true;
+@@ -178,7 +178,7 @@
+         if (udevDevice && restoreBrightness > 0)
+             udev_device_set_sysattr_value(
+                 udevDevice, "brightness",
+-                std::to_string(restoreBrightness).c_str());
++                const_cast<char *>(std::to_string(restoreBrightness).c_str()));
+         qDebug() << "unsleepDisplay: 0 >" << restoreBrightness;
+         display_off = false;
+     }
+--- a/hwcomposer/qeglfsintegration.cpp
++++ b/hwcomposer/qeglfsintegration.cpp
+@@ -49,21 +49,21 @@
+ #if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
+ #include <QtGui/private/qgenericunixfontdatabase_p.h>
+ #include <QtGui/private/qgenericunixeventdispatcher_p.h>
+-#include <QtGui/private/qgenericunixthemes_p.h>
++#include <QtGui/private/qgenericunixtheme_p.h>
+ #include <QtGui/private/qeglconvenience_p.h>
+ #include <QtGui/private/qeglplatformcontext_p.h>
+ #include <QtGui/private/qeglpbuffer_p.h>
+ #elif (QT_VERSION >= QT_VERSION_CHECK(5, 8, 0))
+ #include <QtFontDatabaseSupport/private/qgenericunixfontdatabase_p.h>
+ #include <QtEventDispatcherSupport/private/qgenericunixeventdispatcher_p.h>
+-#include <QtThemeSupport/private/qgenericunixthemes_p.h>
++#include <QtThemeSupport/private/qgenericunixtheme_p.h>
+ #include <QtEglSupport/private/qeglconvenience_p.h>
+ #include <QtEglSupport/private/qeglplatformcontext_p.h>
+ #include <QtEglSupport/private/qeglpbuffer_p.h>
+ #else
+ #include <QtPlatformSupport/private/qgenericunixfontdatabase_p.h>
+ #include <QtPlatformSupport/private/qgenericunixeventdispatcher_p.h>
+-#include <QtPlatformSupport/private/qgenericunixthemes_p.h>
++#include <QtPlatformSupport/private/qgenericunixtheme_p.h>
+ #include <QtPlatformSupport/private/qeglconvenience_p.h>
+ #include <QtPlatformSupport/private/qeglplatformcontext_p.h>
+ #include <QtPlatformSupport/private/qeglpbuffer_p.h>

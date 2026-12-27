@@ -1,0 +1,3 @@
+/dev/kgsl-3d0 -c system_u:object_r:openwave_android_gpu_t:s0
+/dev/mali[0-9]* -c system_u:object_r:openwave_android_gpu_t:s0
+/dev/dma_heap/system-uncached -c system_u:object_r:openwave_dma_heap_t:s0

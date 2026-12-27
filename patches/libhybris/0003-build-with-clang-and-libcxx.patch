@@ -1,0 +1,103 @@
+--- a/hybris/common/hooks.c
++++ b/hybris/common/hooks.c
+@@ -2409,7 +2409,7 @@
+     int ret = 0;
+     va_list args;
+     va_start(args,__format);
+-    ret = __vsprintf_chk (__s, __flag, __slen, __format, args);
++    ret = __builtin___vsprintf_chk (__s, __flag, __slen, __format, args);
+     va_end(args);
+ 
+     return ret;
+@@ -2420,7 +2420,7 @@
+     int ret = 0;
+     va_list args;
+     va_start(args,__format);
+-    ret = __vsnprintf_chk (__s, __n, __flag, __slen, __format, args);
++    ret = __builtin___vsnprintf_chk (__s, __n, __flag, __slen, __format, args);
+     va_end(args);
+ 
+     return ret;
+--- a/hybris/common/o/linker.cpp
++++ b/hybris/common/o/linker.cpp
+@@ -39,6 +39,7 @@
+ #include <sys/vfs.h>
+ #include <unistd.h>
+ 
++#include <iterator>
+ #include <new>
+ #include <string>
+ #include <unordered_map>
+--- a/hybris/common/q/linker_config.cpp
++++ b/hybris/common/q/linker_config.cpp
+@@ -39,6 +39,7 @@
+ 
+ #include <async_safe/log.h>
+ 
++#include <errno.h>
+ #include <limits.h>
+ #include <stdlib.h>
+ #include <unistd.h>
+--- a/hybris/common/q/linker.cpp
++++ b/hybris/common/q/linker.cpp
+@@ -39,6 +39,7 @@
+ #include <sys/vfs.h>
+ #include <unistd.h>
+ 
++#include <iterator>
+ #include <new>
+ #include <string>
+ #include <unordered_map>
+@@ -1180,10 +1181,10 @@
+   }
+ 
+   // Otherwise we try LD_LIBRARY_PATH first, and fall back to the default library path
+-  TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(),ns->get_ld_library_paths());
++  TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(), join(ns->get_ld_library_paths(), ':').c_str());
+   int fd = open_library_on_paths(zip_archive_cache, name, file_offset, ns->get_ld_library_paths(), realpath);
+   if (fd == -1 && needed_by != nullptr) {
+-    TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(),needed_by->get_dt_runpath());
++    TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(), join(needed_by->get_dt_runpath(), ':').c_str());
+     fd = open_library_on_paths(zip_archive_cache, name, file_offset, needed_by->get_dt_runpath(), realpath);
+     // Check if the library is accessible
+     if (fd != -1 && !ns->is_accessible(*realpath)) {
+@@ -1193,7 +1194,7 @@
+   }
+ 
+   if (fd == -1) {
+-    TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(),ns->get_default_library_paths());
++    TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(), join(ns->get_default_library_paths(), ':').c_str());
+     fd = open_library_on_paths(zip_archive_cache, name, file_offset, ns->get_default_library_paths(), realpath);
+   }
+ 
+--- a/hybris/egl/platforms/wayland/Makefile.am
++++ b/hybris/egl/platforms/wayland/Makefile.am
+@@ -4,6 +4,7 @@
+ eglplatform_wayland_la_CXXFLAGS = \
+ 	-I$(top_srcdir)/common \
+ 	-I$(top_srcdir)/platforms/common \
++	-I$(top_builddir)/platforms/common \
+ 	-I$(top_srcdir)/platforms/wayland \
+ 	-I$(top_srcdir)/include \
+ 	-I$(top_srcdir)/egl \
+--- a/hybris/Makefile.am
++++ b/hybris/Makefile.am
+@@ -14,7 +14,7 @@
+ 
+ SUBDIRS += libnfc_nxp libnfc_ndef_nxp
+ 
+-SUBDIRS += utils tests
++SUBDIRS += utils
+ 
+ MAINTAINERCLEANFILES = \
+ 	aclocal.m4 compile config.guess config.sub \
+--- a/hybris/vulkan/platforms/wayland/Makefile.am
++++ b/hybris/vulkan/platforms/wayland/Makefile.am
+@@ -4,6 +4,7 @@
+ vulkanplatform_wayland_la_CXXFLAGS = \
+ 	-I$(top_srcdir)/common \
+ 	-I$(top_srcdir)/platforms/common \
++	-I$(top_builddir)/platforms/common \
+ 	-I$(top_srcdir)/platforms/wayland \
+ 	-I$(top_srcdir)/include \
+ 	-I$(top_srcdir)/vulkan \

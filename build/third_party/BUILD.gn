@@ -19,6 +19,13 @@ group("graphics_libs") {
   ]
 }
 
+group("android_display") {
+  deps = [
+    "//build/third_party/libhybris",
+    "//build/third_party/qt-qpa-hwcomposer:qt_qpa_hwcomposer",
+  ]
+}
+
 group("system_libs") {
   deps = [
     "//build/third_party/eudev",

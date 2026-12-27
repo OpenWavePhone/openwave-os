@@ -1,0 +1,64 @@
+diff --git a/hybris/common/Makefile.am b/hybris/common/Makefile.am
+index 9bfc1db..0c28c3c 100644
+--- a/hybris/common/Makefile.am
++++ b/hybris/common/Makefile.am
+@@ -99,6 +99,6 @@ libhybris_common_la_LDFLAGS = \
+ 	-lrt \
+ 	-pthread \
+ 	-lc \
+-	-lstdc++ \
++	-lc++ \
+ 	-lpthread \
+ 	-version-info "$(LT_CURRENT)":"$(LT_REVISION)":"$(LT_AGE)"
+diff --git a/hybris/common/mm/Makefile.am b/hybris/common/mm/Makefile.am
+index 4fbf862..64babff 100644
+--- a/hybris/common/mm/Makefile.am
++++ b/hybris/common/mm/Makefile.am
+@@ -39,7 +39,7 @@ mm_la_CPPFLAGS = \
+ 	$(ARCH_FLAGS) \
+ 	$(ANDROID_HEADERS_CFLAGS)
+ mm_la_LDFLAGS = \
+-	-lsupc++ \
++	-lc++abi \
+ 	-module \
+ 	-avoid-version
+ 
+diff --git a/hybris/common/n/Makefile.am b/hybris/common/n/Makefile.am
+index 02c56c2..fec3d4a 100644
+--- a/hybris/common/n/Makefile.am
++++ b/hybris/common/n/Makefile.am
+@@ -43,7 +43,7 @@ n_la_CPPFLAGS = \
+ 	$(ARCH_FLAGS) \
+ 	$(ANDROID_HEADERS_CFLAGS)
+ n_la_LDFLAGS = \
+-	-lsupc++ \
++	-lc++abi \
+ 	-module \
+ 	-avoid-version
+ 
+diff --git a/hybris/common/o/Makefile.am b/hybris/common/o/Makefile.am
+index 3ef8e2c..8f532f8 100644
+--- a/hybris/common/o/Makefile.am
++++ b/hybris/common/o/Makefile.am
+@@ -55,7 +55,7 @@ o_la_CPPFLAGS += -DHAS_ANDROID_9_0_0
+ endif
+ 
+ o_la_LDFLAGS = \
+-	-lsupc++ \
++	-lc++abi \
+ 	-module \
+ 	-avoid-version
+ 
+diff --git a/hybris/common/q/Makefile.am b/hybris/common/q/Makefile.am
+index 8b23d0f..e80c67c 100644
+--- a/hybris/common/q/Makefile.am
++++ b/hybris/common/q/Makefile.am
+@@ -67,7 +67,7 @@ endif
+ 
+ q_la_LDFLAGS = \
+ 	-lpthread \
+-	-lsupc++ \
++	-lc++abi \
+ 	-module \
+ 	-avoid-version
+ 

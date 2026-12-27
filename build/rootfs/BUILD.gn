@@ -81,6 +81,9 @@ if (openwave_sysroot_mode == "build") {
       "//build/third_party:system_runtime_libs",
       "//build/third_party/mesa:mesa_record",
     ]
+    if (openwave_android_display) {
+      deps += [ "//build/third_party:android_display" ]
+    }
     inputs = [
       "$root_build_dir/stamps/rootfs_stage.merged",
       "$root_build_dir/records/mesa.json",

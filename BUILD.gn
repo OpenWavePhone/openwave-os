@@ -50,6 +50,10 @@ group("graphics_libs") {
   deps = [ "//build/third_party:graphics_libs" ]
 }
 
+group("android_display") {
+  deps = [ "//build/third_party:android_display" ]
+}
+
 group("system_libs") {
   deps = [ "//build/third_party:system_libs" ]
 }

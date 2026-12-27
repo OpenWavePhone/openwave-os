@@ -53,7 +53,7 @@ QML = {'OpenWave/Application', 'OpenWave/Cover', 'OpenWave/Overlay', 'OpenWave/F
        'QtQuick/Templates', 'QtQuick/Effects', 'QtQuick/Layouts',
        'QtQuick/Shapes', 'QtQuick/Dialogs', 'QtQuick/Dialogs/quickimpl',
        'Qt/labs/folderlistmodel', 'QtWayland/Compositor', 'QtWayland/Compositor/XdgShell'}
-PLUGINS = {'platforms/libqeglfs.so', 'platforms/libqwayland.so',
+PLUGINS = {'platforms/libqeglfs.so', 'platforms/libqwayland.so', 'platforms/libhwcomposer.so',
            'egldeviceintegrations/libqeglfs-kms-integration.so',
            'wayland-shell-integration/libxdg-shell.so',
            'wayland-graphics-integration-client/libqt-plugin-wayland-egl.so',
@@ -62,6 +62,8 @@ PLUGINS = {'platforms/libqeglfs.so', 'platforms/libqwayland.so',
            'platforminputcontexts/libcomposeplatforminputcontextplugin.so',
            'sqldrivers/libqsqlite.so', 'iconengines/libqsvgicon.so',
            'tls/libqopensslbackend.so'}
+HYBRIS = Path('usr/lib64/hybris')
+HYBRIS_PLUGIN = Path('usr/plugins/platforms/libhwcomposer.so')
 DEVEL = {'include', 'cmake', 'pkgconfig', 'objects-Release', 'metatypes',
          'mkspecs', 'modules', 'sbom', 'glib-2.0', 'icu', 'libpng', 'audit',
          'gobject-introspection'}
@@ -239,6 +241,16 @@ def normalize_python_launcher(tree):
         if environment.is_symlink():
             environment.unlink()
         environment.symlink_to('busybox')
+
+
+def private_libraries(rel):
+    """Directories that this file finds libraries in before the system's."""
+    if rel.parts[0] in ('System', 'Applications'):
+        bundle = Path(*rel.parts[:3 if rel.parts[0] == 'System' else 2])
+        return [bundle / 'lib', bundle / 'lib64']
+    if rel.is_relative_to(HYBRIS) or rel == HYBRIS_PLUGIN:
+        return [HYBRIS]
+    return []
 
 
 def needed(path):
@@ -427,11 +439,7 @@ def assemble(base):
                     continue
                 scanned.add(path)
                 dependencies = needed(path)
-                private_libs = []
-                rel = path.relative_to(build)
-                if rel.parts[0] in ('System', 'Applications'):
-                    bundle_depth = 3 if rel.parts[0] == 'System' else 2
-                    private_libs = [build.joinpath(*rel.parts[:bundle_depth], name) for name in ('lib', 'lib64')]
+                private_libs = [build / directory for directory in private_libraries(path.relative_to(build))]
                 requested.update(name for name in dependencies if not any((directory / name).is_file() for directory in private_libs))
         if engine.is_dir():
             copied = bundle_deploy.private_closure(

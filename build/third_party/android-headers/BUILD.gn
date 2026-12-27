@@ -1,0 +1,17 @@
+import("//build/third_party/target.gni")
+
+_provides = []
+if (openwave_sysroot_mode == "build") {
+  _provides = [
+    "usr/lib64/hybris/include/android/android-version.h",
+    "usr/lib64/hybris/lib/pkgconfig/android-headers.pc",
+  ]
+}
+
+sysroot_package("android-headers") {
+  kind = "make"
+  source_dir = "//third_party/android-headers"
+  no_build = true
+  install_args = [ "PREFIX=/usr/lib64/hybris" ]
+  provides = _provides
+}

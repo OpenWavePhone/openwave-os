@@ -440,6 +440,30 @@ class SourceToolTests(unittest.TestCase):
         self.assertTrue((self.base / 'patched/top.txt').is_file())
         self.assertFalse((self.base / 'patched/skip').exists())
 
+    def test_autoreconf_runs_on_the_patched_copy_only(self):
+        source = self.base / 'auto'
+        (source / 'sub').mkdir(parents=True)
+        (source / 'sub/configure.ac').write_text('one\n')
+        patch = self.base / 'auto.patch'
+        patch.write_text('--- a/sub/configure.ac\n+++ b/sub/configure.ac\n@@ -1 +1 @@\n-one\n+two\n')
+        tools = self.base / 'tools'
+        tools.mkdir()
+        fake = tools / 'autoreconf'
+        fake.write_text('#!/bin/sh\n[ "$1" = -fi ] && cp "$2/configure.ac" "$2/configure"\n')
+        fake.chmod(0o755)
+        command = [sys.executable, SOURCE, 'patch', f'--source={source}', f'--destination={self.base / "patched"}',
+                   f'--stamp={self.base / "auto.stamp"}', f'--patch={patch}', '--autoreconf=sub']
+        env = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}')
+        result = subprocess.run([str(part) for part in command], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.base / 'patched/sub/configure').read_text(), 'two\n')
+        self.assertFalse((source / 'sub/configure').exists())
+        fake.write_text('#!/bin/sh\necho broken; exit 1\n')
+        patch.write_text(patch.read_text().replace('+two', '+three'))
+        result = subprocess.run([str(part) for part in command], env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('broken', result.stderr)
+
     def test_patch_failure_is_an_error(self):
         source = self.base / 'upstream'
         source.mkdir()

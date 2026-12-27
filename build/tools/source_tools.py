@@ -78,10 +78,12 @@ def selected(source, include):
         yield entry
 
 
-def fingerprint(source, patches, strip, include):
+def fingerprint(source, patches, strip, include, autoreconf=''):
     digest = hashlib.sha256()
     digest.update(str(strip).encode())
     digest.update(json.dumps(sorted(include)).encode())
+    if autoreconf:
+        digest.update(f'autoreconf {autoreconf}'.encode())
     for patch in patches:
         digest.update(file_digest(patch).encode())
     for entry in selected(source, include):
@@ -102,7 +104,7 @@ def apply_patches(arguments):
     destination = Path(arguments.destination)
     marker = destination / '.openwave-patched'
     include = set(arguments.include)
-    value = fingerprint(source, arguments.patch, arguments.strip, include)
+    value = fingerprint(source, arguments.patch, arguments.strip, include, arguments.autoreconf)
     if marker.is_file() and marker.read_text().strip() == value:
         write_stamp(arguments.stamp, value + '\n')
         return
@@ -131,6 +133,12 @@ def apply_patches(arguments):
         if result.returncode:
             sys.stderr.write(result.stdout)
             raise SystemExit(f'patch failed: {patch}')
+    if arguments.autoreconf:
+        result = subprocess.run(['autoreconf', '-fi', arguments.autoreconf], cwd=destination, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        if result.returncode:
+            sys.stderr.write(result.stdout)
+            raise SystemExit(f'autoreconf failed in {destination / arguments.autoreconf}')
     marker.write_text(value + '\n')
     write_stamp(arguments.stamp, value + '\n')
     print(f'patched {len(arguments.patch)} patch(es) into {destination.name}')
@@ -153,6 +161,7 @@ def main():
     patch_parser.add_argument('--include', action='append', default=[])
     patch_parser.add_argument('--strip', type=int, default=1)
     patch_parser.add_argument('--stamp', required=True)
+    patch_parser.add_argument('--autoreconf', default='')
     arguments = parser.parse_args()
     {'fetch': fetch, 'patch': apply_patches}[arguments.command](arguments)
 

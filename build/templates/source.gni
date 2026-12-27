@@ -67,6 +67,9 @@ template("patched_source") {
     foreach(patch, invoker.patches) {
       args += [ "--patch=" + rebase_path(patch, "") ]
     }
+    if (defined(invoker.autoreconf)) {
+      args += [ "--autoreconf=${invoker.autoreconf}" ]
+    }
     if (defined(invoker.include)) {
       foreach(item, invoker.include) {
         args += [ "--include=$item" ]

@@ -15,6 +15,9 @@ if (openwave_sysroot_mode == "build") {
     "audio/10-openwave-wireplumber.conf=etc/wireplumber/wireplumber.conf.d/10-openwave-wireplumber.conf",
     "dbus/openwave-session-bus.conf=etc/dbus-1/openwave-session-bus.conf",
   ]
+  if (openwave_android_display) {
+    _files += [ "display/android-display.conf=usr/lib/systemd/system/openwave-ocean.service.d/20-android-display.conf" ]
+  }
   action("userspace_config") {
     mnemonic = "target Config: userspace"
     script = "//build/tools/stage_tools.py"

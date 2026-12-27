@@ -1,0 +1,59 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+_provides = []
+if (openwave_sysroot_mode == "build") {
+  _provides = [
+    "usr/lib64/hybris/libEGL.so.1",
+    "usr/lib64/hybris/libGLESv2.so.2",
+    "usr/lib64/hybris/libhwc2.so.1",
+    "usr/lib64/hybris/libhybris/eglplatform_hwcomposer.so",
+    "usr/lib64/hybris/libhybris/linker/q.so",
+    "usr/lib64/hybris/pkgconfig/hwcomposer-egl.pc",
+  ]
+
+  patched_source("libhybris_source") {
+    source_dir = "//third_party/libhybris"
+    patches = [
+      "//patches/libhybris/0001-build-link-libcxx.patch",
+      "//patches/libhybris/0002-wayland-initialize-dequeue-fence.patch",
+      "//patches/libhybris/0003-build-with-clang-and-libcxx.patch",
+    ]
+    autoreconf = "hybris"
+  }
+}
+
+if (openwave_arch == "x86_64") {
+  _hybris_arch = "x86-64"
+} else {
+  _hybris_arch = "arm64"
+}
+
+# libEGL and libGLESv2 have the names of Mesa's, so everything stays in a
+# directory of its own.
+sysroot_package("libhybris") {
+  kind = "autotools"
+  source_dir = "$root_build_dir/sources/libhybris_source/hybris"
+  if (openwave_sysroot_mode == "build") {
+    deps = [
+      ":libhybris_source",
+      "//build/host/wayland_scanner($host_toolchain)",
+    ]
+  }
+  package_deps = [
+    "//build/third_party/android-headers",
+    "//build/third_party/wayland",
+  ]
+  env = openwave_target_env + [ "PATH=$openwave_host_root_dir/bin:@PATH@" ]
+  configure_args = [
+    "--host=$openwave_arch-unknown-linux-gnu",
+    "--libdir=/usr/lib64/hybris",
+    "--includedir=/usr/lib64/hybris/include",
+    "--enable-arch=$_hybris_arch",
+    "--enable-wayland",
+    "--with-default-egl-platform=hwcomposer",
+    "--with-android-headers=$openwave_sysroot_dir/usr/lib64/hybris/include/android",
+    "--with-default-hybris-ld-library-path=/usr/lib64/hybris/android:/apex/com.android.runtime/lib64/bionic:/system/lib64:/vendor/lib64:/odm/lib64",
+  ]
+  provides = _provides
+}
