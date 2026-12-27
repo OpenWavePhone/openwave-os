@@ -18,7 +18,7 @@ OpenWave OS is an independent Linux system for phones. It has its own shell and 
 1. **Android's display drivers on real hardware.** The shell can draw through libhybris and Android's hardware composer. Starting a phone's composer and allocator services, and giving the shell access to the vendor's files, is not solved. See "What is still missing" in [WAYLAND.md](https://github.com/OpenWavePhone/Ocean/blob/main/WAYLAND.md).
 2. **Android 14 in Cuttlefish with the patched kernel.** The kernel needs building with Google's tools and testing. systemd then has to start in its own PID namespace beside Android's init. See [patches/android14-kernel](patches/android14-kernel/README.md).
 3. **A first phone.** Advice on a good first device, and on its boot chain, is as useful as code.
-4. **Shared GPU buffers.** On Android's drivers, apps can only draw in software, because the driver offered no `EGL_WL_bind_wayland_display`.
+4. **Shared GPU buffers.** On Android's drivers, apps still draw in software, because they load Mesa. They would need libhybris and the vendor's libraries inside their sandbox.
 5. **Building everything from a fresh clone.** See the next section.
 
 Please open an issue on GitHub before starting something large.
