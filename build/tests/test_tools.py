@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -288,6 +289,37 @@ class ExternalBuildTests(unittest.TestCase):
                             '--configure-arg=linux-x86_64')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('linux-x86_64', (self.sysroot / 'usr/args.txt').read_text())
+        result = self.build('copied', root, '--kind=autotools', '--configure-script=Configure',
+                            '--configure-arg=in-the-copy', '--copy-source', '--allow-overwrite')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({path.name for path in root.iterdir()}, {'Configure', 'Makefile.in'})
+
+    def test_objects_of_other_builds_are_not_copied(self):
+        source = self.base / 'used-tree'
+        source.mkdir()
+        (source / 'a.c').write_text('int a;')
+        (source / 'a.o').write_bytes(b'\x7fELF old')
+        (source / 'notes.o').write_text('not an object')
+        sys.path.insert(0, str(TOOLS))
+        try:
+            import external_build
+        finally:
+            sys.path.remove(str(TOOLS))
+        copy = self.base / 'copy'
+        external_build.sync_tree(source, copy, self.base / 'copy.json')
+        self.assertEqual({path.name for path in copy.iterdir()}, {'a.c', 'notes.o'})
+
+    def test_meson_finds_build_machine_tools(self):
+        sys.path.insert(0, str(TOOLS))
+        try:
+            import external_build
+        finally:
+            sys.path.remove(str(TOOLS))
+        for kind, expected in (('meson', '/host/pkgconfig'), ('cmake', None)):
+            arguments = types.SimpleNamespace(kind=kind, env=['PKG_CONFIG_PATH=/host/pkgconfig'])
+            result = external_build.environment(arguments, lambda text: text)
+            self.assertEqual(result['PKG_CONFIG_PATH'], '/host/pkgconfig')
+            self.assertEqual(result.get('PKG_CONFIG_PATH_FOR_BUILD'), expected)
 
     def test_computed_feature_results_are_dropped_when_reconfiguring_in_place(self):
         sys.path.insert(0, str(TOOLS))

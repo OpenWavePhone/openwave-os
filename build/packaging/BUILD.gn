@@ -226,7 +226,7 @@ rpm_package("openwave_filesystem") {
 rpm_package("openwave_runtime") {
   package_name = "openwave-runtime"
   spec = "//packaging/specs/openwave-runtime.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_identityd"
   stage_name = "rpm-runtime"
 }
@@ -234,7 +234,7 @@ rpm_package("openwave_runtime") {
 rpm_package("openwave_permissiond") {
   package_name = "openwave-permissiond"
   spec = "//userspace/daemons/permissiond/openwave-permissiond.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_permissiond"
   stage_name = "rpm-permissiond"
 }
@@ -242,7 +242,7 @@ rpm_package("openwave_permissiond") {
 rpm_package("openwave_promptd") {
   package_name = "openwave-promptd"
   spec = "//userspace/daemons/promptd/openwave-promptd.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_promptd"
   stage_name = "rpm-promptd"
 }
@@ -250,7 +250,7 @@ rpm_package("openwave_promptd") {
 rpm_package("openwave_appd") {
   package_name = "openwave-appd"
   spec = "//userspace/daemons/appd/openwave-appd.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_appd"
   stage_name = "rpm-appd"
 }
@@ -258,7 +258,7 @@ rpm_package("openwave_appd") {
 rpm_package("openwave_appdeploy") {
   package_name = "openwave-appdeploy"
   spec = "//userspace/appdeploy/openwave-appdeploy.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_appdeploy"
   stage_name = "rpm-appdeploy"
   finish = _appdeploy_finish
@@ -267,7 +267,7 @@ rpm_package("openwave_appdeploy") {
 rpm_package("openwave_keyboard") {
   package_name = "openwave-keyboard"
   spec = "//userspace/keyboard/openwave-keyboard.spec"
-  rpm_arch = "x86_64"
+  rpm_arch = openwave_arch
   stage_package = ":rpm_keyboard"
   stage_name = "rpm-keyboard"
   finish = _keyboard_finish

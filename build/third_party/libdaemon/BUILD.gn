@@ -9,10 +9,19 @@ if (openwave_sysroot_mode == "build") {
   ]
 }
 
+_canonical = []
+if (openwave_arch != "x86_64") {
+  # Its config.guess and config.sub are from 2009 and don't know newer processors.
+  _canonical = [
+    "ac_cv_build=$openwave_host_arch-pc-linux-gnu",
+    "ac_cv_host=$openwave_arch-unknown-linux-gnu",
+  ]
+}
+
 sysroot_package("libdaemon") {
   kind = "autotools"
   source_dir = "//third_party/libdaemon-0.14"
-  env = openwave_target_env
+  env = openwave_target_env + _canonical
   configure_args = openwave_autotools_args + [
                      "--disable-lynx",
                      "--disable-examples",

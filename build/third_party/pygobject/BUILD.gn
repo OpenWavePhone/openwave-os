@@ -19,6 +19,6 @@ sysroot_package("pygobject") {
   ]
   provides = [
     "usr/lib64/python3.14/site-packages/gi/__init__.py",
-    "usr/lib64/python3.14/site-packages/gi/_gi.cpython-314-x86_64-linux-gnu.so",
+    "usr/lib64/python3.14/site-packages/gi/_gi.cpython-314-$openwave_arch-linux-gnu.so",
   ]
 }

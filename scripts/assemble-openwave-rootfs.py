@@ -177,6 +177,24 @@ def busybox_applet(source, relative):
     return guest_target in ('/bin/busybox', '/usr/bin/busybox')
 
 
+def follow_directory_links(resources, links):
+    """Move files staged below a linked directory (/bin) to where the link points (/usr/bin).
+
+    The base tree's own files there win. For x86_64 they include every program, so only other
+    processors, whose base programs are left out, need the staged ones.
+    """
+    moved = {}
+    for link in links:
+        target = os.readlink(resources[link])
+        target = Path(posixpath.normpath(posixpath.join('/' + link.parent.as_posix(), target)).lstrip('/'))
+        for rel, src in resources.items():
+            if link in rel.parents:
+                relative = target / rel.relative_to(link)
+                if relative not in resources:
+                    moved[relative] = src
+    return {**resources, **moved}
+
+
 def copy_file(src, dst):
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.is_dir() and not dst.is_symlink():
@@ -220,6 +238,21 @@ def elf(path):
         return stream.read(4) == b'\x7fELF'
 
 
+def elf_machine(path):
+    with path.open('rb') as stream:
+        header = stream.read(20)
+    return int.from_bytes(header[18:20], 'little') if header[:6] == b'\x7fELF\x02\x01' else None
+
+
+def expected_machine():
+    return 62 if TRIPLE.split('-')[0] == 'x86_64' else 183
+
+
+def foreign_program(path):
+    """A program or library in the base tree that was built for another processor."""
+    return elf(path) and elf_machine(path) != expected_machine()
+
+
 def normalize_python_launcher(tree):
     executable = guest_path(tree, '/usr/bin/python3.14')
     if not elf(executable) or not executable.stat().st_mode & 0o111:
@@ -254,11 +287,7 @@ def private_libraries(rel):
 
 
 def needed(path):
-    import struct
-    with path.open('rb') as stream:
-        header = stream.read(20)
-    expected = 62 if TRIPLE.split('-')[0] == 'x86_64' else 183
-    if header[4:6] != b'\x02\x01' or struct.unpack('<H', header[18:20])[0] != expected:
+    if elf_machine(path) != expected_machine():
         raise RuntimeError(f'Wrong ELF architecture in {path}; expected {TRIPLE}')
     info = subprocess.check_output([str(SDK / 'bin/llvm-readelf'), '-d', '-l', str(path)], text=True)
     names = re.findall(r'\(NEEDED\).*?\[(.*?)\]', info)
@@ -352,6 +381,7 @@ def assemble(base):
     libraries = {}
     resources = {}
     library_priorities = {}
+    foreign = set()
     try:
         for source_index, source in enumerate((base, SYSROOT, STAGE)):
             if not source.exists():
@@ -364,6 +394,10 @@ def assemble(base):
                     dest_dir.chmod(Path(directory).stat().st_mode & 0o7777)
             for src in files(source):
                 rel = src.relative_to(source)
+                if source_index == 0 and TRIPLE.split('-')[0] != 'x86_64' and foreign_program(src):
+                    if source_file_allowed(source_index, rel) and runtime_path(rel):
+                        foreign.add(rel)
+                    continue
                 for ancestor in reversed(rel.parents):
                     if ancestor == Path('.'):
                         continue
@@ -382,7 +416,21 @@ def assemble(base):
                 if source_file_allowed(source_index, rel) and (runtime_path(rel) or busybox_applet(src, rel)):
                     resources[rel] = src
         links = [rel for rel, src in resources.items() if src.is_symlink() and src.is_dir()]
+        if TRIPLE.split('-')[0] != 'x86_64':
+            resources = follow_directory_links(resources, links)
+        missing_programs = sorted(rel.as_posix() for rel in foreign if rel not in resources)
+        if missing_programs:
+            print(f'Not available for {TRIPLE}, left out of the runtime: {len(missing_programs)} base files')
         resources = {rel: src for rel, src in resources.items() if not any(link in rel.parents for link in links)}
+        # An app whose program does not exist for this processor is left out as a whole.
+        unavailable_bundles = sorted(appid for appid, exe in BUNDLES.items()
+                                     if f'System/Applications/{appid}/bin/{exe}' in missing_programs)
+        for appid in unavailable_bundles:
+            bundle = Path('System/Applications') / appid
+            entry = Path('usr/share/applications') / f'{appid}.desktop'
+            resources = {rel: src for rel, src in resources.items() if not rel.is_relative_to(bundle) and rel != entry}
+            shutil.rmtree(build / bundle, ignore_errors=True)
+            print(f'{appid} is not available for {TRIPLE}')
         for rel, src in resources.items():
             copy_file(src, build / rel)
         engine = build / 'System/Applications' / ENGINE_BUNDLE
@@ -511,8 +559,12 @@ def assemble(base):
                             raise RuntimeError(f'Symlinks are not accepted in installed bundles: {path}')
                         if path.is_file():
                             path.chmod(0o755 if os.access(path, os.X_OK) else 0o644)
-        required = ['init'] + [f'System/Applications/{appid}/bin/{exe}' for appid, exe in BUNDLES.items()]
+        # The image step installs these later, from systemd, D-Bus and the appd package.
+        installed_later = {'init', 'usr/bin/dbus-daemon', 'System/Services/openwave-launch'} & set(missing_programs)
+        required = ['init'] + [f'System/Applications/{appid}/bin/{exe}' for appid, exe in BUNDLES.items()
+                               if appid not in unavailable_bundles]
         required += [f'System/Services/{name}' for name in SERVICES | {'openwave-launch'}]
+        required = [rel for rel in required if rel not in installed_later]
         for rel in required:
             if not (build / rel).exists():
                 raise RuntimeError(f'Missing runtime entry point: {rel}')
@@ -521,17 +573,16 @@ def assemble(base):
                 raise RuntimeError(f'Development file in rootfs: {path}')
             if path.is_symlink() and ('toolchain' in os.readlink(path) or 'fakeroot' in os.readlink(path)):
                 raise RuntimeError(f'SDK link in runtime: {path}')
-        aliases, loader_checked = [], 0
-        if TRIPLE == 'x86_64-unknown-openwave':
-            aliases = library_aliases(build, TRIPLE)
-            loader_checked = verify_core_loader(build)
+        aliases = library_aliases(build, TRIPLE)
+        loader_checked = verify_core_loader(build, TRIPLE, installed_later)
         mesa = verify_mesa_runtime(build, os.environ.get('OPENWAVE_MESA_RECORD', SYSROOT / 'usr/share/openwave/build/mesa.json'))
         record_path = build / MESA_RECORD
         if record_path.is_symlink():
             raise RuntimeError('Refusing symlinked graphics build record')
         record_path.write_text(json.dumps(mesa, indent=2) + '\n')
         record_path.chmod(0o644)
-        report = {'graphics_verified': True, 'loader_aliases': aliases, 'loader_checked': loader_checked, 'target': TRIPLE, 'elf_files': len(scanned),
+        report = {'graphics_verified': True, 'loader_aliases': aliases, 'loader_checked': loader_checked, 'target': TRIPLE,
+                  'unavailable_base_files': missing_programs, 'unavailable_bundles': unavailable_bundles, 'elf_files': len(scanned),
                   'bytes': sum(p.stat().st_size for p in files(build) if not p.is_symlink()),
                   'rpath_fixes': RPATH_FIXES, 'qml_modules': sorted(QML), 'qt_plugins': sorted(PLUGINS)}
         Path(os.environ.get('OPENWAVE_ROOTFS_REPORT', ROOT / 'out/rootfs-manifest.json')).write_text(json.dumps(report, indent=2) + '\n')

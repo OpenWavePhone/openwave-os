@@ -105,6 +105,57 @@ else:
         args = json.loads(self.log.read_text())
         self.assertEqual(args[args.index('-kernel') + 1], str(default_kernel))
 
+    def arm64(self, devices):
+        qemu = self.tools / 'qemu-system-aarch64'
+        text = (self.tools / 'qemu-system-x86_64').read_text()
+        qemu.write_text(text.replace('name "virtio-vga-gl"', devices))
+        qemu.chmod(0o755)
+        del self.env['QEMU_BIN']
+        kernel = self.root / 'out/linux/arch/arm64/boot/Image'
+        kernel.parent.mkdir(parents=True)
+        kernel.touch()
+        result = self.command('--arch', 'aarch64', include_kernel=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(self.log.read_text())
+        self.assertEqual(args[args.index('-kernel') + 1], str(kernel))
+        self.assertTrue(args[args.index('-machine') + 1].startswith('virt'))
+        self.assertIn('console=ttyAMA0,115200', args[args.index('-append') + 1])
+        self.assertIn(' rootdelay=2', args[args.index('-append') + 1])
+        self.assertIn('-vnc', args)
+        return args
+
+    def test_arm64_guest_uses_the_virt_board(self):
+        args = self.arm64(r'name "virtio-gpu-gl-pci"\nname "virtio-gpu-pci"')
+        self.assertTrue(any(value.startswith('virtio-gpu-gl-pci,') for value in args))
+        self.assertEqual(args[args.index('-display') + 1], 'egl-headless')
+
+    def test_arm64_guest_without_virgl_renders_in_software(self):
+        args = self.arm64('name "virtio-gpu-pci"')
+        self.assertTrue(any(value.startswith('virtio-gpu-pci,') for value in args))
+
+    def test_arm64_window_goes_through_x11_on_a_wayland_desktop(self):
+        qemu = self.tools / 'qemu-system-aarch64'
+        text = Path(self.env.pop('QEMU_BIN')).read_text().replace('virtio-vga-gl', 'virtio-gpu-gl-pci')
+        qemu.write_text(text.replace('json.dump(args, log)', "json.dump(os.environ.get('GDK_BACKEND'), log)"))
+        qemu.chmod(0o755)
+        for name in ('GDK_BACKEND', 'WAYLAND_DISPLAY', 'DISPLAY'):
+            self.env.pop(name, None)
+        for settings, expected in (({'WAYLAND_DISPLAY': 'wayland-0', 'DISPLAY': ':0'}, 'x11'),
+                                   ({'WAYLAND_DISPLAY': 'wayland-0'}, None),
+                                   ({'WAYLAND_DISPLAY': 'wayland-0', 'DISPLAY': ':0', 'GDK_BACKEND': 'wayland'}, 'wayland')):
+            with self.subTest(settings=settings):
+                environment = self.env
+                self.env = {**environment, **settings}
+                result = self.command('--arch', 'aarch64', '--window')
+                self.env = environment
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(self.log.read_text()), expected)
+
+    def test_unknown_processor_fails_before_qemu(self):
+        result = self.command('--arch', 'riscv64')
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.log.exists())
+
     def test_guest_can_restart_without_exiting_qemu(self):
         result = self.command('--vnc')
         self.assertEqual(result.returncode, 0, result.stderr)

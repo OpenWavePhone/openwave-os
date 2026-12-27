@@ -27,7 +27,11 @@ sysroot_package("libcap") {
   kind = "make"
   source_dir = "//third_party/libcap-2.78"
   destdir_variable = false
+
+  # The source folder can hold objects and a recorded loader path from a build
+  # for another processor, so make everything again.
   build_args = _make_args + [
+                 "-B",
                  "-C",
                  "libcap",
                ]

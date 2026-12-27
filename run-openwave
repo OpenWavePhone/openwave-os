@@ -6,7 +6,8 @@ KERNEL=""
 IMAGE=""
 DATA_IMAGE=""
 IMAGE_FORMAT="${OPENWAVE_QEMU_IMAGE_FORMAT:-raw}"
-QEMU="${QEMU_BIN:-qemu-system-x86_64}"
+ARCH="${OPENWAVE_QEMU_ARCH:-x86_64}"
+QEMU="${QEMU_BIN:-}"
 MEMORY="${OPENWAVE_QEMU_MEMORY:-2048}"
 CPUS="${OPENWAVE_QEMU_CPUS:-4}"
 RESOLUTION="${OPENWAVE_QEMU_RESOLUTION:-544x960}"
@@ -35,7 +36,9 @@ Usage:
 
 Options:
   --root PATH       OpenWave repository root
-  --kernel PATH     Kernel bzImage path (default: out/linux/arch/x86/boot/bzImage)
+  --arch NAME       Guest processor: x86_64 or aarch64 (default: x86_64)
+  --kernel PATH     Kernel image path (default: out/linux/arch/x86/boot/bzImage,
+                    or out/linux/arch/arm64/boot/Image for aarch64)
   --image PATH      OpenWave root filesystem image
                     Default: out/disk/system.img (from ninja disks), else OpenWave.img
   --data-image PATH OpenWave userdata image (second disk, mounted at /Data; raw)
@@ -46,7 +49,7 @@ Options:
   --cpus N          Guest vCPU count (default: 4)
   --resolution WxH  Guest framebuffer pixels (default: 544x960)
                     Dimensions 320..4096; width must be a multiple of 8
-  --qemu PATH       qemu-system-x86_64 binary
+  --qemu PATH       QEMU binary (default: qemu-system-ARCH)
   --window          Open a local QEMU window; disable VNC
   --qemu-window     Alias for --window
   --vnc             Serve the display through VNC (default)
@@ -67,6 +70,7 @@ Options:
 
 Environment:
   OPENWAVE_ROOT
+  OPENWAVE_QEMU_ARCH
   OPENWAVE_QEMU_MEMORY
   OPENWAVE_QEMU_CPUS
   OPENWAVE_QEMU_RESOLUTION
@@ -108,7 +112,7 @@ fi
 i=0
 while [[ $i -lt ${#args[@]} ]]; do
     case "${args[$i]}" in
-        --root|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
+        --root|--arch|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
             if ((i + 1 >= ${#args[@]})); then
                 echo "Missing value for ${args[$i]}" >&2
                 exit 2
@@ -128,6 +132,10 @@ while [[ $i -lt ${#args[@]} ]]; do
         --root)
             ((i+=1))
             ROOT="${args[$i]}"
+            ;;
+        --arch)
+            ((i+=1))
+            ARCH="${args[$i]}"
             ;;
         --kernel)
             ((i+=1))
@@ -213,6 +221,23 @@ while [[ $i -lt ${#args[@]} ]]; do
     ((i+=1))
 done
 
+case "$ARCH" in
+    x86_64)
+        MACHINE=q35
+        SERIAL_CONSOLE=ttyS0
+        KERNEL_PATH=out/linux/arch/x86/boot/bzImage
+        QEMU_PACKAGE=qemu-system-x86
+        ;;
+    aarch64)
+        MACHINE=virt,gic-version=max
+        SERIAL_CONSOLE=ttyAMA0
+        KERNEL_PATH=out/linux/arch/arm64/boot/Image
+        QEMU_PACKAGE=qemu-system-arm
+        ;;
+    *) echo "Invalid processor: $ARCH (expected x86_64 or aarch64)" >&2; exit 2 ;;
+esac
+QEMU="${QEMU:-qemu-system-$ARCH}"
+
 if [[ "$DISPLAY_MODE" == window ]]; then
     VNC_HOST=none
 elif [[ "$DISPLAY_MODE" == vnc && "$VNC_HOST" == none ]]; then
@@ -264,7 +289,7 @@ if [[ "$VNC_HOST" != auto && "$VNC_HOST" != none ]]; then
 fi
 
 ROOT="$(readlink -f "$ROOT")"
-KERNEL="${KERNEL:-$ROOT/out/linux/arch/x86/boot/bzImage}"
+KERNEL="${KERNEL:-$ROOT/$KERNEL_PATH}"
 SPLIT_DISKS=0
 if [[ -z "$IMAGE" && -f "$ROOT/out/disk/system.img" ]]; then
     IMAGE="$ROOT/out/disk/system.img"
@@ -338,14 +363,14 @@ install_qemu() {
     if command -v apt-get >/dev/null 2>&1; then
         echo "Installing QEMU and VirGL host support..."
         sudo apt-get update
-        sudo apt-get install -y             qemu-system-x86             qemu-system-gui             qemu-utils             libvirglrenderer1
+        sudo apt-get install -y             "$QEMU_PACKAGE"             qemu-system-gui             qemu-utils             libvirglrenderer1
         echo
         echo "QEMU installation complete."
         return
     fi
 
     echo "Automatic installation is implemented for Debian/Ubuntu hosts only." >&2
-    echo "Install qemu-system-x86_64 with OpenGL/VirGL support using your distribution package manager." >&2
+    echo "Install qemu-system-$ARCH with OpenGL/VirGL support using your distribution package manager." >&2
     exit 1
 }
 
@@ -374,6 +399,12 @@ detect_gpu_device() {
         return
     fi
 
+    # On Debian and Ubuntu the VirGL device is in qemu-system-modules-opengl. Without it the guest renders in software.
+    if [[ "$ARCH" == aarch64 ]] && grep -q '"virtio-gpu-pci"' <<<"$help"; then
+        echo "virtio-gpu-pci"
+        return
+    fi
+
     echo ""
 }
 
@@ -389,6 +420,8 @@ detect_display_backend() {
     if [[ "$(detect_vnc_host)" != none ]]; then
         if grep -qE '(^|[[:space:]])egl-headless([[:space:]]|$)' <<<"$help"; then
             echo "egl-headless"
+        elif [[ "$(detect_gpu_device)" == virtio-gpu-pci ]]; then
+            echo "none"
         fi
         return
     fi
@@ -407,7 +440,7 @@ detect_display_backend() {
 }
 
 detect_acceleration() {
-    if [[ -r /dev/kvm && -w /dev/kvm ]] &&
+    if [[ "$(uname -m)" == "$ARCH" && -r /dev/kvm && -w /dev/kvm ]] &&
        "$QEMU" -accel help 2>/dev/null | grep -q '^kvm$'; then
         echo "kvm"
     else
@@ -478,7 +511,7 @@ preflight() {
         exit 1
     fi
 
-    if [[ "$(detect_vnc_host)" != none && "$display" != egl-headless* ]]; then
+    if [[ "$(detect_vnc_host)" != none && "$display" != egl-headless* && "$gpu" != virtio-gpu-pci ]]; then
         echo "VNC cannot mirror a GTK/SDL OpenGL context. Use --display egl-headless" >&2
         echo "or --window for the local OpenGL window." >&2
         exit 2
@@ -489,7 +522,7 @@ preflight() {
         exit 2
     fi
 
-    if [[ "$display" != egl-headless* && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    if [[ "$display" != egl-headless* && "$display" != none && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
         echo "Warning: no DISPLAY or WAYLAND_DISPLAY is set." >&2
         echo "The graphical QEMU window may not be able to open." >&2
     fi
@@ -507,6 +540,9 @@ preflight() {
     fi
     echo "  QEMU:        $(command -v "$QEMU")"
     echo "  GPU:         $gpu"
+    if [[ "$gpu" == virtio-gpu-pci ]]; then
+        echo "               no 3D: the guest draws in software. Install qemu-system-modules-opengl for the GPU."
+    fi
     echo "  Display:     $display"
     echo "  Framebuffer: $RESOLUTION pixels (native guest rendering)"
     echo "  Accel:       $(detect_acceleration)"
@@ -580,12 +616,18 @@ run_openwave() {
     local root_options=""
     local kernel_append
     if ((SPLIT_DISKS)); then
-        kernel_append="root=/dev/vda ro rootfstype=ext4 init=/sbin/init security=selinux selinux=1 enforcing=1 mac80211_hwsim.radios=0 console=tty0 console=ttyS0,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
+        kernel_append="root=/dev/vda ro rootfstype=ext4 init=/sbin/init security=selinux selinux=1 enforcing=1 mac80211_hwsim.radios=0 console=tty0 console=$SERIAL_CONSOLE,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
         root_options=",readonly=on"
     else
-        kernel_append="root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 console=ttyS0,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
+        kernel_append="root=/dev/vda rw rootfstype=ext4 init=/init console=tty0 console=$SERIAL_CONSOLE,115200 loglevel=7 OPENWAVE_QEMU_POINTER=1"
     fi
     kernel_append+=" video=Virtual-1:${RESOLUTION}@60e OPENWAVE_DISPLAY_MODE=$RESOLUTION"
+
+    # The USB tablet must be found before init labels /dev: after that, SELinux refuses the kernel's
+    # request to create its node in /dev/input, and the pointer is dead for the whole session.
+    if [[ "$ARCH" == aarch64 ]]; then
+        kernel_append+=" rootdelay=2"
+    fi
 
     local diagnostics_args=()
     if [[ "$DIAGNOSTICS" == on ]]; then
@@ -620,9 +662,15 @@ run_openwave() {
         qmp_args=(-qmp "unix:$QMP_SOCKET,server=on,wait=off")
     fi
 
+    # As a native Wayland window, QEMU's GTK display can fail to create its OpenGL context, and the
+    # guest's 3D card then never answers ("timed out waiting for cap set 0"). Through X11 it works.
+    if [[ "$ARCH" == aarch64 && "$display" == gtk* && -n "${WAYLAND_DISPLAY:-}" && -n "${DISPLAY:-}" ]]; then
+        export GDK_BACKEND="${GDK_BACKEND:-x11}"
+    fi
+
     exec "$QEMU" \
         -name "OpenWave" \
-        -machine q35 \
+        -machine "$MACHINE" \
         "${accel_args[@]}" \
         -smp "$CPUS" \
         -m "$MEMORY" \

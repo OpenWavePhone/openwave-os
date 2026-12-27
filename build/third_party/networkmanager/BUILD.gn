@@ -1,0 +1,62 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("networkmanager") {
+  kind = "meson"
+  source_dir = "//third_party/NetworkManager"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/glib:glib_host($host_toolchain)" ]
+  }
+  package_deps = [
+    "//build/third_party/eudev",
+    "//build/third_party/glib",
+    "//build/third_party/libdbus",
+    "//build/third_party/libndp",
+    "//build/third_party/util-linux-libs",
+  ]
+  env = openwave_host_glib_env
+  configure_args = openwave_meson_args + [
+                     "--sysconfdir=/etc",
+                     "--localstatedir=/var",
+                     "-Druntime_dir=/run",
+                     "-Dsystemdsystemunitdir=no",
+                     "-Dudev_dir=no",
+                     "-Ddbus_conf_dir=/usr/share/dbus-1/system.d",
+                     "-Diptables=/usr/sbin/iptables",
+                     "-Dnft=/usr/sbin/nft",
+                     "-Ddnsmasq=/usr/sbin/dnsmasq",
+                     "-Dmodprobe=/usr/sbin/modprobe",
+                     "-Dsession_tracking=no",
+                     "-Dsession_tracking_consolekit=true",
+                     "-Dsuspend_resume=consolekit",
+                     "-Dpolkit=false",
+                     "-Dselinux=false",
+                     "-Dsystemd_journal=false",
+                     "-Dlibaudit=no",
+                     "-Dwifi=true",
+                     "-Dwext=true",
+                     "-Diwd=true",
+                     "-Dppp=false",
+                     "-Dmodem_manager=false",
+                     "-Dconcheck=false",
+                     "-Dovs=false",
+                     "-Dnmcli=false",
+                     "-Dnmtui=false",
+                     "-Dnm_cloud_setup=false",
+                     "-Difupdown=false",
+                     "-Dfirewalld_zone=false",
+                     "-Dintrospection=false",
+                     "-Dvapi=false",
+                     "-Ddocs=false",
+                     "-Dtests=no",
+                     "-Dlibpsl=false",
+                     "-Dcrypto=null",
+                     "-Dqt=false",
+                     "-Dreadline=none",
+                   ]
+  provides = [
+    "usr/include/libnm/NetworkManager.h",
+    "usr/lib64/libnm.so",
+    "usr/lib64/pkgconfig/libnm.pc",
+    "usr/sbin/NetworkManager",
+  ]
+}

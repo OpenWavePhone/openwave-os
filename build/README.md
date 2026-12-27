@@ -55,7 +55,7 @@ A toolchain change reruns the external packages (they list the `llvm.stage0` sta
 ## Open items for later stages
 
 - The sysroot defaults to `//toolchain/sysroot/<triple>` until Stage 4 builds one under the build directory. The tests install into `test-install/` instead, never into `toolchain/`.
-- `openwave_aarch64` is defined and its stage-0 check fails clearly while the compiler lacks the AArch64 backend; there is no AArch64 sysroot yet.
+- `openwave_aarch64`: see "ARM64" below for what has been built.
 - Depfile `walk` mode is expensive for very large trees (Qt); use `depfile_mode = "none"` plus explicit `inputs` there.
 
 ## Tests
@@ -80,6 +80,35 @@ out/gn/gn gen out/openwave-x86_64 && ninja -C out/openwave-x86_64
 
 `external_build` also accepts `in_place`, `no_build`, `install_target`, `destdir_variable`, `depfile_roots`, `create_if_missing` and the placeholders `@DESTDIR@`, `@WORK@`, `@SOURCE@` and `@BUILD@` (the `config.guess` triplet) in arguments. Builds run with the inherited compiler variables (`CC`, `CFLAGS`, `PKG_CONFIG_*`, ...) removed.
 
+## ARM64
+
+```
+out/gn/gn gen out/openwave-aarch64 --args='target_cpu="arm64" openwave_sysroot_mode="build" openwave_sdk="/path/to/sdk"'
+ninja -C out/openwave-aarch64 base_libs
+```
+
+- The target is `aarch64-unknown-openwave` and its loader is `/lib/ld-linux-aarch64.so.1`. The compiler needs `patches/llvm/openwave-llvm.patch` and the `AArch64` backend. `openwave_llvm_targets` is empty by default, which means the backend of `target_cpu`; name both (`"X86;AArch64"`) for one compiler that serves both.
+- There is no prebuilt ARM64 SDK, so use `openwave_sysroot_mode = "build"` with your own compiler. Building the runtime writes the ARM64 files into the SDK at `openwave_sdk`.
+- On an ARM64 computer the kernel's compiler, kernel.org LLVM 21.1.8 for `linux-aarch64`, is fetched like the x86_64 one.
+- The kernel adds `kernel-fragments/arm64.config`, for ARM virtual machines.
+- `openwave_build_base_services` (on for every target except x86_64) builds NetworkManager, libndp, iwd and Python from `third_party/`. The x86_64 build keeps taking them from `//rootfs` and the SDK. NetworkManager's options match the shipped 1.50.0.
+- `//rootfs` holds x86_64 programs. When the target is another processor, `scripts/assemble-openwave-rootfs.py` takes only its processor-independent files, and lists what it left out in the report under `unavailable_base_files` and `unavailable_bundles`.
+- Not available for ARM64: Ocean Browser (its engine has no recipe, so the whole app is left out), lxc/Waydroid, and ModemManager's plugins.
+- Packaging runs the target's own `rpmbuild`, so build the packages on a computer with the target's processor.
+- `./run-openwave --arch aarch64` starts the `virt` machine. Without a VirGL display device in QEMU, the guest renders in software. The boot tests are still x86-only.
+
+Built on an ARM64 computer on 2026-12-24: the compiler, glibc 2.44, libc++, `base_libs`, `graphics_libs`, `system_libs`, `android_display` (Qt 6.10.3, libhybris, the `hwcomposer` plugin) and the kernel. A QML window renders in software there, and the plugin loads. The kernel starts in QEMU's `virt` machine under KVM with a C++ program from this toolchain as its first process; SELinux, Landlock, Binder, `/dev/dma_heap/system`, virtio disk, display and touch input are there. OpenWave's SELinux policy was not loaded in that test. The shell, Settings, Phone, Photos, Calculator and Unarchiver are built, and the shell passes the 13 tests in `OceanLauncher/OceanLauncher/tests/wayland-session` natively. All of `userspace`, `system_stage`, `rootfs_stage` and the 8 `rpms` are built too; NetworkManager, iwd and Python start natively.
+
+The complete image (`disks`) was built and started on the same day with `openwave_android_display = false`, KVM, 1.6 GB of memory and SELinux enforcing. The home screen, Calculator, Settings, Files, Gallery and Phone open through appd and take pointer input. Drawing is in software, so an app takes 15 to 30 seconds to open, and 1.6 GB holds the shell and two apps; with three the kernel kills the shell, which then restarts. Not tested: sound, Wi-Fi, a phone, Unarchiver.
+
+With the host's GPU (`virtio-gpu-gl-pci`, VirGL) the same image opens each of those apps in about one second and holds all five in 1.6 GB. On Debian and Ubuntu that needs `qemu-system-modules-opengl` besides `qemu-system-arm`; without it `run-openwave` falls back to the 2D `virtio-gpu-pci`. QEMU's `screendump` cannot read a screen drawn by the GPU; use VNC.
+
+Image notes for an ARM64 computer:
+
+- `install-rpms.py` needs a host `rpm`; set `OPENWAVE_HOST_RPM`. The `rpm` in the target sysroot runs there through its own loader. `patchelf` is needed too.
+- In a user namespace that maps a single user, set `FAKEROOTDONTTRYCHOWN=1`.
+- Use `openwave_android_display = true` only for images that run on Android hardware: the shell then refuses any other display.
+
 ## Third-party packages (`//build/third_party`)
 
 - One `BUILD.gn` per package, using `sysroot_package` (`build/templates/package.gni`). In `build` mode it is an `external_build` that installs into the shared sysroot with a manifest. In `installed` mode it only checks that the `provides` paths exist in the SDK sysroot (stamp `stamps/<name>.installed`).
@@ -91,7 +120,7 @@ out/gn/gn gen out/openwave-x86_64 && ninja -C out/openwave-x86_64
 ### Graphics and system libraries
 
 - `//:graphics_libs`: expat (cmake), libdrm 2.4.134 (meson, all vendor drivers off), wayland 1.24 libraries (meson, `-Dscanner=false`) and Mesa (meson, patched copy of `//third_party/mesa` with `patches/mesa/*.patch`, virgl + softpipe, Wayland platform, heavy pool).
-- Wayland and Mesa need a *build-machine* `wayland-scanner`. `//build/host/wayland_scanner` builds it with the host compiler into the shared host root `//out/openwave-host` (`relocatable = true`: the prefix is the real install path, so its `.pc` file is correct), and the target packages find it through `PKG_CONFIG_PATH` (meson reads that variable only for build-machine lookups in a cross build). It is only built in `build` mode.
+- Wayland and Mesa need a *build-machine* `wayland-scanner`. `//build/host/wayland_scanner` builds it with the host compiler into the shared host root `//out/openwave-host` (`relocatable = true`: the prefix is the real install path, so its `.pc` file is correct), and the target packages find it through `PKG_CONFIG_PATH`, which the build driver also passes as `PKG_CONFIG_PATH_FOR_BUILD`, the only name meson reads for build-machine lookups in a cross build. It is only built in `build` mode.
 - `//:system_libs`: glib 2.86.3 (from the GStreamer subproject tree, the version the SDK carries; `third_party/glib` is 2.82.5), libdbus (client library only, as in the legacy script), eudev (libudev only), libgudev 238 (patched copy), libsepol and libselinux 3.11 (make, same variables as the legacy script).
 - Not converted: the SELinux policy compile that `scripts/steps/selinux.sh` runs after the libraries (needs the user's approval before every policy build), and `usr/share/openwave/build/mesa.json`, the record that `assemble-openwave-rootfs.py` verifies (Stage 7).
 - `patched_source` takes `autoreconf = "<subdirectory>"` for sources without a `configure` script (libhybris). It runs in the patched copy and needs `autoconf`, `automake` and `libtool` on the build computer.

@@ -35,6 +35,14 @@ bool valid_application_id(const std::string &id)
     return id.size() <= 128 && std::regex_match(id, id_pattern());
 }
 
+#if defined(__x86_64__)
+static constexpr const char *native_arch = "x86_64";
+#elif defined(__aarch64__)
+static constexpr const char *native_arch = "aarch64";
+#else
+#error "unsupported architecture"
+#endif
+
 std::vector<Violation> Policy::evaluate(const PackageInfo &info, Trust trust) const
 {
     std::vector<Violation> out;
@@ -45,7 +53,7 @@ std::vector<Violation> Policy::evaluate(const PackageInfo &info, Trust trust) co
     }
     const PackageClass klass = *info.klass;
     if (info.name.empty() || info.version.empty()) add(out, "identity", "the package has no name or version");
-    if (info.arch != "x86_64" && info.arch != "noarch") add(out, "arch", "architecture " + info.arch + " is not supported");
+    if (info.arch != native_arch && info.arch != "noarch") add(out, "arch", "architecture " + info.arch + " is not supported");
     if (info.os != "linux") add(out, "os", "operating system " + info.os + " is not supported");
     if (!info.scripts.empty()) {
         std::string names;

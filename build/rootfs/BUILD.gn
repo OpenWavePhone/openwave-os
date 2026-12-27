@@ -22,6 +22,12 @@ if (openwave_sysroot_mode == "build") {
     "com.openwave.phone",
     "openwave-phone-telephony",
   ]
+  if (openwave_build_base_services) {
+    _entries += [
+      "iwd",
+      "python",
+    ]
+  }
 
   action("rootfs_stage") {
 
@@ -37,6 +43,7 @@ if (openwave_sysroot_mode == "build") {
       "//build/third_party/busybox",
       "//build/third_party/ofono:phone_telephony",
       "//build/third_party/util-linux",
+      "//build/third_party:base_services",
       "//build/third_party:timezone",
       "//build/third_party:waydroid_host",
     ]
@@ -72,6 +79,7 @@ if (openwave_sysroot_mode == "build") {
       "//:userspace_libs",
       "//build/third_party:audio",
       "//build/third_party:base_libs",
+      "//build/third_party:base_services",
       "//build/third_party:bluetooth",
       "//build/third_party:graphics_libs",
       "//build/third_party:mdns",

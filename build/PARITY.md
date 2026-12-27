@@ -45,7 +45,7 @@ Written 2026-12-17. Nothing in the legacy flow was changed or deleted for this r
 2. The kernel has no GN target.
 3. The GN rootfs still takes content from the old `rootfs/`: Python, NetworkManager, iwd, the WPE engine, lxc and waydroid, firmware. `rootfs/` therefore cannot be deleted.
 4. Nothing checks that `third_party/` matches `scripts/sources.json`.
-5. aarch64 is defined but has no sysroot.
+5. aarch64: the programs for an image, except Ocean Browser and Waydroid, are built from source as of 2026-12-24; fonts, settings and other data still come from `rootfs/` (see "ARM64" in `build/README.md`). An image built this way starts in QEMU and runs the bundled apps.
 6. Not validated at runtime: real audio, real Wi-Fi, Bluetooth hardware, and the "no cable" and "connecting" Ethernet states.
 7. None of the GN work is committed. The tree is untracked except for the staged `build/gn` submodule.
 

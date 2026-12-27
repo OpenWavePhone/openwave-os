@@ -1,0 +1,13 @@
+Only x86 has sha1_process_block64_shaNI, so other processors must not compare with it.
+
+--- a/libbb/hash_md5_sha.c
++++ b/libbb/hash_md5_sha.c
+@@ -1312,7 +1312,7 @@
+ 
+ 	hash_size = 8;
+ 	if (ctx->process_block == sha1_process_block64
+-#if ENABLE_SHA1_HWACCEL
++#if ENABLE_SHA1_HWACCEL && defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+ 	 || ctx->process_block == sha1_process_block64_shaNI
+ #endif
+ 	) {

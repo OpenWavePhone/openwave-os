@@ -46,10 +46,18 @@ _make_args = [
   "CROSS_COMPILE=",
 ]
 
+if (openwave_sysroot_mode == "build") {
+  patched_source("busybox_source") {
+    source_dir = "//third_party/busybox-1.37.0"
+    patches = [ "//patches/busybox/0001-sha1-hwaccel-is-x86-only.patch" ]
+  }
+}
+
 stage_package("busybox_raw") {
   stage_name = "busybox-raw"
   kind = "make"
-  source_dir = "//third_party/busybox-1.37.0"
+  source_dir = "$root_build_dir/sources/busybox_source"
+  deps = [ ":busybox_source" ]
   destdir_variable = false
   seeds = [
     {
@@ -79,6 +87,9 @@ if (openwave_sysroot_mode == "build") {
       "--readelf=$openwave_sdk_dir/bin/llvm-readelf",
       "--stamp=stamps/busybox.staged",
     ]
+    if (openwave_arch == "aarch64") {
+      args += [ "--machine=AArch64" ]
+    }
     foreach(applet, _applets) {
       args += [ "--applet=$applet" ]
     }

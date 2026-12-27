@@ -1,0 +1,26 @@
+import("//build/third_party/target.gni")
+
+stage_package("iwd") {
+  kind = "autotools"
+  source_dir = "//third_party/iwd"
+  package_deps = [
+    "//build/third_party/ell",
+    "//build/third_party/libdbus",
+  ]
+  env = openwave_target_env
+  configure_args = openwave_autotools_args + [
+                     "--libexecdir=/usr/libexec",
+                     "--sysconfdir=/etc",
+                     "--localstatedir=/var",
+                     "--with-dbus-datadir=/usr/share",
+                     "--enable-external-ell",
+                     "--disable-client",
+                     "--disable-monitor",
+                     "--disable-manual-pages",
+                     "--disable-systemd-service",
+                   ]
+  provides = [
+    "usr/libexec/iwd",
+    "usr/share/dbus-1/system.d/iwd-dbus.conf",
+  ]
+}

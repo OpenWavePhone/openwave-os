@@ -18,6 +18,11 @@ action("openwave_sdk_headers") {
   ]
 }
 
+_libnm_sysroot = "$openwave_sdk_dir/sysroot/$openwave_triple"
+if (openwave_build_base_services) {
+  _libnm_sysroot = openwave_sysroot_dir
+}
+
 stage_package("openwave_sdk") {
   stage_name = "openwave-sdk"
   kind = "cmake"
@@ -34,6 +39,9 @@ stage_package("openwave_sdk") {
     "//build/third_party/libxml2",
     "//build/third_party/qt",
   ]
+  if (openwave_build_base_services) {
+    package_deps += [ "//build/third_party/networkmanager" ]
+  }
   env = [
     "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
     "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
@@ -47,9 +55,9 @@ stage_package("openwave_sdk") {
   symlinks = [
     "sysroot/$openwave_triple/usr/include/glib-2.0=$openwave_sysroot_dir/usr/include/glib-2.0",
     "sysroot/$openwave_triple/usr/lib64/glib-2.0=$openwave_sysroot_dir/usr/lib64/glib-2.0",
-    "sysroot/$openwave_triple/usr/include/libnm=$openwave_sdk_dir/sysroot/$openwave_triple/usr/include/libnm",
-    "sysroot/$openwave_triple/usr/lib64/libnm.so=$openwave_sdk_dir/sysroot/$openwave_triple/usr/lib64/libnm.so",
-    "sysroot/$openwave_triple/usr/lib64/libnm.so.0=$openwave_sdk_dir/sysroot/$openwave_triple/usr/lib64/libnm.so.0",
+    "sysroot/$openwave_triple/usr/include/libnm=$_libnm_sysroot/usr/include/libnm",
+    "sysroot/$openwave_triple/usr/lib64/libnm.so=$_libnm_sysroot/usr/lib64/libnm.so",
+    "sysroot/$openwave_triple/usr/lib64/libnm.so.0=$_libnm_sysroot/usr/lib64/libnm.so.0",
   ]
   provides = [
     "lib/cmake/OpenWaveSDK/OpenWaveSDKConfig.cmake",

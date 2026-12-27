@@ -11,6 +11,7 @@ if (openwave_sysroot_mode == "build") {
         "set(CMAKE_PREFIX_PATH \"\${CMAKE_SYSROOT}/usr\")",
         "set(QT_HOST_PATH \"$openwave_host_root_dir/qt\" CACHE PATH \"Native Qt tools\" FORCE)",
         "set(QT_HOST_PATH_CMAKE_DIR \"$openwave_host_root_dir/qt/lib/cmake\" CACHE PATH \"Native Qt cmake\" FORCE)",
+        "set(WaylandScanner_EXECUTABLE \"$openwave_host_root_dir/bin/wayland-scanner\" CACHE FILEPATH \"Native scanner\" FORCE)",
       ])
 }
 

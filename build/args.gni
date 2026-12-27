@@ -3,7 +3,7 @@ declare_args() {
   openwave_sysroot_mode = "installed"
   openwave_clang_version = "23"
   openwave_runtime_install_dir = ""
-  openwave_llvm_targets = "X86"
+  openwave_llvm_targets = ""
   openwave_llvm_source = "//llvm-project"
   openwave_llvm_build_dir = ""
   openwave_llvm_apply_patch = true
@@ -28,6 +28,7 @@ declare_args() {
   openwave_timezone = "Europe/Istanbul"
   openwave_rpm_release = "1"
   openwave_android_display = false
+  openwave_build_base_services = target_cpu != "x64"
   openwave_image_size = "3G"
   openwave_data_size = "16G"
   openwave_image_min_free_gb = 12

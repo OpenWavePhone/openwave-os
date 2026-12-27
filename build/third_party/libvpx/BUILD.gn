@@ -1,6 +1,12 @@
 import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
+if (openwave_arch == "x86_64") {
+  _vpx_target = "x86_64-linux-gcc"
+} else {
+  _vpx_target = "arm64-linux-gcc"
+}
+
 sysroot_package("libvpx") {
   kind = "autotools"
   source_dir = "//third_party/libvpx"
@@ -16,7 +22,7 @@ sysroot_package("libvpx") {
     "PATH=$openwave_host_root_dir/nasm/bin:@PATH@",
   ]
   configure_args = [
-    "--target=$openwave_arch-linux-gcc",
+    "--target=$_vpx_target",
     "--libdir=/usr/lib64",
     "--enable-shared",
     "--disable-static",

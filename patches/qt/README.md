@@ -5,4 +5,7 @@ Qt 6.10.3 uses `std::multimap::find` for that, and the toolchain's libc++ 23 can
 so removal silently fails and the Wayland compositor keeps pointers to destroyed windows.
 Qt 6.11.1 fixes the same function (QTBUG-145621).
 
-`//build/host/qt_source` applies it to a copy of the Qt source before the GN Qt builds.
+`qtbase-qsimd-stdlib.patch` includes `<stdlib.h>` for `getenv` in `qsimd.cpp`. On x86_64 another header
+brings it in; on ARM64 with libc++ nothing does, and the file does not compile.
+
+`//build/host/qt_source` applies them to a copy of the Qt source before the GN Qt builds.

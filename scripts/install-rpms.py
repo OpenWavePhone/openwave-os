@@ -10,6 +10,7 @@ Scriptlets are skipped; vendor enablement ships as symlinks inside the packages.
 """
 import argparse
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ DBPATH = '/usr/lib/sysimage/rpm'
 def tools(host):
     environment = dict(os.environ)
     if host:
-        library = host / 'usr/lib/x86_64-linux-gnu'
+        library = host / f'usr/lib/{platform.machine()}-linux-gnu'
         environment.update(PATH=f'{host}/usr/bin:' + environment['PATH'],
                            LD_LIBRARY_PATH=f'{library}:' + environment.get('LD_LIBRARY_PATH', ''),
                            RPM_CONFIGDIR=str(host / 'usr/lib/rpm'))

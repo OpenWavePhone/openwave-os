@@ -1,8 +1,16 @@
 import("//build/third_party/target.gni")
 
+if (openwave_sysroot_mode == "build") {
+  patched_source("mpg123_source") {
+    source_dir = "//third_party/mpg123-1.33.7"
+    patches = [ "//patches/mpg123/0001-arm64-has-an-fpu.patch" ]
+  }
+}
+
 sysroot_package("mpg123") {
   kind = "cmake"
-  source_dir = "//third_party/mpg123-1.33.7/ports/cmake"
+  source_dir = "$root_build_dir/sources/mpg123_source/ports/cmake"
+  deps = [ ":mpg123_source" ]
   configure_args = openwave_cmake_args + [
                      "-DBUILD_SHARED_LIBS=ON",
                      "-DBUILD_LIBOUT123=OFF",

@@ -105,7 +105,7 @@ class Build:
         ofono = source / 'ofono'
         machine = subprocess.check_output(['cc', '-dumpmachine'], text=True).strip()
         self.run('ofono', ['./bootstrap'], ofono)
-        self.run('ofono', ['./configure', '--host=x86_64-openwave-linux-gnu', f'--build={machine}', '--prefix=/usr',
+        self.run('ofono', ['./configure', f'--host={self.arguments.triple.split("-")[0]}-openwave-linux-gnu', f'--build={machine}', '--prefix=/usr',
                            f'--libdir={self.bundle}/lib64', f'--sbindir={self.bundle}/sbin', '--sysconfdir=/etc',
                            '--localstatedir=/var', '--with-systemdunitdir=/usr/lib/systemd/system',
                            '--with-dbusconfdir=/usr/share', f'CC={self.compiler}', 'DBUS_GLIB_CFLAGS= ',

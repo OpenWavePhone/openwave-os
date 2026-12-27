@@ -57,6 +57,18 @@ group("bluetooth") {
   ]
 }
 
+group("base_services") {
+  deps = []
+  if (openwave_build_base_services) {
+    deps += [
+      "//build/third_party/iwd",
+      "//build/third_party/libndp",
+      "//build/third_party/networkmanager",
+      "//build/third_party/python",
+    ]
+  }
+}
+
 group("mdns") {
   deps = [
     "//build/third_party/avahi",
@@ -148,4 +160,3 @@ group("selinux") {
 group("wpe_adapter") {
   deps = [ "//build/third_party/wpe-qt-adapter" ]
 }
-

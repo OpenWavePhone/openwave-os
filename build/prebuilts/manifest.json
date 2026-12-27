@@ -28,7 +28,7 @@
           "url": "https://www.kernel.org/pub/tools/llvm/files/llvm-21.1.8-aarch64.tar.gz",
           "sha256": "9f2bd06eab5f34e515086300a507a1c1aebc39fcc6c7fcc449e439538b220b56",
           "format": "tar.gz",
-          "note": "checksum copied from kernel.org sha256sums.asc; never downloaded or run (no aarch64 host available)"
+          "note": "checksum copied from kernel.org sha256sums.asc; downloaded, verified and run on an aarch64 host on 2026-12-23"
         }
       ]
     },

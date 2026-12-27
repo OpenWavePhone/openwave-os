@@ -1,0 +1,35 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+stage_package("python") {
+  kind = "autotools"
+  source_dir = "//third_party/cpython-3.14.9"
+  package_deps = [
+    "//build/third_party/expat",
+    "//build/third_party/libffi",
+    "//build/third_party/openssl",
+    "//build/third_party/sqlite3",
+    "//build/third_party/util-linux-libs",
+    "//build/third_party/zlib",
+  ]
+  env = openwave_target_env + [
+          "ac_cv_buggy_getaddrinfo=no",
+          "ac_cv_file__dev_ptmx=yes",
+          "ac_cv_file__dev_ptc=no",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--build=$openwave_host_arch-linux-gnu",
+                     "--with-platlibdir=lib64",
+                     "--enable-shared",
+                     "--with-system-expat",
+                     "--with-openssl=$openwave_sysroot_dir/usr",
+                     "--without-ensurepip",
+                     "--disable-test-modules",
+                     "--with-build-python=/usr/bin/python3",
+                   ]
+  provides = [
+    "usr/bin/python3.14",
+    "usr/lib64/libpython3.14.so.1.0",
+    "usr/lib64/python3.14/encodings/__init__.py",
+  ]
+}

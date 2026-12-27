@@ -3,6 +3,9 @@ import("//build/third_party/target.gni")
 sysroot_package("alsa-lib") {
   kind = "autotools"
   source_dir = "//third_party/alsa-lib"
+
+  # Its build links headers into the source tree.
+  copy_source = true
   env = openwave_target_env
   configure_args = openwave_autotools_args + [
                      "--disable-static",

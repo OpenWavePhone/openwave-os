@@ -1,0 +1,10 @@
+--- a/qtbase/src/corelib/global/qsimd.cpp
++++ b/qtbase/src/corelib/global/qsimd.cpp
+@@ -10,6 +10,7 @@
+ #include "qalgorithms.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #if defined(QT_NO_DEBUG) && !defined(NDEBUG)

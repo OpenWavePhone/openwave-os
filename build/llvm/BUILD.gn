@@ -6,6 +6,12 @@ _sdk = openwave_sdk_dir
 
 if (openwave_llvm_mode == "source") {
   _build_dir = rebase_path("$root_build_dir/llvm-build", "")
+  _targets = openwave_llvm_targets
+  if (_targets == "" && openwave_arch == "x86_64") {
+    _targets = "X86"
+  } else if (_targets == "") {
+    _targets = "AArch64"
+  }
   if (openwave_llvm_build_dir != "") {
     _build_dir = rebase_path(openwave_llvm_build_dir, "")
   }
@@ -41,7 +47,7 @@ if (openwave_llvm_mode == "source") {
       "--source=" + rebase_path(openwave_llvm_source, ""),
       "--build-dir=$_build_dir",
       "--sdk=$_sdk",
-      "--targets=$openwave_llvm_targets",
+      "--targets=$_targets",
       "--host-cc=$openwave_host_cc",
       "--host-cxx=$openwave_host_cxx",
       "--jobs=$openwave_jobs",

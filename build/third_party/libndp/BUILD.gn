@@ -1,0 +1,19 @@
+import("//build/third_party/target.gni")
+
+sysroot_package("libndp") {
+  kind = "autotools"
+  source_dir = "//third_party/libndp"
+  env = openwave_target_env + [
+          "CFLAGS=-O2 -fPIC",
+          "LDFLAGS=-fuse-ld=lld -rtlib=compiler-rt",
+        ]
+  configure_args = openwave_autotools_args + [
+                     "--enable-shared",
+                     "--disable-static",
+                   ]
+  provides = [
+    "usr/include/ndp.h",
+    "usr/lib64/libndp.so",
+    "usr/lib64/pkgconfig/libndp.pc",
+  ]
+}

@@ -1,4 +1,4 @@
-"""Make staged x86_64 libraries visible to the target loader's default search."""
+"""Make staged libraries visible to the target loader's default search."""
 import hashlib
 import os
 from pathlib import Path
@@ -7,6 +7,8 @@ import shutil
 import subprocess
 
 TARGET = 'x86_64-unknown-openwave'
+MACHINES = {'x86_64': b'\x3e\x00', 'aarch64': b'\xb7\x00'}
+LOADERS = {'x86_64': '/lib64/ld-linux-x86-64.so.2', 'aarch64': '/lib/ld-linux-aarch64.so.1'}
 
 
 def guest_path(root, path):
@@ -52,14 +54,20 @@ def elf_header(path):
         return stream.read(20)
 
 
-def x86_64_elf(path):
+def architecture(target):
+    arch = target.split('-')[0]
+    if target != f'{arch}-unknown-openwave' or arch not in MACHINES:
+        raise RuntimeError(f'Unsupported target: {target}')
+    return arch
+
+
+def target_elf(path, target=TARGET):
     header = elf_header(path)
-    return header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\x3e\x00'
+    return header[:6] == b'\x7fELF\x02\x01' and header[18:20] == MACHINES[architecture(target)]
 
 
 def library_aliases(root, target=TARGET):
-    if target != TARGET:
-        raise RuntimeError('Default loader aliases currently support x86_64 only')
+    arch = architecture(target)
     root = Path(root).absolute()
     for relative in ('lib', 'lib64', 'usr/lib', 'usr/lib64'):
         directory_path(root, relative)
@@ -77,8 +85,8 @@ def library_aliases(root, target=TARGET):
             header = elf_header(resolved)
             if header[:4] != b'\x7fELF':
                 continue  # Linker scripts are not runtime DSOs.
-            if not x86_64_elf(resolved) or header[16:18] != b'\x03\x00':
-                raise RuntimeError(f'Expected an x86_64 shared library: {entry}')
+            if not target_elf(resolved, target) or header[16:18] != b'\x03\x00':
+                raise RuntimeError(f'Expected an {arch} shared library: {entry}')
             digest = hashlib.sha256(resolved.read_bytes()).digest()
             if entry.name in candidates and candidates[entry.name][1] != digest:
                 raise RuntimeError(f'Conflicting runtime library: {entry.name}')
@@ -122,13 +130,14 @@ def guest_runner(root):
     raise RuntimeError('Loader verification requires host bwrap, unshare/chroot, or sudo/chroot')
 
 
-def loader_list(root, program):
+def loader_list(root, program, target=TARGET):
     """Run the target loader inside the guest root, with no environment override."""
     root = Path(root).absolute()
-    loader = guest_path(root, '/lib64/ld-linux-x86-64.so.2')
+    arch = architecture(target)
+    loader = guest_path(root, LOADERS[arch])
     executable = guest_path(root, program)
-    if not x86_64_elf(loader) or not x86_64_elf(executable):
-        raise RuntimeError(f'Missing x86_64 loader or executable: {program}')
+    if not target_elf(loader, target) or not target_elf(executable, target):
+        raise RuntimeError(f'Missing {arch} loader or executable: {program}')
     env = {key: value for key, value in os.environ.items()
            if not key.startswith('LD_') and key != 'GLIBC_TUNABLES'}
     # Set LD_* only inside the guest, after the host tools have started. glibc
@@ -142,7 +151,7 @@ def loader_list(root, program):
         'LD_TRACE_LOADED_OBJECTS=1',
         'LD_WARN=1',
         'LD_BIND_NOW=1',
-        '/lib64/ld-linux-x86-64.so.2',
+        LOADERS[arch],
         '--inhibit-cache',
         program,
     ]
@@ -167,8 +176,10 @@ def loader_list(root, program):
     return result.stdout + result.stderr
 
 
-def verify_core_loader(root):
+def verify_core_loader(root, target=TARGET, installed_later=()):
+    """Check the programs OpenWave starts with. The image step checks again, with nothing left out."""
     programs = {'/bin/busybox', '/usr/bin/dbus-daemon', '/usr/bin/gdbus', '/usr/bin/mount', '/usr/bin/umount'}
+    programs -= {'/' + program for program in installed_later}
     for name in ('systemd', 'systemd-udevd', 'systemd-journald', 'systemd-logind', 'systemd-tmpfiles'):
         if (root / 'usr/lib/systemd' / name).is_file():
             programs.add('/usr/lib/systemd/' + name)
@@ -177,10 +188,10 @@ def verify_core_loader(root):
             programs.add('/usr/bin/' + name)
     for relative in ('System/Services', 'System/Applications'):
         for path in (root / relative).rglob('*'):
-            if os.access(path, os.X_OK) and x86_64_elf(path):
+            if os.access(path, os.X_OK) and target_elf(path, target):
                 programs.add('/' + path.relative_to(root).as_posix())
     for program in sorted(programs):
-        trace = loader_list(root, program)
+        trace = loader_list(root, program, target)
         for line in trace.splitlines():
             if 'no version information available' in line:
                 print(f'Loader warning: {line}')

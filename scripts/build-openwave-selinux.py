@@ -202,8 +202,11 @@ def prepare_stage_etc(stage):
 
 
 def build(sdk, triple, stage, output):
+    sysroot = sdk / 'sysroot' / triple
+    if not sysroot.is_dir() and os.environ.get('OPENWAVE_SYSTEMD_SYSROOT'):
+        sysroot = Path(os.environ['OPENWAVE_SYSTEMD_SYSROOT'])
     for name in ('libselinux.so.1', 'libsepol.so.2'):
-        if not (sdk / 'sysroot' / triple / 'usr/lib64' / name).is_file():
+        if not (sysroot / 'usr/lib64' / name).is_file():
             raise SystemExit('Missing target SELinux libraries: run ./build-openwave selinux first')
     sepol = ROOT / 'third_party/libsepol-3.11'
     if not (sepol / 'src/Makefile').is_file():

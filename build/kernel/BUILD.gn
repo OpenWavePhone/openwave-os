@@ -2,7 +2,13 @@ import("//build/paths.gni")
 
 _patches = [ "//patches/linux/0001-mac80211_hwsim-accept-empty-tx-info.patch" ]
 
-_inputs = [ openwave_kernel_config ] + _patches + openwave_kernel_fragments
+_fragments = openwave_kernel_fragments
+if (openwave_arch == "aarch64") {
+  # kernel.config is an x86 one. Shared options carry over; these are the devices of virtual ARM boards.
+  _fragments += [ "//kernel-fragments/arm64.config" ]
+}
+
+_inputs = [ openwave_kernel_config ] + _patches + _fragments
 
 _common = [
   "--source=" + rebase_path(openwave_kernel_source, ""),
@@ -18,7 +24,7 @@ foreach(_patch, _patches) {
   _common += [ "--patch=" + rebase_path(_patch, "") ]
 }
 
-foreach(_fragment, openwave_kernel_fragments) {
+foreach(_fragment, _fragments) {
   _common += [ "--fragment=" + rebase_path(_fragment, "") ]
 }
 

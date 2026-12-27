@@ -4,15 +4,15 @@
 commit `85ac560262434c9ccfc0c183ec22d4138ed647fb` from
 `https://github.com/llvm/llvm-project.git`.
 
-The patch contains nine modified files and the two new
+The patch contains ten modified files and the two new
 `clang/lib/Driver/ToolChains/OpenWave.{cpp,h}` files. It preserves the source
 bytes, including existing formatting edits and trailing whitespace.
 
-The changes provide the `openwave` OS triple, x86_64 Clang target definitions,
+The changes provide the `openwave` OS triple, x86_64 and aarch64 Clang target definitions,
 driver registration, the OpenWave linker/sysroot implementation, and x86 stack
 protector TLS handling. The existing stack-protector and Triple tests are also
 included. The toolchain selects LLD, compiler-rt, libc++, libc++abi and the
-`/lib64/ld-linux-x86-64.so.2` dynamic loader.
+`/lib64/ld-linux-x86-64.so.2` or `/lib/ld-linux-aarch64.so.1` dynamic loader.
 
 ## Apply
 

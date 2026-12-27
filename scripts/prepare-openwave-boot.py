@@ -17,7 +17,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from openwave_runtime_loader import library_aliases, verify_core_loader
+from openwave_runtime_loader import MACHINES, architecture, library_aliases, verify_core_loader
 from openwave_graphics_runtime import verify_mesa_runtime
 
 
@@ -47,15 +47,16 @@ def guest_path(root, path):
     return root.joinpath(*parts)
 
 
-def validate(root):
+def validate(root, target):
+    arch = architecture(target)
     for name in ('bin/busybox', 'bin/sh', 'usr/bin/mount', 'usr/bin/umount'):
         path = guest_path(root, name)
         if not path.is_file() or not os.access(path, os.X_OK):
             raise RuntimeError(f'Missing target prerequisite: /{name}')
         with path.open('rb') as stream:
             header = stream.read(20)
-        if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
-            raise RuntimeError(f'Expected an x86_64 target ELF: /{name}')
+        if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != MACHINES[arch]:
+            raise RuntimeError(f'Expected an {arch} target ELF: /{name}')
 
 
 def runtime_root(path):
@@ -207,15 +208,16 @@ def main():
     parser.add_argument('--target', default='x86_64-unknown-openwave')
     args = parser.parse_args()
     root, sdk = runtime_root(args.rootfs), args.sdk.resolve(strict=True)
-    if args.target != 'x86_64-unknown-openwave':
-        parser.error('boot image integration currently supports x86_64 only')
-    validate(root)
+    validate(root, args.target)
     verify_mesa_runtime(root)
     prepare_layout(root)
     output = Path(os.environ.get('OPENWAVE_BOOT_BUILD', ROOT / 'out/boot-build')) / args.target
     output.mkdir(parents=True, exist_ok=True)
+    sysroot = sdk / 'sysroot' / args.target
+    if not sysroot.is_dir() and os.environ.get('OPENWAVE_SYSTEMD_SYSROOT'):
+        sysroot = Path(os.environ['OPENWAVE_SYSTEMD_SYSROOT']).resolve(strict=True)
     common = [str(sdk / 'bin/clang'), '--target=' + args.target,
-              '--sysroot=' + str(sdk / 'sysroot' / args.target),
+              '--sysroot=' + str(sysroot),
               '-O2', '-Wall', '-Wextra', '-Werror',
               '-I' + str(ROOT / 'userspace/security/selinux')]
     subprocess.run(common + [str(ROOT / 'userspace/boot/runtime-check.c'), '-lselinux',
@@ -270,7 +272,7 @@ def main():
     policy.prune_stale_policies(root / 'etc/selinux/openwave/policy')
     policy.verify(root, args.target)
     aliases = library_aliases(root, args.target)
-    count = verify_core_loader(root)
+    count = verify_core_loader(root, args.target)
     print(f'Loader defaults: {len(aliases)} aliases added; {count} core ELF programs checked')
 
 

@@ -5,7 +5,7 @@ stage_package("browser_engine_launcher") {
   kind = "cmake"
   source_dir = "//build/userspace/browser-engine"
   prefix = "/usr"
-  toolchain_file = "$root_build_dir/cross/openwave-x86_64.cmake"
+  toolchain_file = "$root_build_dir/cross/openwave-$openwave_arch.cmake"
   deps = [ "//build/userspace/sdk:openwave_sdk" ]
   inputs = [ "//OceanLauncher/OceanBrowser/Web/launcher/engine-launcher.c" ]
   configure_args = [

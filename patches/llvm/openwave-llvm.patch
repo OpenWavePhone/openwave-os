@@ -1,8 +1,18 @@
 diff --git a/clang/lib/Basic/Targets.cpp b/clang/lib/Basic/Targets.cpp
-index 8c01cfca8..9a67c8568 100644
+index 8c01cfca8..34033eaa5 100644
 --- a/clang/lib/Basic/Targets.cpp
 +++ b/clang/lib/Basic/Targets.cpp
-@@ -631,21 +631,29 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
+@@ -176,6 +176,9 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
+     case llvm::Triple::OpenBSD:
+       return std::make_unique<OpenBSDTargetInfo<AArch64leTargetInfo>>(Triple,
+                                                                       Opts);
++    case llvm::Triple::OpenWave:
++      return std::make_unique<OpenWaveTargetInfo<AArch64leTargetInfo>>(Triple,
++                                                                       Opts);
+     case llvm::Triple::Hurd:
+       return std::make_unique<HurdTargetInfo<AArch64leTargetInfo>>(Triple,
+                                                                    Opts);
+@@ -631,21 +634,29 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
      }
  
    case llvm::Triple::x86_64:
@@ -1069,10 +1079,10 @@ index e606cdc4c..3da0e5296 100644
        TC = std::make_unique<toolchains::Managarm>(*this, Target, Args);
        break;
 diff --git a/llvm/include/llvm/TargetParser/Triple.h b/llvm/include/llvm/TargetParser/Triple.h
-index d819c4975..2f2e049d9 100644
+index c5af23252..4ddf3a5e1 100644
 --- a/llvm/include/llvm/TargetParser/Triple.h
 +++ b/llvm/include/llvm/TargetParser/Triple.h
-@@ -347,6 +347,7 @@ public:
+@@ -349,6 +349,7 @@ public:
      Firmware,
      QURT,
      H2,
@@ -1080,7 +1090,7 @@ index d819c4975..2f2e049d9 100644
      LastOSType = H2
    };
    enum EnvironmentType {
-@@ -742,6 +743,8 @@ public:
+@@ -744,6 +745,8 @@ public:
  
    bool isOSOpenBSD() const { return getOS() == Triple::OpenBSD; }
  
@@ -1089,6 +1099,20 @@ index d819c4975..2f2e049d9 100644
    bool isOSFreeBSD() const { return getOS() == Triple::FreeBSD; }
  
    bool isOSFuchsia() const { return getOS() == Triple::Fuchsia; }
+diff --git a/llvm/lib/Target/AArch64/AArch64RegisterInfo.cpp b/llvm/lib/Target/AArch64/AArch64RegisterInfo.cpp
+index edca3e94a..a90343132 100644
+--- a/llvm/lib/Target/AArch64/AArch64RegisterInfo.cpp
++++ b/llvm/lib/Target/AArch64/AArch64RegisterInfo.cpp
+@@ -322,7 +322,8 @@ AArch64RegisterInfo::getCallPreservedMask(const MachineFunction &MF,
+ 
+ const uint32_t *AArch64RegisterInfo::getCustomEHPadPreservedMask(
+     const MachineFunction &MF) const {
+-  if (MF.getSubtarget<AArch64Subtarget>().isTargetLinux())
++  const auto &ST = MF.getSubtarget<AArch64Subtarget>();
++  if (ST.isTargetLinux() || ST.getTargetTriple().isOSOpenWave())
+     return CSR_AArch64_AAPCS_RegMask;
+ 
+   return nullptr;
 diff --git a/llvm/lib/Target/X86/X86ISelLoweringCall.cpp b/llvm/lib/Target/X86/X86ISelLoweringCall.cpp
 index 8f14198cf..84e8cd4dc 100644
 --- a/llvm/lib/Target/X86/X86ISelLoweringCall.cpp
@@ -1104,10 +1128,10 @@ index 8f14198cf..84e8cd4dc 100644
  
  static Constant* SegmentOffset(IRBuilderBase &IRB,
 diff --git a/llvm/lib/TargetParser/Triple.cpp b/llvm/lib/TargetParser/Triple.cpp
-index 356782c1f..dded20052 100644
+index 2e4fe7ce7..1bf0dfe44 100644
 --- a/llvm/lib/TargetParser/Triple.cpp
 +++ b/llvm/lib/TargetParser/Triple.cpp
-@@ -435,6 +435,8 @@ StringRef Triple::getOSTypeName(OSType Kind) {
+@@ -437,6 +437,8 @@ StringRef Triple::getOSTypeName(OSType Kind) {
    switch (Kind) {
    case UnknownOS:
      return "unknown";
@@ -1116,7 +1140,7 @@ index 356782c1f..dded20052 100644
  #define TRIPLE_OS(Enum, Name)                                                  \
    case Enum:                                                                   \
      return Name;
-@@ -746,6 +748,7 @@ static Triple::VendorType parseVendor(StringRef VendorName) {
+@@ -749,6 +751,7 @@ static Triple::VendorType parseVendor(StringRef VendorName) {
  
  static Triple::OSType parseOS(StringRef OSName) {
    return StringSwitch<Triple::OSType>(OSName)
@@ -1137,10 +1161,10 @@ index 4ba0302cf..5ff5885a7 100644
  ; RUN: llc -mtriple=i386-linux-android < %s -o - | FileCheck --check-prefix=I386-TLS %s
  ; RUN: llc -mtriple=x86_64-linux-android < %s -o - | FileCheck --check-prefix=X64-TLS %s
 diff --git a/llvm/unittests/TargetParser/TripleTest.cpp b/llvm/unittests/TargetParser/TripleTest.cpp
-index cfe3bc6ab..91e67673e 100644
+index cfe3bc6ab..5abde398b 100644
 --- a/llvm/unittests/TargetParser/TripleTest.cpp
 +++ b/llvm/unittests/TargetParser/TripleTest.cpp
-@@ -3760,4 +3760,14 @@ TEST(DataLayoutTest, CheriRISCV32) {
+@@ -3760,4 +3760,19 @@ TEST(DataLayoutTest, CheriRISCV32) {
                testing::HasSubstr("A200-P200-G200"));
  }
  
@@ -1152,15 +1176,20 @@ index cfe3bc6ab..91e67673e 100644
 +  EXPECT_EQ(Triple::OpenWave, T.getOS());
 +  EXPECT_TRUE(T.isOSOpenWave());
 +  EXPECT_EQ("openwave", Triple::getOSTypeName(T.getOS()));
++
++  T = Triple("aarch64-unknown-openwave");
++  EXPECT_EQ(Triple::aarch64, T.getArch());
++  EXPECT_EQ(Triple::OpenWave, T.getOS());
++  EXPECT_TRUE(T.isOSOpenWave());
 +}
 +
  } // end anonymous namespace
 diff --git a/clang/lib/Driver/ToolChains/OpenWave.cpp b/clang/lib/Driver/ToolChains/OpenWave.cpp
 new file mode 100644
-index 000000000..8e66747f7
+index 000000000..4ac27277d
 --- /dev/null
 +++ b/clang/lib/Driver/ToolChains/OpenWave.cpp
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,382 @@
 +#include "OpenWave.h"
 +#include "clang/Driver/CommonArgs.h"
 +
@@ -1284,7 +1313,9 @@ index 000000000..8e66747f7
 +      !IsRelocatable) {
 +    CmdArgs.push_back("-dynamic-linker");
 +    CmdArgs.push_back(
-+        "/lib64/ld-linux-x86-64.so.2");
++        TC.getArch() == llvm::Triple::aarch64
++            ? "/lib/ld-linux-aarch64.so.1"
++            : "/lib64/ld-linux-x86-64.so.2");
 +  }
 +
 +  if (Args.hasArg(options::OPT_rdynamic))

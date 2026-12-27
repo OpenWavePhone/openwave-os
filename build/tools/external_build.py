@@ -13,7 +13,7 @@ SKIPPED_FILES = {'.wraplock'}
 CLEAN_ENVIRONMENT = ('CC', 'CXX', 'AR', 'AS', 'LD', 'NM', 'RANLIB', 'STRIP', 'CFLAGS', 'CXXFLAGS',
                      'CPPFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH',
                      'CMAKE_TOOLCHAIN_FILE', 'CMAKE_PREFIX_PATH', 'PKG_CONFIG_PATH',
-                     'PKG_CONFIG_SYSROOT_DIR', 'PKG_CONFIG_LIBDIR', 'LLVM', 'DESTDIR',
+                     'PKG_CONFIG_PATH_FOR_BUILD', 'PKG_CONFIG_SYSROOT_DIR', 'PKG_CONFIG_LIBDIR', 'LLVM', 'DESTDIR',
                      'LD_LIBRARY_PATH')
 
 
@@ -85,11 +85,22 @@ def run(command, log, cwd=None, env=None):
         raise SystemExit(f'{command[0]} failed ({result.returncode}); full log: {log}')
 
 
+def is_object(path):
+    """make would take an object left in the source tree as up to date, whatever it was compiled for."""
+    if path.suffix not in ('.o', '.lo'):
+        return False
+    with open(path, 'rb') as stream:
+        head = stream.read(64)
+    return head.startswith(b'\x7fELF') or b'libtool object file' in head
+
+
 def sync_tree(source, destination, record):
     destination.mkdir(parents=True, exist_ok=True)
     previous = set(read_json(record) or [])
     current = set()
     for path in source_files(source):
+        if is_object(path):
+            continue
         relative = path.relative_to(source).as_posix()
         current.add(relative)
         target = destination / relative
@@ -143,6 +154,9 @@ def environment(arguments, expand):
     for item in arguments.env:
         key, _, value = expand(item).partition('=')
         result[key] = value
+    # In a cross build meson looks for build-machine tools in this variable only.
+    if arguments.kind == 'meson' and 'PKG_CONFIG_PATH' in result:
+        result.setdefault('PKG_CONFIG_PATH_FOR_BUILD', result['PKG_CONFIG_PATH'])
     return result
 
 
@@ -192,6 +206,7 @@ def configure(arguments, work, source, env, log, expand):
             command.append(f'--cross-file={arguments.toolchain_file}')
         run(command + configure_args, log, env=env)
     elif arguments.kind == 'autotools':
+        build = build_directory(arguments, work, source)
         build.mkdir(parents=True, exist_ok=True)
         run([source / arguments.configure_script, f'--prefix={arguments.prefix}'] + configure_args,
             log, cwd=build, env=env)

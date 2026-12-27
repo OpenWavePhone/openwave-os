@@ -9,7 +9,7 @@ index e7dbd9fb9e..2f5a04c5e8 100644
 +
 +
 +ifneq ($(findstring clang,$(CC)),)
-+ifneq ($(findstring x86_64-unknown-openwave,$(CC)),)
++ifneq ($(findstring -unknown-openwave,$(CC)),)
 ++prector = `$(CC) $(sysdep-LDFLAGS) --print-file-name=clang_rt.crtbegin.o`
 ++postctor = `$(CC) $(sysdep-LDFLAGS) --print-file-name=clang_rt.crtend.o`
 ++prectorS = $(+prector)

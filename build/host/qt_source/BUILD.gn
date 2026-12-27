@@ -11,6 +11,9 @@ if (openwave_sysroot_mode == "build") {
       "qtdeclarative",
       "qtwayland",
     ]
-    patches = [ "//patches/qt/qtbase-multimap-remove.patch" ]
+    patches = [
+      "//patches/qt/qtbase-multimap-remove.patch",
+      "//patches/qt/qtbase-qsimd-stdlib.patch",
+    ]
   }
 }

@@ -107,7 +107,9 @@ def build(arguments):
         finish_stage(arguments.name, json.loads(Path(arguments.finish).read_text()), stage, sysroot,
                      Path(arguments.readelf))
     library_path = ':'.join(str(sysroot / directory) for directory in ('usr/lib64', 'lib64', 'usr/lib'))
-    loader = sysroot / 'lib64/ld-linux-x86-64.so.2'
+    loader = next((path for directory in ('lib64', 'lib') for path in sorted((sysroot / directory).glob('ld-linux-*.so.*'))), None)
+    if loader is None:
+        raise SystemExit(f'{sysroot} has no program loader')
     environment = dict(os.environ, RPM_CONFIGDIR=str(sysroot / 'usr/lib/rpm'))
     command = [str(loader), '--library-path', library_path, str(sysroot / 'usr/bin/rpmbuild'),
                '-bb', '--target', arguments.arch,
