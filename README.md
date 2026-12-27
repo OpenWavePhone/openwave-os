@@ -92,6 +92,10 @@ HALF, the service that will give OpenWave one interface to phone hardware, is de
 
 More about the build: [build/README.md](build/README.md) covers its layout and options, [build/frontend/README.md](build/frontend/README.md) covers `build-openwave`, and [build/PARITY.md](build/PARITY.md) lists what is still open.
 
+## How AI is used
+
+OpenWave is a big project for one person, and I couldn't do all of it alone. I use AI tools, including Codex and Claude, for code, debugging and documentation. I decide what OpenWave is and how it is designed. If something looks wrong or strange, please open an issue.
+
 ## License
 
 LGPL version 3 with an attribution requirement. See `NOTICE`, `COPYING.LESSER` and `COPYING`. Third-party parts keep their own licenses.

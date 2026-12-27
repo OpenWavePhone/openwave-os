@@ -127,7 +127,7 @@ Image notes for an ARM64 computer:
 - `//:android_display` (only in `build` mode, in the image only with `openwave_android_display = true`): android-headers, libhybris and the `hwcomposer` Qt plugin. libhybris stays in `/usr/lib64/hybris`, because its `libEGL.so.1` and `libGLESv2.so.2` have the names of Mesa's. See `OceanLauncher/OceanLauncher/WAYLAND.md`.
 - `patched_source` copies the tree without `.git`, undoes patches that are already in it (top-down, by reverse dry run) and applies the whole list in order. `third_party/mesa` already has the patches applied in place by the legacy script; the GN copy therefore ends up identical either way, and `third_party/` is never modified.
 - `//build/host/glib` builds a native glib into `//out/openwave-host/glib` (`glib-mkenums`, `glib-genmarshal`, `gdbus-codegen`, `glib-compile-resources`); cross builds that need those tools or a native `glib-2.0` take `openwave_host_glib_env` (`PATH` and `PKG_CONFIG_PATH`). `@PATH@` in an `env` entry expands to the inherited `PATH`.
-- Dangling symlinks in a source tree (Mesa has `.github/copilot-instructions.md -> AGENTS.md`) are left out of depfiles, because ninja treats a missing depfile input as always dirty.
+- Dangling symlinks in a source tree (Mesa has one in `.github`) are left out of depfiles, because ninja treats a missing depfile input as always dirty.
 
 ### Qt
 
