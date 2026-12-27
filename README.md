@@ -1,10 +1,33 @@
 # OpenWave OS
 
-OpenWave OS is built with Clang against glibc. It has a Qt and Wayland shell, SELinux and RPM packaging. GN generates the build and Ninja runs it.
+OpenWave OS is an independent Linux system for phones. It has its own shell and apps (Qt 6 and QML), its own Wayland compositor, a sandbox for every installed app, and SELinux in enforcing mode. It is built from source with Clang against glibc and libc++. It is not an Android ROM, but it can run Android apps, and work has started on using Android's drivers.
+
+**It is experimental and has not run on a real phone yet.** Help is welcome, see [Where help is needed](#where-help-is-needed).
+
+## What works
+
+| Where | State |
+| --- | --- |
+| QEMU, x86_64 | Boots with SELinux enforcing. Home screen, app drawer, lock screen, Settings, Files, Photos, Calculator, Unarchiver, Phone and Browser. Android 13 apps through Waydroid |
+| QEMU, ARM64 | Boots with SELinux enforcing. The same apps without Browser and Android apps. Sound and Wi-Fi are untested |
+| On top of Android 14 in Cuttlefish, x86_64 | The shell, Settings, Files and the keyboard ran through Android's own graphics driver. Sandboxed apps did not start, because Android's kernel lacks what they need. `patches/android14-kernel` adds it, but has only been tested in QEMU |
+| A real phone | Nothing yet |
+
+## Where help is needed
+
+1. **Android's display drivers on real hardware.** The shell can draw through libhybris and Android's hardware composer. Starting a phone's composer and allocator services, and giving the shell access to the vendor's files, is not solved. See "What is still missing" in [WAYLAND.md](https://github.com/OpenWavePhone/Ocean/blob/main/WAYLAND.md).
+2. **Android 14 in Cuttlefish with the patched kernel.** The kernel needs building with Google's tools and testing. systemd then has to start in its own PID namespace beside Android's init. See [patches/android14-kernel](patches/android14-kernel/README.md).
+3. **A first phone.** Advice on a good first device, and on its boot chain, is as useful as code.
+4. **Shared GPU buffers.** On Android's drivers, apps can only draw in software, because the driver offered no `EGL_WL_bind_wayland_display`.
+5. **Building everything from a fresh clone.** See the next section.
+
+Please open an issue on GitHub before starting something large.
 
 ## Build
 
-You need Linux on x86_64, about 30 GB of free disk space for `out/` and several hours for a first build. These host programs are required: `clang++`, `llvm-ar`, `cmake`, `ninja`, `make`, `python3`, `patch`, `git`, `pkg-config`, `tar`, `xz` and `curl`. The disk images also use `meson`, `nasm`, `fakeroot`, `mke2fs`, `debugfs`, `e2fsck`, `rpmbuild` and `flock`. The kernel also uses `bc`, `flex`, `bison`, `perl` and `openssl`.
+**A fresh clone cannot build a complete image yet.** The kernel, the libraries, the services and the apps are built from source. The root filesystem still starts from an existing `rootfs/` directory that is not in Git: on x86_64, Python, NetworkManager, iwd, LXC, Waydroid, firmware and the browser engine come from it. ARM64 builds the first three from source, but still takes fonts, settings and other data from `rootfs/`. The steps below have not been run from a fresh clone either, so please report where they fail.
+
+You need Linux on x86_64, about 30 GB of free disk space for `out/` and several hours for a first build. These host programs are required: `clang++`, `llvm-ar`, `cmake`, `ninja`, `make`, `python3`, `patch`, `git`, `pkg-config`, `tar`, `xz` and `curl`. The disk images also use `meson` (1.3 or newer), `nasm`, `fakeroot`, `mke2fs`, `debugfs`, `e2fsck`, `rpmbuild` and `flock`. The kernel also uses `bc`, `flex`, `bison`, `perl` and `openssl`.
 
 1. Get the sources:
 
@@ -14,7 +37,7 @@ You need Linux on x86_64, about 30 GB of free disk space for `out/` and several 
    python3 scripts/sync-sources.py
    ```
 
-   `sync-sources.py` fetches the pinned third-party sources. With `--check` it reports what is missing without downloading. `llvm-project` is a large submodule and is only used when `openwave_llvm_mode` is `"source"`.
+   `sync-sources.py` fetches the pinned third-party sources. With `--check` it reports what is missing without downloading. The `linux` and `llvm-project` submodules are large. `llvm-project` is needed for the C++ runtime, and for the compiler when `openwave_llvm_mode` is `"source"`.
 
 2. Build GN:
 
@@ -27,39 +50,48 @@ You need Linux on x86_64, about 30 GB of free disk space for `out/` and several 
 3. Configure:
 
    ```
-   out/gn/gn gen out/openwave --args='openwave_sysroot_mode="build" openwave_runtime_install_dir="//out/openwave-runtime"'
+   out/gn/gn gen out/openwave --args='openwave_llvm_mode="prebuilt" openwave_sysroot_mode="build" openwave_runtime_install_dir="//out/openwave-runtime"'
    ```
 
-   The Clang SDK is taken from `toolchain/`. To download the pinned SDK instead, add `openwave_llvm_mode="prebuilt"` to the arguments.
+   This downloads the pinned compiler. Leave out `openwave_llvm_mode` to use one in `toolchain/`.
 
-4. Build the kernel, the system and the disk images:
+4. Build the kernel and the apps:
 
    ```
-   ./build-openwave -C out/openwave -j4 kernel_image disks
+   ./build-openwave -C out/openwave -j4 kernel_image userspace
    ```
 
-   The kernel is `out/openwave/kernel/install/bzImage`. The images are `out/openwave/disk/system.img` and `out/openwave/disk/userdata.img`. An existing `userdata.img` is kept, and the previous `system.img` is moved to `system.img.previous`. Other targets are `rootfs`, `rpms`, `userspace`, `packaging`, `media`, `keyboard` and `waydroid_bindings`. `ninja -C out/openwave disks` works as well.
+   With a `rootfs/`, the target `disks` builds the images too: `out/openwave/disk/system.img` and `out/openwave/disk/userdata.img`. An existing `userdata.img` is kept, and the previous `system.img` is moved to `system.img.previous`. Other targets are `rootfs`, `rpms`, `packaging`, `media`, `keyboard` and `waydroid_bindings`.
 
-   `./build-openwave` scans the sources, runs `gn gen` only when something that feeds GN changed, shows progress in the terminal and writes logs to `out/`. It shows its terminal display when a Ninja with `--frontend_file` is available. `python3 build/frontend/ninja_build.py --fetch` builds one from the pinned Ninja source. Without it the build runs on plain Ninja.
+   `./build-openwave` runs `gn gen` when needed, shows progress in the terminal and writes logs to `out/`. Plain `ninja -C out/openwave userspace` works as well.
 
-5. Boot the result in QEMU:
+5. Boot the images in QEMU:
 
    ```
    ./run-openwave --kernel out/openwave/kernel/install/bzImage --image out/openwave/disk/system.img --data-image out/openwave/disk/userdata.img
    ```
 
-   Without `--kernel` it looks for `out/linux/arch/x86/boot/bzImage`, which `bash scripts/steps/kernel.sh` builds.
+For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64).
 
-## What GN does not build yet
+## Find your way around
 
-- **Browser engine:** it cannot be built in this tree.
-- **Runtime base:** the GN root filesystem starts from an existing `rootfs/` directory. Python, NetworkManager, iwd, lxc, Waydroid, firmware and the browser engine come from it. A checkout without `rootfs/` cannot produce a complete image yet.
-- **ARM64:** Ocean Browser and Waydroid are not available for it. See "ARM64" in `build/README.md` for how to build it and what has been tested.
+| Folder | What it is |
+| --- | --- |
+| `OceanLauncher/` | The shell (which is also the compositor) and the apps, each in its own repository |
+| `userspace/daemons` | System services: `appd` starts and sandboxes apps, `permissiond` and `promptd` handle permissions, and others handle sound, networks, power and logs |
+| `userspace/sdk` | Libraries for apps |
+| `userspace/security/selinux` | The SELinux policy |
+| `userspace/appdeploy`, `userspace/packer` | Installing and packing apps |
+| `userspace/systemd`, `config`, `packaging` | Service units, configuration and RPM packages |
+| `userspace/waydroid` | Android apps through Waydroid. The build scripts are in [android-support](https://github.com/OpenWavePhone/android-support) |
+| `build/` | The GN build |
+| `patches/` | Changes to other projects, such as LLVM, Mesa, libhybris and Android's kernel |
+| `linux`, `glibc`, `llvm-project` | Upstream sources, as submodules |
 
-## More
+HALF, the service that will give OpenWave one interface to phone hardware, is developed separately and is not public yet.
 
-- `build/README.md` describes the GN layout, build arguments and compiler modes.
-- `build/frontend/README.md` describes the build frontend, its logs and the module convention.
-- `build/PARITY.md` lists what GN replaced and what is still open.
+More about the build: [build/README.md](build/README.md) covers its layout and options, [build/frontend/README.md](build/frontend/README.md) covers `build-openwave`, and [build/PARITY.md](build/PARITY.md) lists what is still open.
 
-See `COPYING` and `COPYING.LESSER` for the license.
+## License
+
+LGPL version 3 with an attribution requirement. See `NOTICE`, `COPYING.LESSER` and `COPYING`. Third-party parts keep their own licenses.

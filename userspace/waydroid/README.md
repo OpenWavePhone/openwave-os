@@ -16,9 +16,8 @@ SELinux enforcing; manager and container startup are still being validated.
 There is no validated Android surface/shortcut/navigation provider. Keep the service out of
 the default runlevel until these checks pass. A zero CLI status is insufficient.
 
-Build target bindings with `./build-openwave waydroid-bindings`. The wider
-`waydroid-host-deps` target also builds networking prerequisites and packages
-upstream. `prepare_apparmor_free.py` and `verify_upstream_package.py` allow only
+Build the target bindings with the `waydroid_bindings` target. The wider
+`waydroid_host` target also builds the networking programs. `prepare_apparmor_free.py` and `verify_upstream_package.py` allow only
 the documented generated LXC template adjustment and reject changed or extra
 implementation modules. Assembly excludes the retired catalog prototype and
 duplicate D-Bus activation. Its recovered source is preserved in `legacy/`.
@@ -27,5 +26,3 @@ duplicate D-Bus activation. Its recovered source is preserved in `legacy/`.
 `build-openwave kernel`, using `out/linux-waydroid` by default.
 `kernel-requirements.txt` lists the values checked after Kconfig resolves
 dependencies. `audit.py` checks the same requirements in a built configuration.
-
-See [the current audit and evidence](../../docs/WAYDROID-INTEGRATION-AUDIT.md).

@@ -1,12 +1,12 @@
 # OpenWave disks
 
-Build both with one command, from the repository root:
+Build both with one command, from the repository root, after configuring the build as described in the top-level `README.md`:
 
 ```sh
-ninja disks
+./build-openwave -C out/openwave disks
 ```
 
-It rebuilds userspace, refreshes `rootfs/` and writes the disks to `out/disk/`. The previous system disk is kept as `system.img.previous`. An existing `userdata.img` is never overwritten; move it away to get a fresh one. The old `rootfs/` is moved to `out/rootfs-previous-*`, which you can delete.
+It writes the disks to `out/openwave/disk/`. The previous system disk is kept as `system.img.previous`. An existing `userdata.img` is never overwritten; move it away to get a fresh one.
 
 | File | Filesystem label | Size | Contents | Mounted |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ root=/dev/vda ro rootfstype=ext4 init=/sbin/init security=selinux selinux=1 enfo
 From the repository root:
 
 ```sh
-./run-openwave run --window
+./run-openwave --kernel out/openwave/kernel/install/bzImage --image out/openwave/disk/system.img --data-image out/openwave/disk/userdata.img
 ```
 
 With no `--image` the runner uses `out/disk/system.img` and `out/disk/userdata.img`. It mounts the system disk read-only with SELinux enforcing, and writes only to the userdata disk. Use `--data-image` with a copy of `userdata.img` if you want to keep the original clean.

@@ -1,6 +1,6 @@
-# OpenWave GN build (Stages 2 to 6: infrastructure, toolchains, sysroot, third-party, userspace)
+# OpenWave GN build
 
-GN generates the Ninja files. Stage 9 removed the legacy steps that GN replaced. `build.ninja` now has only the targets GN does not replace yet: `sync`, `check-sources`, `prebuilt-sdk`, `llvm`, `llvm-patch`, `kernel`, `browser-engine`, `wpe-qt-adapter`, `modem` and `image`. The removed scripts are in git history.
+GN generates the Ninja files. GN replaced an older build made of shell scripts and a hand-written `build.ninja`, called the *legacy* build below. Its scripts are in git history. `build/PARITY.md` lists what still runs outside GN.
 
 ## Use
 
@@ -122,7 +122,7 @@ Image notes for an ARM64 computer:
 - `//:graphics_libs`: expat (cmake), libdrm 2.4.134 (meson, all vendor drivers off), wayland 1.24 libraries (meson, `-Dscanner=false`) and Mesa (meson, patched copy of `//third_party/mesa` with `patches/mesa/*.patch`, virgl + softpipe, Wayland platform, heavy pool).
 - Wayland and Mesa need a *build-machine* `wayland-scanner`. `//build/host/wayland_scanner` builds it with the host compiler into the shared host root `//out/openwave-host` (`relocatable = true`: the prefix is the real install path, so its `.pc` file is correct), and the target packages find it through `PKG_CONFIG_PATH`, which the build driver also passes as `PKG_CONFIG_PATH_FOR_BUILD`, the only name meson reads for build-machine lookups in a cross build. It is only built in `build` mode.
 - `//:system_libs`: glib 2.86.3 (from the GStreamer subproject tree, the version the SDK carries; `third_party/glib` is 2.82.5), libdbus (client library only, as in the legacy script), eudev (libudev only), libgudev 238 (patched copy), libsepol and libselinux 3.11 (make, same variables as the legacy script).
-- Not converted: the SELinux policy compile that `scripts/steps/selinux.sh` runs after the libraries (needs the user's approval before every policy build), and `usr/share/openwave/build/mesa.json`, the record that `assemble-openwave-rootfs.py` verifies (Stage 7).
+- Not part of this group: the SELinux policy, which `//:selinux` compiles, and `usr/share/openwave/build/mesa.json`, the record that `assemble-openwave-rootfs.py` verifies (Stage 7).
 - `patched_source` takes `autoreconf = "<subdirectory>"` for sources without a `configure` script (libhybris). It runs in the patched copy and needs `autoconf`, `automake` and `libtool` on the build computer.
 - `//:android_display` (only in `build` mode, in the image only with `openwave_android_display = true`): android-headers, libhybris and the `hwcomposer` Qt plugin. libhybris stays in `/usr/lib64/hybris`, because its `libEGL.so.1` and `libGLESv2.so.2` have the names of Mesa's. See `OceanLauncher/OceanLauncher/WAYLAND.md`.
 - `patched_source` copies the tree without `.git`, undoes patches that are already in it (top-down, by reverse dry run) and applies the whole list in order. `third_party/mesa` already has the patches applied in place by the legacy script; the GN copy therefore ends up identical either way, and `third_party/` is never modified.
@@ -179,7 +179,7 @@ Image notes for an ARM64 computer:
 - `//:keyboard`: `qt_virtualkeyboard`, a stage package built with the Qt target toolchain file that the Qt recipe writes.
 - `//:waydroid_bindings`: `python-headers` (CPython 3.14.9, only `inclinstall`, plus the `python-3.14.pc` file; `CC` is set without `-rtlib=compiler-rt`, because that flag makes clang warn on compile-only checks and configure's `-Werror` SIMD test then fails. `pyconfig.h` differs from the SDK only in `HAVE_UUID_H`/`HAVE_UUID_GENERATE_TIME_SAFE`, since libuuid is in the sysroot now) and `pygobject` (meson, no pycairo).
 - `//:wpe_adapter` (`wpe-qt-adapter`) is in no aggregate group. WPE cannot be built, so the adapter's WPE headers and libraries exist only in the SDK sysroot: installed mode verifies the adapter's outputs there, build mode cannot build it.
-- Not converted: modem (ModemManager, libqmi, libmbim; dropped by decision), the SELinux policy compile (needs approval).
+- Not converted: modem (ModemManager, libqmi, libmbim).
 - The driver now removes a package's previous install from the install root before it reconfigures. Without that, a reconfigure found the package's own earlier libsoup and libavcodec in the sysroot and skipped building them as subprojects.
 
 ### Waydroid host dependencies (`//:waydroid_host`)

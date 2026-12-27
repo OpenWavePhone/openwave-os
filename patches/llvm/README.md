@@ -16,15 +16,15 @@ included. The toolchain selects LLD, compiler-rt, libc++, libc++abi and the
 
 ## Apply
 
-Use a **clean LLVM checkout** at the recorded commit. The current local
-`llvm-project/` already contains these changes.
+Use a **clean LLVM checkout** at the recorded commit. The `openwave-23.1.6` branch
+of the `llvm-project` submodule may already contain these changes.
 
 The repository registers `llvm-project/` as an upstream submodule at that
 commit. Build commands and SDK export initialize it and apply this patch
 automatically. Preparation can also be run without an installed SDK:
 
 ```bash
-./build-openwave llvm-patch
+bash scripts/steps/llvm-patch.sh
 ```
 
 The gitlink records the upstream base; OpenWave changes remain in this patch.
@@ -36,8 +36,8 @@ sources only; it does not rebuild the compiler. For manual application elsewhere
 
 ```bash
 git -C /path/to/clean-llvm-project checkout --detach 85ac560262434c9ccfc0c183ec22d4138ed647fb
-git -C /path/to/clean-llvm-project apply --check /mnt/aosp/ThunderOS/patches/llvm/openwave-llvm.patch
-git -C /path/to/clean-llvm-project apply --whitespace=nowarn /mnt/aosp/ThunderOS/patches/llvm/openwave-llvm.patch
+git -C /path/to/clean-llvm-project apply --check /path/to/openwave-os/patches/llvm/openwave-llvm.patch
+git -C /path/to/clean-llvm-project apply --whitespace=nowarn /path/to/openwave-os/patches/llvm/openwave-llvm.patch
 ```
 
 `--whitespace=nowarn` preserves the exact local snapshot rather than rewriting
@@ -58,9 +58,5 @@ checked with the native C++ compiler. The original validation report below
 predates this correction; updated patch checks are in
 `out/llvm-build-check/automatic-patch-report.json`.
 
-Use `./build-openwave llvm` to prepare, build and install the compiler, or
-`./build-openwave all` for LLVM followed by the dependency and userspace builds.
-Existing LLVM CMake options are preserved; fresh configurations match the
-current Release/X86/clang/lld setup with tests disabled by default.
-
-The validation report is in `out/llvm-patch-validation/report.json`.
+Use `openwave_llvm_mode = "source"` (see `build/README.md`) or `bash scripts/steps/llvm.sh`
+to prepare, build and install the compiler. Existing LLVM CMake options are preserved.
