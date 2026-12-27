@@ -1,0 +1,23 @@
+--- a/src/station.c
++++ b/src/station.c
+@@ -4053,7 +4053,8 @@
+ 
+ 	station->connect_pending = l_dbus_message_ref(message);
+ 
+-	station_set_autoconnect(station, true);
++	/* OpenWave leaves activation to NetworkManager. A Connect() request must
++	 * not re-enable iwd's independent saved-network selection. */
+ 
+ 	return;
+ 
+@@ -5143,7 +5144,9 @@
+ {
+ 	struct station *station;
+ 	struct l_dbus *dbus = dbus_get_bus();
+-	bool autoconnect = true;
++	/* NetworkManager will enable a station only when it explicitly activates
++	 * a profile. Starting in autoconnect mode races that handoff at boot. */
++	bool autoconnect = false;
+ 
+ 	station = l_new(struct station, 1);
+ 	watchlist_init(&station->state_watches, NULL);
