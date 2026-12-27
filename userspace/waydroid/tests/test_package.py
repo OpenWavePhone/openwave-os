@@ -26,13 +26,13 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(verify(ROOT / 'third_party/waydroid', package, True), record)
             shadow = package / 'usr/lib/waydroid/logging.py'
             shadow.write_text('# unexpected module can shadow the standard library\n')
-            with self.assertRaisesRegex(RuntimeError, 'Unexpected'):
+            with self.assertRaisesRegex(RuntimeError, 'not part of the upstream package'):
                 verify(ROOT / 'third_party/waydroid', package, True)
             shadow.unlink()
             implementation = package / 'usr/lib/waydroid/tools/actions/container_manager.py'
             original = implementation.read_bytes()
             implementation.write_bytes(original + b'\n# changed\n')
-            with self.assertRaisesRegex(RuntimeError, 'mismatch'):
+            with self.assertRaisesRegex(RuntimeError, 'differs from the upstream package'):
                 verify(ROOT / 'third_party/waydroid', package, True)
             implementation.write_bytes(original)
             config = package / 'usr/lib/waydroid/data/configs/config_3'
@@ -52,9 +52,9 @@ class PackageTests(unittest.TestCase):
             self.assertIn('lxc.include = /var/lib/waydroid/openwave-devices.conf\n', text)
             pristine = config.read_bytes()
             config.write_bytes(pristine.replace(b'openwave_android_t', b'openwave_system_t'))
-            with self.assertRaisesRegex(RuntimeError, 'mismatch'):
+            with self.assertRaisesRegex(RuntimeError, 'differs from the upstream package'):
                 verify(ROOT / 'third_party/waydroid', package, True)
             config.write_bytes(pristine)
             config.write_bytes(config.read_bytes() + b'\nlxc.cap.drop =\n')
-            with self.assertRaisesRegex(RuntimeError, 'mismatch'):
+            with self.assertRaisesRegex(RuntimeError, 'differs from the upstream package'):
                 verify(ROOT / 'third_party/waydroid', package, True)

@@ -164,12 +164,12 @@ def unmount_share(source=SOURCE, **share):
 
 def main():
     if sys.argv[1:] not in ([], ['unmount']) or os.getuid() or os.geteuid() or os.getgid() or os.getegid():
-        print('openwave-waydroid-share: needs the root service identity; argument: unmount (optional)',
+        print('openwave-waydroid-share: run this as root; the only argument is unmount (optional)',
               file=sys.stderr)
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:
         if stream.read().rstrip(b'\0\n') != b'system_u:system_r:openwave_system_t:s0':
-            print('openwave-waydroid-share: needs the OpenWave supervisor domain', file=sys.stderr)
+            print('openwave-waydroid-share: must be started by systemd, this is the wrong SELinux domain', file=sys.stderr)
             return 126
     sys.dont_write_bytecode = True
     try:

@@ -105,7 +105,7 @@ def account_layout_plan(root):
         info = directory.stat()
         if info.st_uid not in (0, os.getuid()) or info.st_gid not in (0, os.getgid()) \
                 or info.st_mode & 0o7022:
-            raise RuntimeError(f'Unsafe account directory metadata: {directory}')
+            raise RuntimeError(f'Wrong owner or permissions on the account directory: {directory}')
     passwd, backing = root / 'etc/passwd', directory / 'passwd'
     backing_bytes = None
     if backing.is_symlink():

@@ -37,13 +37,13 @@ def verify(source, package, no_dbus_activation=False, prefix='usr', sysconfdir='
                 expected = transform(name, expected)
             actual = package / destination
             if actual.is_symlink() or not actual.is_file() or actual.read_bytes() != expected:
-                raise RuntimeError(f'Upstream package mismatch: {destination}')
+                raise RuntimeError(f'File differs from the upstream package: {destination}')
             records[destination] = hashlib.sha256(expected).hexdigest()
     for path in (package / prefix / 'lib/waydroid').rglob('*'):
         relative = path.relative_to(package).as_posix()
         if path.is_symlink() or (path.is_file() and path.suffix in ('.py', '.so')
                                  and relative not in records):
-            raise RuntimeError(f'Unexpected upstream implementation: {relative}')
+            raise RuntimeError(f'File is not part of the upstream package: {relative}')
     link = package / prefix / 'bin/waydroid'
     if not link.is_symlink() or link.readlink() != Path('../lib/waydroid/waydroid.py'):
         raise RuntimeError('Unexpected Waydroid CLI symlink')

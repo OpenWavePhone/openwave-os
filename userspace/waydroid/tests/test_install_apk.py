@@ -44,7 +44,7 @@ class ApkInstallTests(unittest.TestCase):
     def test_decline_eof_and_wrong_answers_never_call_android(self):
         for answer in ['N\n', '', 'yes\n', 'Y', 'Y\n--yes']:
             connect, output = Mock(), []
-            with self.subTest(answer=answer), self.assertRaisesRegex(ValueError, 'not authorized'):
+            with self.subTest(answer=answer), self.assertRaisesRegex(ValueError, 'not allowed'):
                 apk.authorize_and_install(package(), '/data/openwave-install/a.apk', 'a.apk', lambda: answer, output.append, connect)
             connect.assert_not_called()
             self.assertEqual(output[0].split('\t')[5], 'org.test.app')

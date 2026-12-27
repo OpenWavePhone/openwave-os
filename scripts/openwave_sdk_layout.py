@@ -76,7 +76,7 @@ def merge_existing(sdk):
             dest = destination / leaf.relative_to(source) if leaf != source else destination
             previous = destinations.get(dest)
             if previous and not identical(previous, leaf):
-                raise RuntimeError(f'SDK filename collision: {previous} and {leaf}')
+                raise RuntimeError(f'Two SDK files would get the same name: {previous} and {leaf}')
             if (dest.exists() or dest.is_symlink()) and not identical(leaf, dest):
                 # Directory links in the sysroot point to the same Qt prefix;
                 # leaf symlinks may use a different path to that identical file.

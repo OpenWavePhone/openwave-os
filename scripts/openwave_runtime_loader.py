@@ -102,7 +102,7 @@ def library_aliases(root, target=TARGET):
         destination = root / 'usr/lib64' / name
         if not (destination.exists() or destination.is_symlink()):
             additions.append((destination, os.path.relpath(source, destination.parent)))
-    # Validate every collision before changing the staging tree.
+    # Everything was checked above, so the staging tree can be changed now.
     (root / 'usr/lib64').mkdir(parents=True, exist_ok=True)
     for destination, target_path in additions:
         destination.symlink_to(target_path)

@@ -1,4 +1,4 @@
-"""Evaluate bounded guest probes without equating CLI success with Android boot."""
+"""Read the guest checks of a Waydroid boot. A command that succeeds does not mean Android booted."""
 import re
 
 
@@ -78,8 +78,8 @@ def evaluate(serial):
     container = exact('container', 'RUNNING')
     stages = {'container': 'PASS' if container else 'FAIL'}
     manager = probes.get('startup', {})
-    # systemd starting the manager is not equivalent to the manager's D-Bus
-    # Start(session) call succeeding or LXC entering RUNNING.
+    # systemd can start the manager while its D-Bus Start(session) call
+    # still fails and the LXC container never runs.
     stages['manager'] = 'PASS' if (manager.get('exit_code') == 0
         and 'could not allocate closure' not in serial) else 'FAIL'
     request = probes.get('request_session')
@@ -87,8 +87,8 @@ def evaluate(serial):
         ('PASS' if request.get('exit_code') == 0 else 'FAIL')
         if request else 'NOT TESTED')
     # The manager's D-Bus exception alone hides the underlying early LXC
-    # linker failure. Surface exact library name from the guest's existing
-    # Waydroid log, but never infer "PASS" from an absent error line.
+    # linker failure. Take the library name from the guest's Waydroid
+    # log. A missing error line does not mean it passed.
     loader = re.search(
         r'lxc-start: error while loading shared libraries: '
         r'([A-Za-z0-9_+.\-]+): cannot open shared object file: Permission denied',
@@ -96,7 +96,7 @@ def evaluate(serial):
     stages['lxc_loader'] = 'FAIL' if loader else 'UNVERIFIED'
     # Record the next real LXC failure separately from the dynamic loader:
     # this message originates from lxc_start_main after libraries loaded.
-    # No error alone is not sufficient; only a RUNNING container is PASS.
+    # Only a RUNNING container counts as a pass.
     denied_config = re.search(
         r'lxc-start: waydroid: [^\r\n]*?You lack access to '
         r'(/var/lib/waydroid/lxc)(?=\s|$)',

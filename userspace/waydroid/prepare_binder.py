@@ -32,12 +32,12 @@ def write_device_rules(paths, destination):
 
 def main():
     if len(sys.argv) != 1 or os.getuid() or os.geteuid() or os.getgid() or os.getegid():
-        print('Waydroid Binder preparation requires the root service identity and no arguments', file=sys.stderr)
+        print('prepare-binder: run this as root and without arguments', file=sys.stderr)
         return 126
     with open('/proc/self/attr/current', 'rb') as stream:
         context = stream.read().rstrip(b'\0\n')
     if context != b'system_u:system_r:openwave_system_t:s0':
-        print('Waydroid Binder preparation requires the OpenWave supervisor domain', file=sys.stderr)
+        print('prepare-binder: must be started by systemd, this is the wrong SELinux domain', file=sys.stderr)
         return 126
     os.environ.clear()
     os.environ.update(PATH='/usr/bin:/usr/sbin:/bin:/sbin', HOME='/var/lib/waydroid',

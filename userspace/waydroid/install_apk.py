@@ -108,7 +108,7 @@ def authorize_and_install(stream, android_path, name, answer, emit, connect=plat
     package, version, permissions = inspect_apk(stream)
     emit('\t'.join(['Q', 'install', clean(name), version, '', package, 'android', 'untrusted',
                     'APK from a local file; Android verifies its signature', ','.join(permissions[:12])[:1000]]))
-    if answer() != 'Y\n': raise ValueError('Installation was not authorized')
+    if answer() != 'Y\n': raise ValueError('Installation was not allowed')
     service = connect()
     _, result = service.call(5, android_path).read_int32()
     if result != 0: raise ValueError(f'Android package manager rejected installation ({result})')

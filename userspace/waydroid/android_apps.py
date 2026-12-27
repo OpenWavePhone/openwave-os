@@ -893,7 +893,7 @@ def close_one(platform, activities, package):
 
 def main(argv):
     if os.getuid() or os.geteuid():
-        print('android-apps: requires the appd root identity', file=sys.stderr)
+        print('android-apps: must be started as root by appd', file=sys.stderr)
         return 126
     try:
         if argv in (['watch'], ['ime']):

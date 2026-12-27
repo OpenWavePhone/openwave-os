@@ -122,7 +122,7 @@ def main():
         destination.parent.mkdir(parents=True, exist_ok=True)
     build_system_tree(rootfs, args.system_tree)
     build_data_tree(rootfs, args.data_tree)
-    print(f'PASS: system tree {args.system_tree}; userdata tree {args.data_tree}')
+    print(f'Split done: system files in {args.system_tree}, user data in {args.data_tree}')
     return 0
 
 

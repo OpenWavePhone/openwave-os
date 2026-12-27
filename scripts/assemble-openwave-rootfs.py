@@ -519,11 +519,11 @@ def assemble(base):
                 appid = bundle.name
                 executable = manifest.get('executable', '')
                 if manifest.get('id') != appid or manifest.get('schemaVersion') != 1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*){2,}', appid):
-                    raise RuntimeError(f'Invalid installed bundle identity: {appid}')
+                    raise RuntimeError(f'Installed app has a wrong ID or manifest version: {appid}')
                 if not executable.startswith('bin/') or any(part in ('', '.', '..') for part in executable.split('/')) or not (bundle / executable).is_file():
                     raise RuntimeError(f'Invalid bundle executable: {appid}')
                 if appid in BUNDLES and executable != f'bin/{BUNDLES[appid]}':
-                    raise RuntimeError(f'Unexpected system bundle executable: {appid}')
+                    raise RuntimeError(f'System app has the wrong executable name: {appid}')
                 declaration = bundle / 'Application.toml'
                 if not declaration.is_file():
                     raise RuntimeError(f'Bundle has no Application.toml: {appid}')

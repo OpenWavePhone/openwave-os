@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply account-aware ownership in a fakeroot image-population session ONLY."""
+"""Set the file owners for an image. Use this only inside fakeroot, while the image is being filled."""
 from pathlib import Path
 import os
 import re
@@ -25,11 +25,11 @@ def accounts(root: Path, database: Path | None = None) -> dict[str, tuple[int, i
     passwd = root / "etc/passwd"
     if database is not None:
         if passwd.is_symlink() and os.readlink(passwd) != "../var/lib/openwave-accounts/passwd":
-            raise RuntimeError("Unexpected passwd symlink in ownership model")
+            raise RuntimeError("etc/passwd is not the symlink it should be")
         passwd = database
     elif passwd.is_symlink():
         if os.readlink(passwd) != "../var/lib/openwave-accounts/passwd":
-            raise RuntimeError("Unexpected passwd symlink in ownership model")
+            raise RuntimeError("etc/passwd is not the symlink it should be")
         passwd = no_symlink_path(root, "var/lib/openwave-accounts/passwd")
     else:
         passwd = no_symlink_path(root, "etc/passwd")
@@ -116,7 +116,7 @@ def main() -> int:
                     raise RuntimeError("run/user/1000 requires ocean UID 1000")
                 chown_tree(target, uid, gid)
                 print(f"Image owner /{relative}: {uid}:{gid}")
-    print("PASS: account-aware image ownership assigned inside fakeroot")
+    print("File owners set for the image")
     return 0
 
 

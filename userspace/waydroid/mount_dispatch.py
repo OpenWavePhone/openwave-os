@@ -69,7 +69,7 @@ def translate(name, argv, mountinfo, odm_is_mountpoint=False):
                 return ['--bind-prop']
             if (source, destination) in HOST_BINDS:
                 return ['--bind-' + HOST_BINDS[(source, destination)]]
-        raise Refused('mount command line is not one of the approved Waydroid operations')
+        raise Refused('this mount command is not one Waydroid is allowed to run')
     if name == 'umount':
         if len(argv) != 1:
             raise Refused('only a plain umount of one approved mountpoint is supported')

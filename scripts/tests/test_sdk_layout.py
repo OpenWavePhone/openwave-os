@@ -1,4 +1,4 @@
-"""Migration checks: preserve installed tools and reject destructive collisions."""
+"""The SDK migration keeps installed tools and stops when two files would get the same name."""
 from pathlib import Path
 import sys
 import tempfile

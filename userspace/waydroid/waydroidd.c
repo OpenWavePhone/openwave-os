@@ -10,7 +10,7 @@ int main(int argc, char **argv)
 {
     (void)argv;
     if (argc != 1 || getuid() || geteuid() || getgid() || getegid()) {
-        fputs("waydroidd: expected root service identity and no arguments\n", stderr);
+        fputs("waydroidd: run this as root and without arguments\n", stderr);
         return 126;
     }
     if (clearenv()
