@@ -31,6 +31,21 @@
     <method name="GetCellularNumber">
       <arg type="s" direction="out" />
     </method>
+    <method name="SetMobileDataEnabled">
+      <arg type="b" direction="in" />
+    </method>
+    <method name="SetMobileDataRoaming">
+      <arg type="b" direction="in" />
+    </method>
+    <method name="SetAccessPoint">
+      <arg type="s" direction="in" />
+      <arg type="s" direction="in" />
+      <arg type="s" direction="in" />
+    </method>
+    <method name="GetAccessPoint">
+      <arg type="s" direction="out" />
+      <arg type="s" direction="out" />
+    </method>
     <method name="SetWifiEnabled">
       <arg type="b" direction="in" />
     </method>
