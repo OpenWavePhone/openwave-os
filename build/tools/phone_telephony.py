@@ -49,7 +49,8 @@ class Build:
         self.environment = dict(os.environ)
         for name in ('PKG_CONFIG_SYSROOT_DIR', 'PKG_CONFIG_PATH'):
             self.environment.pop(name, None)
-        paths = [str(self.sdk / 'bin'), self.environment.get('PATH', '')]
+        self.tools = self.work / 'tools'
+        paths = [str(self.tools), str(self.sdk / 'bin'), self.environment.get('PATH', '')]
         self.environment['PATH'] = os.pathsep.join(paths + [str(Path(p).resolve()) for p in arguments.path])
         self.environment['PKG_CONFIG_LIBDIR'] = str(self.pc)
         self.compiler = ' '.join((str(self.sdk / 'bin/clang'), f'--target={arguments.triple}',
@@ -84,8 +85,10 @@ class Build:
     def build(self):
         shutil.rmtree(self.work, ignore_errors=True)
         source = self.work / 'src'
-        for directory in (self.stage, self.pc, source):
+        for directory in (self.stage, self.pc, self.tools, source):
             directory.mkdir(parents=True)
+        # Some libraries call plain "strip". The build machine's own one only knows its own architecture.
+        (self.tools / 'strip').symlink_to(self.sdk / 'bin/llvm-strip')
         for directory in (self.sysroot / 'usr/lib64/pkgconfig', self.sysroot / 'usr/share/pkgconfig'):
             self.relocate(directory, self.sysroot)
         for name in LIBRARIES + ('ofono-binder-plugin',):
