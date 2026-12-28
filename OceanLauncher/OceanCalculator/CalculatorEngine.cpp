@@ -88,6 +88,8 @@ QString CalculatorEngine::render(const Tokens &tokens)
             result += token.symbol;
             break;
         case Kind::Open:
+            if (token.negative)
+                result += minus;
             result += u'(';
             break;
         case Kind::Close:
@@ -137,9 +139,9 @@ long double CalculatorEngine::factor(const Tokens &tokens, size_t &position, QSt
             ++position;
     } else if (token.kind == Kind::Number) {
         value = token.computed ? token.value : std::strtold(token.text.toLatin1().constData(), nullptr);
-        if (token.negative)
-            value = -value;
     }
+    if (token.negative)
+        value = -value;
     while (position < tokens.size() && tokens[position].kind == Kind::Percent) {
         value /= 100;
         percentage = true;
@@ -365,7 +367,11 @@ void CalculatorEngine::parenthesis()
 void CalculatorEngine::openParenthesis()
 {
     resume();
-    if (m_tokens.size() + 1 < maximumTokens) {
+    // A pending minus applies to the whole group, not an empty number.
+    if (!m_tokens.empty() && m_tokens.back().kind == Kind::Number
+        && m_tokens.back().negative && !m_tokens.back().computed && m_tokens.back().text.isEmpty()) {
+        m_tokens.back().kind = Kind::Open;
+    } else if (m_tokens.size() + 1 < maximumTokens) {
         if (endsWithValue())
             m_tokens.push_back({Kind::Operator, QString(), times});
         m_tokens.push_back({Kind::Open, QString(), QChar()});
@@ -404,7 +410,9 @@ void CalculatorEngine::backspace()
     if (m_tokens.empty())
         return publish();
     Token &last = m_tokens.back();
-    if (last.kind == Kind::Number && !last.computed && !last.text.isEmpty()) {
+    if (last.kind == Kind::Open && last.negative) {
+        last.kind = Kind::Number;
+    } else if (last.kind == Kind::Number && !last.computed && !last.text.isEmpty()) {
         last.text.chop(1);
         if (last.text.isEmpty() && !last.negative)
             m_tokens.pop_back();
