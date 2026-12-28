@@ -34,6 +34,16 @@ def clone_directory(source, target):
     shutil.copystat(source, target, follow_symlinks=False)
 
 
+def link_file(source, target):
+    """Hard-link SOURCE to TARGET, or copy it when they are on different disks."""
+    try:
+        os.link(source, target)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        shutil.copy2(source, target, follow_symlinks=False)
+
+
 def clone_tree(source, target, copy_files):
     """Recreate SOURCE below TARGET, hard-linking files unless COPY_FILES."""
     clone_directory(source, target)
@@ -52,12 +62,7 @@ def clone_tree(source, target, copy_files):
             if copy_files:
                 shutil.copy2(source_path, target_path, follow_symlinks=False)
             else:
-                try:
-                    os.link(source_path, target_path)
-                except OSError as error:
-                    if error.errno != errno.EXDEV:
-                        raise
-                    shutil.copy2(source_path, target_path, follow_symlinks=False)
+                link_file(source_path, target_path)
         else:
             refuse(f'Unsupported file type in rootfs: {source_path}')
 
@@ -80,7 +85,7 @@ def build_system_tree(rootfs, system):
         elif stat.S_ISLNK(mode):
             os.symlink(os.readlink(source_path), target_path)
         elif stat.S_ISREG(mode):
-            os.link(source_path, target_path)
+            link_file(source_path, target_path)
         else:
             refuse(f'Unsupported file type in rootfs: {source_path}')
     for relative in MOUNT_POINTS:
