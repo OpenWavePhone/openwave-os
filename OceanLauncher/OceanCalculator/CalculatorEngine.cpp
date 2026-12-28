@@ -3,8 +3,9 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 
 namespace {
 constexpr int maximumDigits = 15;
@@ -42,11 +43,12 @@ QString CalculatorEngine::format(long double value)
     if (value == 0)
         return QStringLiteral("0");
     const long double magnitude = std::fabs(value);
-    char buffer[64];
+    std::ostringstream output;
+    output.imbue(std::locale::classic());
     QString sign = value < 0 ? QString(minus) : QString();
     if (magnitude >= 1e15L || magnitude < 1e-9L) {
-        std::snprintf(buffer, sizeof buffer, "%.9Le", magnitude);
-        const QString raw = QString::fromLatin1(buffer);
+        output << std::scientific << std::setprecision(9) << magnitude;
+        const QString raw = QString::fromStdString(output.str());
         const int split = raw.indexOf(u'e');
         QString mantissa = raw.left(split);
         while (mantissa.endsWith(u'0'))
@@ -57,8 +59,8 @@ QString CalculatorEngine::format(long double value)
         return sign + mantissa + u'E' + (exponent < 0 ? QString(minus) : QString()) + QString::number(std::abs(exponent));
     }
     const int decimals = std::max(0, 11 - static_cast<int>(std::floor(std::log10(magnitude))));
-    std::snprintf(buffer, sizeof buffer, "%.*Lf", decimals, magnitude);
-    QString text = QString::fromLatin1(buffer);
+    output << std::fixed << std::setprecision(decimals) << magnitude;
+    QString text = QString::fromStdString(output.str());
     if (text.contains(u'.')) {
         while (text.endsWith(u'0'))
             text.chop(1);
@@ -138,7 +140,14 @@ long double CalculatorEngine::factor(const Tokens &tokens, size_t &position, QSt
         if (position < tokens.size() && tokens[position].kind == Kind::Close)
             ++position;
     } else if (token.kind == Kind::Number) {
-        value = token.computed ? token.value : std::strtold(token.text.toLatin1().constData(), nullptr);
+        if (token.computed) {
+            value = token.value;
+        } else {
+            // Input tokens always use a decimal point, regardless of LC_NUMERIC.
+            std::istringstream input(token.text.toStdString());
+            input.imbue(std::locale::classic());
+            input >> value;
+        }
     }
     if (token.negative)
         value = -value;

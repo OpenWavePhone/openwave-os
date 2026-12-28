@@ -1,7 +1,9 @@
 #include "CalculatorEngine.h"
 
+#include <QScopeGuard>
 #include <QTest>
 #include <QVariantMap>
+#include <locale.h>
 
 class EngineTest : public QObject
 {
@@ -91,6 +93,36 @@ private slots:
         press(engine, keys);
         QCOMPARE(engine.error(), QString());
         QCOMPARE(engine.expression(), result);
+    }
+
+    void commaDecimalLocale()
+    {
+        locale_t locale = nullptr;
+        for (const char *name : {"uk_UA.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8"}) {
+            locale = newlocale(LC_NUMERIC_MASK, name, nullptr);
+            if (locale)
+                break;
+        }
+        if (!locale)
+            QSKIP("No decimal-comma locale installed");
+        const locale_t previous = uselocale(locale);
+        const auto restore = qScopeGuard([&] {
+            uselocale(previous);
+            freelocale(locale);
+        });
+        QVERIFY(previous);
+
+        CalculatorEngine engine;
+        press(engine, QStringLiteral("0.1+0.2"));
+        QCOMPARE(engine.secondary(), QStringLiteral("0.3"));
+        engine.equals();
+        QCOMPARE(engine.expression(), QStringLiteral("0.3"));
+        QCOMPARE(engine.history().first().toMap().value(QStringLiteral("result")).toString(),
+                 QStringLiteral("0.3"));
+        press(engine, QStringLiteral("1234+1="));
+        QCOMPARE(engine.expression(), QStringLiteral("1,235"));
+        press(engine, QStringLiteral("15/100000000000="));
+        QCOMPARE(engine.expression(), QStringLiteral("1.5E−10"));
     }
 
     void preview()
