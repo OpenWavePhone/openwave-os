@@ -1,4 +1,5 @@
-"""The image has a folder for everything the shell mounts from the Android container."""
+"""Settings of images whose shell and oFono use the Android container."""
+from configparser import ConfigParser
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import sys
@@ -23,6 +24,15 @@ class AndroidContainerFolders(unittest.TestCase):
             settings.write_text((ROOT / 'config/display/android-container.conf').read_text())
             self.assertEqual(sorted(ASSEMBLER.container_mount_points(tree)),
                              ['apex', 'linkerconfig', 'odm', 'product', 'system', 'system_ext', 'vendor'])
+
+
+class TelephonySettings(unittest.TestCase):
+    def test_every_expected_slot_has_its_own_path(self):
+        settings = ConfigParser()
+        settings.read(ROOT / 'config/telephony/binder.conf')
+        slots = settings['Settings']['ExpectSlots'].split(',')
+        paths = [settings[slot.strip()]['path'] for slot in slots]
+        self.assertEqual(len(set(paths)), len(slots))
 
 
 if __name__ == '__main__':

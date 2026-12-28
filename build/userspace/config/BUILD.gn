@@ -21,7 +21,12 @@ if (openwave_sysroot_mode == "build") {
   if (openwave_android_container) {
     assert(openwave_android_display,
            "openwave_android_container needs openwave_android_display")
-    _files += [ "display/android-container.conf=usr/lib/systemd/system/openwave-ocean.service.d/30-android-container.conf" ]
+    _files += [
+      "display/android-container.conf=usr/lib/systemd/system/openwave-ocean.service.d/30-android-container.conf",
+      "telephony/android-container.conf=usr/lib/systemd/system/ofono.service.d/30-android-container.conf",
+      "telephony/binder.conf=etc/ofono/binder.conf",
+      "telephony/gbinder.conf=etc/gbinder.d/openwave-halium.conf",
+    ]
   }
   action("userspace_config") {
     mnemonic = "target Config: userspace"
