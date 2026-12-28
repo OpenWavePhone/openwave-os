@@ -108,6 +108,7 @@ Image notes for an ARM64 computer:
 - `install-rpms.py` needs a host `rpm`; set `OPENWAVE_HOST_RPM`. The `rpm` in the target sysroot runs there through its own loader. `patchelf` is needed too.
 - In a user namespace that maps a single user, set `FAKEROOTDONTTRYCHOWN=1`.
 - Use `openwave_android_display = true` only for images that run on Android hardware: the shell then refuses any other display.
+- Add `openwave_android_container = true` when Android's composer runs in HALF's container. The shell then starts and stops with `openwave-halium.service`, and the image gets the empty folders that Android's are mounted on.
 
 ## Third-party packages (`//build/third_party`)
 

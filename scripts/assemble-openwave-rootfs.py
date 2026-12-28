@@ -64,6 +64,7 @@ PLUGINS = {'platforms/libqeglfs.so', 'platforms/libqwayland.so', 'platforms/libh
            'tls/libqopensslbackend.so'}
 HYBRIS = Path('usr/lib64/hybris')
 HYBRIS_PLUGIN = Path('usr/plugins/platforms/libhwcomposer.so')
+CONTAINER_SETTINGS = Path('usr/lib/systemd/system/openwave-ocean.service.d/30-android-container.conf')
 DEVEL = {'include', 'cmake', 'pkgconfig', 'objects-Release', 'metatypes',
          'mkspecs', 'modules', 'sbom', 'glib-2.0', 'icu', 'libpng', 'audit',
          'gobject-introspection'}
@@ -105,6 +106,15 @@ def android_package_path(rel):
     if len(p) == 3 and p[:2] == ('usr', 'lib64') and p[2].startswith(ANDROID_PACKAGE_LIBRARIES):
         return True
     return text.startswith('usr/lib64/python3.14/site-packages/gbinder')
+
+
+def container_mount_points(tree):
+    """Folders where the shell's service mounts Android's. The system image is read-only, so they must be in it."""
+    settings = tree / CONTAINER_SETTINGS
+    if not settings.is_file():
+        return []
+    return [line.rpartition(':/')[2] for line in settings.read_text().splitlines()
+            if line.startswith(('BindPaths=', 'BindReadOnlyPaths='))]
 
 
 def runtime_path(rel):
@@ -496,7 +506,8 @@ def assemble(base):
             payload_elfs = [p for directory in engine_payload for p in directory.rglob('*') if elf(p)]
             scanned.update(payload_elfs)
             print(f'Web engine libraries private to {ENGINE_BUNDLE}: {len(copied)} copied, {len(payload_elfs)} ELF files')
-        for name in ('dev', 'proc', 'sys', 'run', 'tmp', 'var', 'Data', 'System', 'System/Applications', 'System/Services', 'Applications'):
+        for name in ('dev', 'proc', 'sys', 'run', 'tmp', 'var', 'Data', 'System', 'System/Applications', 'System/Services', 'Applications',
+                     *container_mount_points(build)):
             (build / name).mkdir(exist_ok=True)
         (build / 'tmp').chmod(0o1777)
         build.chmod(0o755)

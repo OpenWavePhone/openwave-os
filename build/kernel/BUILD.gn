@@ -1,6 +1,9 @@
 import("//build/paths.gni")
 
-_patches = [ "//patches/linux/0001-mac80211_hwsim-accept-empty-tx-info.patch" ]
+_patches = [
+  "//patches/linux/0001-mac80211_hwsim-accept-empty-tx-info.patch",
+  "//patches/linux/0002-drm-virtio-accept-android-pixel-formats.patch",
+]
 
 _fragments = openwave_kernel_fragments
 if (openwave_arch == "aarch64") {
