@@ -62,6 +62,15 @@ private slots:
         row("5~+8=", "3");
         row("9-4~=", "13");
         row("2(3+1)=", "8");
+        row("-(2+3)=", "−5");
+        row("6*-(2+3)=", "−30");
+        row("12/-(1+2)=", "−4");
+        row("-(-(2+3))=", "5");
+        row("9+~(2+3)=", "4");
+        row("-(2+3=", "−5");
+        row("-(2+3)%=", "−0.05");
+        row("200+~(5+5)%=", "180");
+        row("-(<4=", "−4");
         row("(2+3=", "5");
         row("7+=", "7");
         row("7+*2=", "14");
@@ -112,6 +121,30 @@ private slots:
         press(engine, QStringLiteral("<2="));
         QCOMPARE(engine.error(), QString());
         QCOMPARE(engine.expression(), QStringLiteral("4"));
+    }
+
+    void negativeGroupPreviewAndHistory()
+    {
+        CalculatorEngine engine;
+        engine.negate();
+        engine.parenthesis();
+        press(engine, QStringLiteral("2+3"));
+        engine.parenthesis();
+        QCOMPARE(engine.expression(), QStringLiteral("−(2+3)"));
+        QCOMPARE(engine.secondary(), QStringLiteral("−5"));
+        engine.equals();
+        QCOMPARE(engine.history().size(), 1);
+        const auto entry = engine.history().first().toMap();
+        QCOMPARE(entry.value(QStringLiteral("expression")).toString(), QStringLiteral("−(2+3)"));
+        QCOMPARE(entry.value(QStringLiteral("result")).toString(), QStringLiteral("−5"));
+    }
+
+    void negativeGroupDivisionByZero()
+    {
+        CalculatorEngine engine;
+        press(engine, QStringLiteral("-(8/0)="));
+        QVERIFY(!engine.error().isEmpty());
+        QVERIFY(engine.history().isEmpty());
     }
 
     void smartParenthesis()
