@@ -546,6 +546,25 @@ class PolicyTests(unittest.TestCase):
         self.assertNotEqual(mutated.returncode, 0, mutated.stderr)
         self.assertIn('neverallow', mutated.stderr)
 
+    def test_audiod_plays_through_pipewire_and_alone_keeps_added_ringtones(self):
+        memory = {'create', 'getattr', 'map', 'read', 'write'}
+        self.assert_exact_permissions('openwave_audio_t', 'openwave_audio_t', 'memfd_file', memory)
+        self.assert_exact_permissions('openwave_audio_t', 'openwave_pipewire_t', 'memfd_file', memory - {'create'})
+        self.assert_exact_permissions('openwave_audio_t', 'openwave_pipewire_t', 'fd', {'use'})
+        self.assert_no_permissions('openwave_audio_t', 'openwave_sound_device_t', 'chr_file')
+        self.assert_exact_permissions('openwave_audio_t', 'openwave_sound_data_t', 'file',
+            {'create', 'getattr', 'map', 'open', 'read', 'rename', 'setattr', 'unlink', 'write'})
+        self.assert_no_permissions('openwave_audio_t', 'openwave_user_data_t', 'file')
+        self.assert_no_permissions('openwave_audio_t', 'openwave_system_data_t', 'file')
+        for domain in ('openwave_app_t', 'openwave_settings_t', 'openwave_shell_t'):
+            self.assert_no_permissions(domain, 'openwave_sound_data_t', 'dir', 'file')
+        for rule in ('(allow openwave_app_t openwave_sound_data_t (file (read)))',
+                     '(allow openwave_app_t openwave_sound_data_t (dir (search)))'):
+            with self.subTest(rule=rule):
+                mutated = self.compile(rule)
+                self.assertNotEqual(mutated.returncode, 0, mutated.stderr)
+                self.assertIn('neverallow', mutated.stderr)
+
     def test_logger_is_written_only_by_loggerd_and_fed_only_by_approved_producers(self):
         self.assert_exact_permissions('openwave_appd_t', 'openwave_logger_t', 'unix_dgram_socket', {'sendto'})
         self.assert_exact_permissions('openwave_appd_t', 'openwave_logger_runtime_t', 'sock_file', {'getattr', 'write'})

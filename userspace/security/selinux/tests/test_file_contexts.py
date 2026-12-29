@@ -94,6 +94,8 @@ class FileContextsTests(unittest.TestCase):
             ('/var/lib/NetworkManager/system-connections/private.nmconnection', stat.S_IFREG, 'openwave_networkmanager_state_t'),
             ('/run/user/1000/openwave-logs/ocean.stderr.log', stat.S_IFREG, 'openwave_qa_evidence_t'),
             ('/Data/System/Services', stat.S_IFDIR, 'openwave_system_data_t'),
+            ('/Data/System/Sounds', stat.S_IFDIR, 'openwave_sound_data_t'),
+            ('/Data/System/Sounds/ringtone/Harbour.wav', stat.S_IFREG, 'openwave_sound_data_t'),
             ('/Data/System/Services/com.openwave.permissiond', stat.S_IFDIR, 'openwave_permission_state_t'),
             ('/Data/System/Services/com.openwave.permissiond/policies.json', stat.S_IFREG, 'openwave_permission_state_t'),
             ('/Data/Users/ocean/.local/share/applications', stat.S_IFDIR, 'openwave_desktop_entry_t'),

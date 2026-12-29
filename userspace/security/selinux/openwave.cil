@@ -1322,7 +1322,13 @@
 (typeattribute openwave_pipewire_client)
 (typeattributeset openwave_pipewire_client (openwave_wireplumber_t openwave_audio_t))
 (allow openwave_pipewire_client openwave_pipewire_runtime_t (sock_file (read write getattr)))
+; What a program needs to play: its own shared memory, and the memory and events PipeWire hands to it.
+(allow openwave_pipewire_client self (memfd_file (create read write getattr map)))
+(allow openwave_pipewire_client openwave_pipewire_t (fd (use)))
+(allow openwave_pipewire_client openwave_pipewire_t (memfd_file (read write getattr map)))
 (allow openwave_pipewire_t openwave_pipewire_client (dir (search getattr)))
+; WirePlumber checks whether a player is a Flatpak app. OpenWave has none.
+(dontaudit openwave_wireplumber_t openwave_audio_t (dir (read)))
 (allow openwave_pipewire_t openwave_pipewire_client (file (read open getattr)))
 (allow openwave_pipewire_t openwave_pipewire_client (lnk_file (read getattr)))
 (allow openwave_system_t openwave_pipewire_runtime_t (file (read open getattr unlink)))
@@ -2377,9 +2383,6 @@
 (allow openwave_dbus_t openwave_bluetooth_t (bluetooth_socket (read write)))
 (allow openwave_wireplumber_t openwave_bluetooth_t (fd (use)))
 (allow openwave_wireplumber_t openwave_bluetooth_t (bluetooth_socket (read write getopt setopt ioctl)))
-(allow openwave_wireplumber_t self (memfd_file (create read write getattr map)))
-(allow openwave_wireplumber_t openwave_pipewire_t (fd (use)))
-(allow openwave_wireplumber_t openwave_pipewire_t (memfd_file (read write getattr map)))
 (allow openwave_pipewire_t openwave_user_data_t (dir (search)))
 (allow openwave_pipewire_t openwave_user_config_t (dir (search)))
 (allow openwave_wireplumber_t openwave_user_data_t (dir (search)))
@@ -2682,7 +2685,8 @@
 (allow openwave_logger_t self (capability2 (syslog)))
 (allow openwave_system_t openwave_logger_t (process (noatsecure)))
 (allow openwave_audio_t self (capability (sys_nice)))
-(allow openwave_wireplumber_t openwave_wireplumber_t (file (write)))
+; PipeWire names its threads.
+(allow openwave_pipewire_client self (file (write)))
 (dontaudit openwave_appd_t self (process (execmem)))
 (dontaudit openwave_permissiond_t self (process (execmem)))
 (dontaudit openwave_system_t openwave_core_pattern_t (file (open write)))
@@ -2843,6 +2847,17 @@
 (allow openwave_permissiond_t openwave_system_data_t (dir (search getattr)))
 (neverallow openwave_app_t openwave_system_data_t (dir (create write add_name remove_name setattr rmdir)))
 (neverallow openwave_app_t openwave_system_data_t (file (all)))
+
+; Ringtones that people added (/Data/System/Sounds). Settings hands them to audiod, which is the
+; only one that keeps and reads them.
+(type openwave_sound_data_t)
+(typetransition openwave_audio_t openwave_system_data_t dir "Sounds" openwave_sound_data_t)
+(allow openwave_audio_t openwave_user_data_t (dir (search getattr)))
+(allow openwave_audio_t openwave_system_data_t (dir (search getattr write add_name)))
+(allow openwave_audio_t openwave_sound_data_t (dir (read open search getattr create write add_name remove_name)))
+(allow openwave_audio_t openwave_sound_data_t (file (read open getattr create write setattr unlink rename map)))
+(neverallow openwave_app_t openwave_sound_data_t (dir (all)))
+(neverallow openwave_app_t openwave_sound_data_t (file (all)))
 
 ; permissiond reaches /Data/System/Services/com.openwave.permissiond through /Data itself.
 (allow openwave_permissiond_t openwave_user_data_t (dir (search getattr)))
