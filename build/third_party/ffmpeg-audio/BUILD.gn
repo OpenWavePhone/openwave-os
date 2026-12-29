@@ -1,0 +1,43 @@
+import("//build/third_party/target.gni")
+
+# FFmpeg with nothing in it but reading MP3, Ogg and M4A sound, which Settings needs to add a
+# ringtone. The full one that comes with GStreamer would make Settings 19 MB larger.
+sysroot_package("ffmpeg-audio") {
+  kind = "autotools"
+  source_dir = "//third_party/gstreamer/subprojects/FFmpeg"
+  prefix = "/usr/lib/ffmpeg-audio"
+  env = openwave_target_env
+  configure_args = [
+    "--enable-cross-compile",
+    "--target-os=linux",
+    "--arch=$openwave_arch",
+    "--cc=$openwave_sdk_dir/bin/clang --target=$openwave_triple --sysroot=$openwave_sysroot_dir -rtlib=compiler-rt",
+    "--host-cc=$openwave_host_cc",
+    "--ar=$openwave_sdk_dir/bin/llvm-ar",
+    "--nm=$openwave_sdk_dir/bin/llvm-nm",
+    "--ranlib=$openwave_sdk_dir/bin/llvm-ranlib",
+    "--strip=$openwave_sdk_dir/bin/llvm-strip",
+    "--disable-everything",
+    "--disable-autodetect",
+    "--disable-programs",
+    "--disable-doc",
+    "--disable-network",
+    "--disable-avdevice",
+    "--disable-avfilter",
+    "--disable-swscale",
+    "--disable-postproc",
+    "--disable-x86asm",
+    "--enable-pic",
+    "--enable-small",
+    "--enable-demuxer=mp3,ogg,mov",
+    "--enable-decoder=mp3float,vorbis,opus,aac,alac",
+    "--enable-parser=mpegaudio,vorbis,opus,aac",
+  ]
+  provides = [
+    "usr/lib/ffmpeg-audio/include/libavformat/avformat.h",
+    "usr/lib/ffmpeg-audio/lib/libavcodec.a",
+    "usr/lib/ffmpeg-audio/lib/libavformat.a",
+    "usr/lib/ffmpeg-audio/lib/libavutil.a",
+    "usr/lib/ffmpeg-audio/lib/libswresample.a",
+  ]
+}

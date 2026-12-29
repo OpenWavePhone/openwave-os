@@ -8,6 +8,7 @@ ocean_app("ocean_launcher") {
 ocean_app("ocean_settings") {
   directory = "OceanSettings"
   bundle = "com.openwave.settings"
+  package_deps = [ "//build/third_party/ffmpeg-audio" ]
 }
 
 ocean_app("ocean_files") {

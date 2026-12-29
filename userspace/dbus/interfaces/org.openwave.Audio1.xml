@@ -16,6 +16,31 @@
     <method name="SetDefaultSink">
       <arg type="u" direction="in" />
     </method>
+    <method name="PlaySound">
+      <arg name="sound" type="s" direction="in" />
+    </method>
+    <method name="StartRinging" />
+    <method name="StopRinging" />
+    <method name="GetRingtones">
+      <arg name="chosen" type="s" direction="out" />
+      <arg name="ringtones" type="a(sb)" direction="out" />
+    </method>
+    <method name="AddRingtone">
+      <arg name="name" type="s" direction="in" />
+      <arg name="wav" type="ay" direction="in" />
+      <arg name="added" type="s" direction="out" />
+    </method>
+    <method name="RemoveRingtone">
+      <arg name="name" type="s" direction="in" />
+    </method>
+    <method name="ChooseRingtone">
+      <arg name="name" type="s" direction="in" />
+    </method>
+    <method name="PreviewRingtone">
+      <arg name="name" type="s" direction="in" />
+    </method>
+    <method name="StopPreview" />
+    <signal name="RingtonesChanged" />
     <signal name="StateChanged" />
   </interface>
 </node>
