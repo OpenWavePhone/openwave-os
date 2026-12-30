@@ -496,7 +496,17 @@
      Q_EMIT view->loadingChanged(loadRequest.get());
  }
  
-@@ -617,6 +723,31 @@
+@@ -261,7 +367,8 @@
+ void WPEQtView::setUrl(const QUrl& url)
+ {
+     Q_D(WPEQtView);
+-    if (url == d->m_url)
++    // m_url is the address that was set last. Back or a link may have left that page since, so open it again.
++    if (!d->m_webView && url == d->m_url)
+         return;
+ 
+     d->m_errorOccured = false;
+@@ -617,6 +724,31 @@
      wpe_view_focus_out(WPE_VIEW(wpeView));
  }
  
