@@ -257,6 +257,24 @@
      void titleChanged();
      void loadingChanged(WPEQtViewLoadRequest* loadRequest);
      void loadProgressChanged();
+@@ -108,6 +119,9 @@
+     void focusInEvent(QFocusEvent*) override;
+     void focusOutEvent(QFocusEvent*) override;
+ 
++    QVariant inputMethodQuery(Qt::InputMethodQuery) const override;
++    void inputMethodEvent(QInputMethodEvent*) override;
++
+ private Q_SLOTS:
+     void configureWindow();
+     void createWebView();
+@@ -122,6 +136,7 @@
+     static void notifyTitleChangedCallback(WPEQtView*);
+     static void notifyLoadProgressCallback(WPEQtView*);
+     static void notifyLoadChangedCallback(WebKitWebView*, WebKitLoadEvent, WPEQtView*);
++    static void notifyMouseTargetChangedCallback(WebKitWebView*, WebKitHitTestResult*, guint, WPEQtView*);
+     static void notifyLoadFailedCallback(WebKitWebView*, WebKitLoadEvent, const gchar* failingURI, GError*, WPEQtView*);
+ 
+     Q_DECLARE_PRIVATE(WPEQtView)
 --- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtViewPrivate.h
 +++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtViewPrivate.h
 @@ -21,6 +21,7 @@
@@ -280,7 +298,20 @@
  Q_DECLARE_METATYPE(WPEQtViewPrivate)
 --- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.cpp
 +++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.cpp
-@@ -32,6 +32,12 @@
+@@ -21,17 +21,25 @@
+ #include "config.h"
+ #include "WPEQtView.h"
+ 
++#include "WPEInputMethodContextQtQuick.h"
+ #include "WPEQtViewLoadRequest.h"
+ #include "WPEQtViewLoadRequestPrivate.h"
+ #include "WPEQtViewPrivate.h"
+ #include "WPEViewQtQuick.h"
+ 
++#include <QInputMethodEvent>
+ #include <QQmlEngine>
+ #include <QQuickWindow>
+ #include <QSGSimpleTextureNode>
  
  #include <wtf/glib/GUniquePtr.h>
  
@@ -293,16 +324,21 @@
  /*!
    \qmltype WPEView
    \inqmlmodule org.wpewebkit.qtwpe
-@@ -62,6 +68,8 @@
+@@ -60,8 +68,12 @@
+ {
+     Q_D(WPEQtView);
  
-     if (d->m_webView)
+-    if (d->m_webView)
++    if (d->m_webView) {
          g_signal_handlers_disconnect_by_data(d->m_webView.get(), this);
++        wpe_view_qtquick_detach_item(WPE_VIEW_QTQUICK(webkit_web_view_get_wpe_view(d->m_webView.get())));
++    }
 +    if (d->m_webView && d->m_privateBrowsing && !--oceanPrivateViews)
 +        oceanPrivateSession = nullptr;
  }
  
  bool WPEQtView::event(QEvent* ev)
-@@ -100,11 +108,41 @@
+@@ -100,11 +112,41 @@
      connect(win, &QQuickWindow::sceneGraphInvalidated, this, &WPEQtView::invalidateSceneGraph);
  
      if (win->isSceneGraphInitialized())
@@ -345,7 +381,7 @@
  void WPEQtView::createWebView()
  {
      Q_D(WPEQtView);
-@@ -117,10 +155,45 @@
+@@ -117,10 +159,45 @@
          return;
      }
  
@@ -391,7 +427,7 @@
  
      auto* wpeView = webkit_web_view_get_wpe_view(d->m_webView.get());
      if (auto* wpeToplevel = wpe_view_get_toplevel(wpeView))
-@@ -133,6 +206,8 @@
+@@ -133,12 +210,15 @@
          d->m_webView = nullptr;
          return;
      }
@@ -400,7 +436,14 @@
  
      g_signal_connect_swapped(d->m_webView.get(), "notify::uri", G_CALLBACK(notifyUrlChangedCallback), this);
      g_signal_connect_swapped(d->m_webView.get(), "notify::title", G_CALLBACK(notifyTitleChangedCallback), this);
-@@ -152,6 +227,24 @@
+     g_signal_connect_swapped(d->m_webView.get(), "notify::estimated-load-progress", G_CALLBACK(notifyLoadProgressCallback), this);
+     g_signal_connect(d->m_webView.get(), "load-changed", G_CALLBACK(notifyLoadChangedCallback), this);
+     g_signal_connect(d->m_webView.get(), "load-failed", G_CALLBACK(notifyLoadFailedCallback), this);
++    g_signal_connect(d->m_webView.get(), "mouse-target-changed", G_CALLBACK(notifyMouseTargetChangedCallback), this);
+ 
+     if (!d->m_url.isEmpty())
+         webkit_web_view_load_uri(d->m_webView.get(), d->m_url.toString().toUtf8().constData());
+@@ -152,6 +232,24 @@
      Q_EMIT webViewCreated();
  }
  
@@ -425,7 +468,19 @@
  void WPEQtView::notifyUrlChangedCallback(WPEQtView* view)
  {
      Q_EMIT view->urlChanged();
-@@ -196,12 +289,13 @@
+@@ -191,17 +289,25 @@
+     }
+ }
+ 
++void WPEQtView::notifyMouseTargetChangedCallback(WebKitWebView* webView, WebKitHitTestResult* result, guint, WPEQtView*)
++{
++    auto* wpeView = WPE_VIEW_QTQUICK(webkit_web_view_get_wpe_view(webView));
++    if (auto* context = wpe_view_qtquick_get_input_method_context(wpeView))
++        wpe_input_method_context_qtquick_set_pointer_over_editable(context, webkit_hit_test_result_context_is_editable(result));
++}
++
+ void WPEQtView::notifyLoadFailedCallback(WebKitWebView*, WebKitLoadEvent, const gchar* failingURI, GError* error, WPEQtView* view)
+ {
      view->setErrorOccured(true);
  
      WPEQtView::LoadStatus loadStatus;
@@ -441,6 +496,38 @@
      Q_EMIT view->loadingChanged(loadRequest.get());
  }
  
+@@ -617,6 +723,31 @@
+     wpe_view_focus_out(WPE_VIEW(wpeView));
+ }
+ 
++QVariant WPEQtView::inputMethodQuery(Qt::InputMethodQuery query) const
++{
++    Q_D(const WPEQtView);
++    if (d->m_webView) {
++        auto* wpeView = WPE_VIEW_QTQUICK(webkit_web_view_get_wpe_view(d->m_webView.get()));
++        if (auto* context = wpe_view_qtquick_get_input_method_context(wpeView)) {
++            auto value = wpe_input_method_context_qtquick_query(context, query);
++            if (value.isValid())
++                return value;
++        }
++    }
++    return QQuickItem::inputMethodQuery(query);
++}
++
++void WPEQtView::inputMethodEvent(QInputMethodEvent* event)
++{
++    Q_D(WPEQtView);
++    if (!d->m_webView)
++        return;
++    auto* wpeView = WPE_VIEW_QTQUICK(webkit_web_view_get_wpe_view(d->m_webView.get()));
++    if (auto* context = wpe_view_qtquick_get_input_method_context(wpeView))
++        wpe_input_method_context_qtquick_dispatch_event(context, event);
++    event->accept();
++}
++
+ void WPEQtView::invalidateSceneGraph()
+ {
+     Q_D(WPEQtView);
 --- a/Source/WebKit/UIProcess/wpe/WebPageProxyWPE.cpp
 +++ b/Source/WebKit/UIProcess/wpe/WebPageProxyWPE.cpp
 @@ -26,6 +26,7 @@
@@ -505,3 +592,667 @@
      set(GLib_VERSION_MICRO "${CMAKE_MATCH_1}")
  
      set(GLib_VERSION "${GLib_VERSION_MAJOR}.${GLib_VERSION_MINOR}.${GLib_VERSION_MICRO}")
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEDisplayQtQuick.cpp
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEDisplayQtQuick.cpp
+@@ -26,6 +26,7 @@
+ #include "config.h"
+ #include "WPEDisplayQtQuick.h"
+ 
++#include "WPEInputMethodContextQtQuick.h"
+ #include "WPEToplevelQtQuick.h"
+ #include "WPEViewQtQuick.h"
+ 
+@@ -117,6 +118,14 @@
+     return WPE_DISPLAY_QTQUICK(display)->priv->drmDevice.get();
+ }
+ 
++static WPEInputMethodContext* wpeDisplayQtQuickCreateInputMethodContext(WPEDisplay*, WPEView* view)
++{
++    auto* viewQt = WPE_VIEW_QTQUICK(view);
++    auto* context = wpe_input_method_context_qtquick_new(viewQt);
++    wpe_view_qtquick_set_input_method_context(viewQt, WPE_INPUT_METHOD_CONTEXT_QTQUICK(context));
++    return context;
++}
++
+ static void wpe_display_qtquick_class_init(WPEDisplayQtQuickClass* displayQtQuickClass)
+ {
+     WPEDisplayClass* displayClass = WPE_DISPLAY_CLASS(displayQtQuickClass);
+@@ -124,6 +133,7 @@
+     displayClass->create_view = wpeDisplayQtQuickCreateView;
+     displayClass->get_egl_display = wpeDisplayQtQuickGetEGLDisplay;
+     displayClass->get_drm_device = wpeDisplayQtQuickGetDRMDevice;
++    displayClass->create_input_method_context = wpeDisplayQtQuickCreateInputMethodContext;
+ }
+ 
+ WPEDisplay* wpe_display_qtquick_new(void)
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEViewQtQuick.h
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEViewQtQuick.h
+@@ -42,9 +42,17 @@
+ #define WPE_TYPE_VIEW_QTQUICK (wpe_view_qtquick_get_type())
+ G_DECLARE_FINAL_TYPE (WPEViewQtQuick, wpe_view_qtquick, WPE, VIEW_QTQUICK, WPEView)
+ 
++typedef struct _WPEInputMethodContextQtQuick WPEInputMethodContextQtQuick;
++
+ WPEView *wpe_view_qtquick_new                              (WPEDisplayQtQuick *display);
+ gboolean         wpe_view_qtquick_initialize_rendering     (WPEViewQtQuick    *view, WPEQtView   *wpeQtView, GError **error);
+ 
++WPEQtView       *wpe_view_qtquick_get_item                 (WPEViewQtQuick    *view);
++void             wpe_view_qtquick_detach_item              (WPEViewQtQuick    *view);
++
++void             wpe_view_qtquick_set_input_method_context (WPEViewQtQuick    *view, WPEInputMethodContextQtQuick *context);
++WPEInputMethodContextQtQuick *wpe_view_qtquick_get_input_method_context (WPEViewQtQuick *view);
++
+ void             wpe_view_qtquick_invalidate_rendering     (WPEViewQtQuick    *view);
+ QSGTexture*      wpe_view_qtquick_render_buffer_to_texture (WPEViewQtQuick    *view, QSize             size, GError **error);
+ void             wpe_view_qtquick_did_update_scene         (WPEViewQtQuick    *view);
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEViewQtQuick.cpp
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEViewQtQuick.cpp
+@@ -26,12 +26,14 @@
+ #include "config.h"
+ #include "WPEViewQtQuick.h"
+ 
++#include "WPEInputMethodContextQtQuick.h"
+ #include "WPEQtView.h"
+ 
+ #include <epoxy/egl.h>
+ #include <wtf/SortedArrayMap.h>
+ #include <wtf/glib/GRefPtr.h>
+ #include <wtf/glib/GUniquePtr.h>
++#include <wtf/glib/GWeakPtr.h>
+ #include <wtf/glib/RunLoopSourcePriority.h>
+ #include <wtf/glib/WTFGType.h>
+ 
+@@ -54,6 +56,7 @@
+     GLuint textureId;
+     QOpenGLContext* context;
+     WPEQtView* wpeQtView;
++    GWeakPtr<WPEInputMethodContextQtQuick> inputMethodContext;
+ 
+     // Event handling
+     bool isHovering;
+@@ -76,7 +79,8 @@
+     priv->pendingBuffer = buffer;
+     priv->bufferUpdateRequested = true;
+ 
+-    priv->wpeQtView->triggerUpdateScene();
++    if (priv->wpeQtView)
++        priv->wpeQtView->triggerUpdateScene();
+     return TRUE;
+ }
+ 
+@@ -130,6 +134,8 @@
+ static void wpeViewQtQuickSetCursorFromName(WPEView* view, const char* name)
+ {
+     auto* priv = WPE_VIEW_QTQUICK(view)->priv;
++    if (!priv->wpeQtView)
++        return;
+     QCursor cursor = webCursorNameToQCursor(name);
+     priv->wpeQtView->setCursor(cursor);
+ }
+@@ -150,6 +156,26 @@
+     return WPE_VIEW(g_object_new(WPE_TYPE_VIEW_QTQUICK, "display", display, nullptr));
+ }
+ 
++WPEQtView* wpe_view_qtquick_get_item(WPEViewQtQuick* view)
++{
++    return view->priv->wpeQtView;
++}
++
++void wpe_view_qtquick_detach_item(WPEViewQtQuick* view)
++{
++    view->priv->wpeQtView = nullptr;
++}
++
++void wpe_view_qtquick_set_input_method_context(WPEViewQtQuick* view, WPEInputMethodContextQtQuick* context)
++{
++    view->priv->inputMethodContext.reset(context);
++}
++
++WPEInputMethodContextQtQuick* wpe_view_qtquick_get_input_method_context(WPEViewQtQuick* view)
++{
++    return view->priv->inputMethodContext.get();
++}
++
+ gboolean wpe_view_qtquick_initialize_rendering(WPEViewQtQuick* view, WPEQtView* wpeQtView, GError** error)
+ {
+     auto* window = wpeQtView ? wpeQtView->window() : nullptr;
+@@ -392,11 +418,58 @@
+ }
+ 
+ // Keyboard events
++static guint keyvalFromEvent(QKeyEvent* event)
++{
++    if (auto keyval = event->nativeVirtualKey())
++        return keyval;
++
++    // Keys of an on-screen keyboard only have a Qt key code.
++    switch (event->key()) {
++    case Qt::Key_Backspace:
++        return WPE_KEY_BackSpace;
++    case Qt::Key_Tab:
++        return WPE_KEY_Tab;
++    case Qt::Key_Backtab:
++        return WPE_KEY_ISO_Left_Tab;
++    case Qt::Key_Return:
++        return WPE_KEY_Return;
++    case Qt::Key_Enter:
++        return WPE_KEY_KP_Enter;
++    case Qt::Key_Escape:
++        return WPE_KEY_Escape;
++    case Qt::Key_Delete:
++        return WPE_KEY_Delete;
++    case Qt::Key_Insert:
++        return WPE_KEY_Insert;
++    case Qt::Key_Home:
++        return WPE_KEY_Home;
++    case Qt::Key_End:
++        return WPE_KEY_End;
++    case Qt::Key_Left:
++        return WPE_KEY_Left;
++    case Qt::Key_Up:
++        return WPE_KEY_Up;
++    case Qt::Key_Right:
++        return WPE_KEY_Right;
++    case Qt::Key_Down:
++        return WPE_KEY_Down;
++    case Qt::Key_PageUp:
++        return WPE_KEY_Page_Up;
++    case Qt::Key_PageDown:
++        return WPE_KEY_Page_Down;
++    default:
++        break;
++    }
++
++    auto text = event->text().toUcs4();
++    return text.size() == 1 ? wpe_unicode_to_keyval(text[0]) : 0;
++}
++
+ void wpe_view_dispatch_key_press_event(WPEViewQtQuick *view, QKeyEvent *event)
+ {
+     auto modifiers = static_cast<WPEModifiers>(keyboardModifiersFromEvent(event));
+     auto* wpeEvent = wpe_event_keyboard_new(WPE_EVENT_KEYBOARD_KEY_DOWN, WPE_VIEW(view), WPE_INPUT_SOURCE_KEYBOARD, event->timestamp(),
+-        modifiers, event->key(), event->nativeVirtualKey());
++        modifiers, event->key(), keyvalFromEvent(event));
+     wpe_view_event(WPE_VIEW(view), wpeEvent);
+     wpe_event_unref(wpeEvent);
+ }
+@@ -405,7 +478,7 @@
+ {
+     auto modifiers = static_cast<WPEModifiers>(keyboardModifiersFromEvent(event));
+     auto* wpeEvent = wpe_event_keyboard_new(WPE_EVENT_KEYBOARD_KEY_UP, WPE_VIEW(view), WPE_INPUT_SOURCE_KEYBOARD, event->timestamp(),
+-        modifiers, event->key(), event->nativeVirtualKey());
++        modifiers, event->key(), keyvalFromEvent(event));
+     wpe_view_event(WPE_VIEW(view), wpeEvent);
+     wpe_event_unref(wpeEvent);
+ }
+--- a/Source/WebKit/PlatformWPE.cmake
++++ b/Source/WebKit/PlatformWPE.cmake
+@@ -620,6 +620,7 @@
+     #        not on MacOS or Windows.
+     add_library(qtwpe SHARED
+         UIProcess/API/wpe/qt6/WPEDisplayQtQuick.cpp
++        UIProcess/API/wpe/qt6/WPEInputMethodContextQtQuick.cpp
+         UIProcess/API/wpe/qt6/WPEToplevelQtQuick.cpp
+         UIProcess/API/wpe/qt6/WPEViewQtQuick.cpp
+         UIProcess/API/wpe/qt6/WPEQmlExtensionPlugin.cpp
+--- a/Source/WebKit/Shared/glib/InputMethodState.cpp
++++ b/Source/WebKit/Shared/glib/InputMethodState.cpp
+@@ -85,6 +85,11 @@
+         purpose = Purpose::Digits;
+     else if (element.isSearchField())
+         purpose = Purpose::Search;
++
++    // The inputmode attribute says more than the type, but a password always stays a password.
++    auto inputMode = element.canonicalInputMode();
++    if (inputMode == WebCore::InputMode::None || (inputMode != WebCore::InputMode::Unspecified && purpose != Purpose::Password))
++        setPurposeOrHintForInputMode(inputMode);
+ }
+ 
+ void InputMethodState::addHintsForAutocapitalizeType(WebCore::AutocapitalizeType autocapitalizeType)
+--- a/Source/WebCore/page/FocusController.cpp
++++ b/Source/WebCore/page/FocusController.cpp
+@@ -1175,6 +1175,8 @@
+     if (oldFocusedElement == element) {
+         if (element) {
+             page->chrome().client().elementDidRefocus(*element, options);
++            // A field that the page focused on its own does not open the on-screen keyboard. A tap on it does.
++            page->editorClient().setInputMethodState(element);
+             return true;
+         }
+         if (newLocalFocusedFrame) {
+--- /dev/null
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEInputMethodContextQtQuick.h
+@@ -0,0 +1,49 @@
++/*
++ * Copyright (C) 2026 OpenWave
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
++ * PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++ * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#ifndef WPEInputMethodContextQtQuick_h
++#define WPEInputMethodContextQtQuick_h
++
++#include "WPEViewQtQuick.h"
++
++#include <QVariant>
++
++class QInputMethodEvent;
++
++G_BEGIN_DECLS
++
++#define WPE_TYPE_INPUT_METHOD_CONTEXT_QTQUICK (wpe_input_method_context_qtquick_get_type())
++G_DECLARE_FINAL_TYPE (WPEInputMethodContextQtQuick, wpe_input_method_context_qtquick, WPE, INPUT_METHOD_CONTEXT_QTQUICK, WPEInputMethodContext)
++
++WPEInputMethodContext *wpe_input_method_context_qtquick_new                       (WPEViewQtQuick               *view);
++void                   wpe_input_method_context_qtquick_set_pointer_over_editable (WPEInputMethodContextQtQuick *context,
++                                                                                   gboolean                      editable);
++
++G_END_DECLS
++
++void     wpe_input_method_context_qtquick_dispatch_event (WPEInputMethodContextQtQuick*, QInputMethodEvent*);
++QVariant wpe_input_method_context_qtquick_query          (WPEInputMethodContextQtQuick*, Qt::InputMethodQuery);
++
++#endif /* WPEInputMethodContextQtQuick_h */
+--- /dev/null
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEInputMethodContextQtQuick.cpp
+@@ -0,0 +1,381 @@
++/*
++ * Copyright (C) 2026 OpenWave
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
++ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
++ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
++ * PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
++ * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
++ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
++ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#include "config.h"
++#include "WPEInputMethodContextQtQuick.h"
++
++#include "WPEQtView.h"
++
++#include <QElapsedTimer>
++#include <QGuiApplication>
++#include <QInputMethod>
++#include <QInputMethodEvent>
++#include <QTimer>
++#include <wtf/glib/GRefPtr.h>
++#include <wtf/glib/WTFGType.h>
++
++/**
++ * WPEInputMethodContextQtQuick:
++ *
++ * A #WPEInputMethodContext that connects text fields in web content to Qt's input method,
++ * and with it to the on-screen keyboard.
++ */
++struct _WPEInputMethodContextQtQuickPrivate {
++    bool isFocused;
++    bool isPointerOverEditable;
++
++    QString preedit;
++    int preeditCursor;
++
++    QString surroundingText;
++    int cursorPosition;
++    int anchorPosition;
++    QRectF cursorArea;
++
++    QPointF tapPosition;
++    QElapsedTimer sinceTap;
++};
++WEBKIT_DEFINE_FINAL_TYPE(WPEInputMethodContextQtQuick, wpe_input_method_context_qtquick, WPE_TYPE_INPUT_METHOD_CONTEXT, WPEInputMethodContext)
++
++// A field that gets the focus this long after a tap got it because of the tap.
++static constexpr qint64 tapTimeout = 1000;
++// Time for the web process to handle a tap and move the focus.
++static constexpr int tapDelay = 300;
++static constexpr qreal tapDistance = 10;
++
++static WPEQtView* itemForContext(WPEInputMethodContextQtQuick* context)
++{
++    auto* view = wpe_input_method_context_get_view(WPE_INPUT_METHOD_CONTEXT(context));
++    return view ? wpe_view_qtquick_get_item(WPE_VIEW_QTQUICK(view)) : nullptr;
++}
++
++// Qt's input method belongs to the item with the active focus, so leave it alone in any other case.
++static WPEQtView* activeItemForContext(WPEInputMethodContextQtQuick* context)
++{
++    auto* item = itemForContext(context);
++    return item && item->hasActiveFocus() ? item : nullptr;
++}
++
++static void updateInputMethod(WPEInputMethodContextQtQuick* context, Qt::InputMethodQueries queries)
++{
++    if (activeItemForContext(context))
++        QGuiApplication::inputMethod()->update(queries);
++}
++
++static bool inhibitsKeyboard(WPEInputMethodContextQtQuick* context)
++{
++    return wpe_input_method_context_get_input_hints(WPE_INPUT_METHOD_CONTEXT(context)) & WPE_INPUT_HINT_INHIBIT_OSK;
++}
++
++static bool isSecret(WPEInputMethodContextQtQuick* context)
++{
++    auto purpose = wpe_input_method_context_get_input_purpose(WPE_INPUT_METHOD_CONTEXT(context));
++    return purpose == WPE_INPUT_PURPOSE_PASSWORD || purpose == WPE_INPUT_PURPOSE_PIN;
++}
++
++static bool isAfterTap(WPEInputMethodContextQtQuick* context)
++{
++    auto& sinceTap = context->priv->sinceTap;
++    return sinceTap.isValid() && sinceTap.elapsed() < tapTimeout;
++}
++
++// The field was tapped: open the keyboard, or close it if the field does not want one.
++static void updateKeyboardAfterTap(WPEInputMethodContextQtQuick* context)
++{
++    if (!context->priv->isFocused || !activeItemForContext(context))
++        return;
++    if (inhibitsKeyboard(context))
++        QGuiApplication::inputMethod()->hide();
++    else
++        QGuiApplication::inputMethod()->show();
++}
++
++static Qt::InputMethodHints hintsForContext(WPEInputMethodContextQtQuick* context)
++{
++    auto* imContext = WPE_INPUT_METHOD_CONTEXT(context);
++    Qt::InputMethodHints result = Qt::ImhNone;
++    switch (wpe_input_method_context_get_input_purpose(imContext)) {
++    case WPE_INPUT_PURPOSE_DIGITS:
++        result |= Qt::ImhDigitsOnly;
++        break;
++    case WPE_INPUT_PURPOSE_NUMBER:
++        result |= Qt::ImhFormattedNumbersOnly;
++        break;
++    case WPE_INPUT_PURPOSE_PHONE:
++        result |= Qt::ImhDialableCharactersOnly;
++        break;
++    case WPE_INPUT_PURPOSE_URL:
++        result |= Qt::ImhUrlCharactersOnly | Qt::ImhNoPredictiveText;
++        break;
++    case WPE_INPUT_PURPOSE_EMAIL:
++        result |= Qt::ImhEmailCharactersOnly | Qt::ImhNoPredictiveText;
++        break;
++    case WPE_INPUT_PURPOSE_PIN:
++        result |= Qt::ImhDigitsOnly;
++        [[fallthrough]];
++    case WPE_INPUT_PURPOSE_PASSWORD:
++        result |= Qt::ImhHiddenText | Qt::ImhSensitiveData | Qt::ImhNoPredictiveText;
++        break;
++    default:
++        break;
++    }
++
++    auto hints = wpe_input_method_context_get_input_hints(imContext);
++    if (hints & WPE_INPUT_HINT_LOWERCASE)
++        result |= Qt::ImhPreferLowercase;
++    if (hints & WPE_INPUT_HINT_UPPERCASE_CHARS)
++        result |= Qt::ImhPreferUppercase;
++    if (!(hints & (WPE_INPUT_HINT_UPPERCASE_CHARS | WPE_INPUT_HINT_UPPERCASE_WORDS | WPE_INPUT_HINT_UPPERCASE_SENTENCES)))
++        result |= Qt::ImhNoAutoUppercase;
++
++    if (auto* item = itemForContext(context); item && item->privateBrowsing())
++        result |= Qt::ImhSensitiveData;
++    return result;
++}
++
++static gboolean viewEventCallback(WPEView*, WPEEvent* event, WPEInputMethodContextQtQuick* context)
++{
++    auto* priv = context->priv;
++    auto type = wpe_event_get_event_type(event);
++    if (type == WPE_EVENT_KEYBOARD_KEY_DOWN)
++        priv->sinceTap.invalidate();
++    if (type != WPE_EVENT_TOUCH_DOWN && type != WPE_EVENT_TOUCH_UP && type != WPE_EVENT_POINTER_DOWN && type != WPE_EVENT_POINTER_UP)
++        return FALSE;
++
++    double x, y;
++    if (!wpe_event_get_position(event, &x, &y))
++        return FALSE;
++
++    priv->sinceTap.start();
++    if (type == WPE_EVENT_TOUCH_DOWN || type == WPE_EVENT_POINTER_DOWN) {
++        priv->tapPosition = { x, y };
++        return FALSE;
++    }
++
++    // A tap on a field that already has the focus brings back a keyboard that was closed.
++    auto* item = itemForContext(context);
++    if (item && (QPointF(x, y) - priv->tapPosition).manhattanLength() < tapDistance) {
++        QTimer::singleShot(tapDelay, item, [context = GRefPtr<WPEInputMethodContextQtQuick>(context)] {
++            if (context->priv->isPointerOverEditable)
++                updateKeyboardAfterTap(context.get());
++        });
++    }
++    return FALSE;
++}
++
++static void contentTypeChangedCallback(WPEInputMethodContextQtQuick* context)
++{
++    if (!context->priv->isFocused)
++        return;
++    updateInputMethod(context, Qt::ImHints);
++
++    // The purpose and the hints change one after the other. Wait for both.
++    auto* item = itemForContext(context);
++    if (item && isAfterTap(context)) {
++        QTimer::singleShot(0, item, [context = GRefPtr<WPEInputMethodContextQtQuick>(context)] {
++            updateKeyboardAfterTap(context.get());
++        });
++    }
++}
++
++static void wpeInputMethodContextQtQuickGetPreeditString(WPEInputMethodContext* imContext, char** text, GList** underlines, guint* cursorOffset)
++{
++    auto* priv = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext)->priv;
++    if (text)
++        *text = g_strdup(priv->preedit.toUtf8().constData());
++    if (underlines)
++        *underlines = nullptr;
++    if (cursorOffset)
++        *cursorOffset = priv->preeditCursor;
++}
++
++static void wpeInputMethodContextQtQuickFocusIn(WPEInputMethodContext* imContext)
++{
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext);
++    auto* item = itemForContext(context);
++    if (!item)
++        return;
++
++    auto* priv = context->priv;
++    priv->isFocused = true;
++    // The position of the text cursor follows later. Until then the tap is close enough.
++    if (priv->cursorArea.isNull())
++        priv->cursorArea = QRectF(priv->tapPosition.x(), priv->tapPosition.y() - 10, 1, 20);
++    item->setFlag(QQuickItem::ItemAcceptsInputMethod, true);
++    updateInputMethod(context, Qt::ImQueryAll);
++
++    // A page that focuses a field on its own does not open the keyboard. But when it moves the
++    // focus to the next field while somebody is typing, a keyboard that is open stays open.
++    if (isAfterTap(context))
++        updateKeyboardAfterTap(context);
++    else if (activeItemForContext(context) && QGuiApplication::inputMethod()->isVisible())
++        QGuiApplication::inputMethod()->show();
++}
++
++static void wpeInputMethodContextQtQuickFocusOut(WPEInputMethodContext* imContext)
++{
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext);
++    auto* priv = context->priv;
++    priv->isFocused = false;
++    priv->preedit.clear();
++    priv->preeditCursor = 0;
++    priv->surroundingText.clear();
++    priv->cursorPosition = 0;
++    priv->anchorPosition = 0;
++    priv->cursorArea = { };
++
++    auto* item = itemForContext(context);
++    if (!item)
++        return;
++    if (activeItemForContext(context))
++        QGuiApplication::inputMethod()->hide();
++    item->setFlag(QQuickItem::ItemAcceptsInputMethod, false);
++    updateInputMethod(context, Qt::ImEnabled);
++}
++
++static void wpeInputMethodContextQtQuickSetCursorArea(WPEInputMethodContext* imContext, int x, int y, int width, int height)
++{
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext);
++    context->priv->cursorArea = QRectF(x, y, std::max(width, 1), std::max(height, 1));
++    updateInputMethod(context, Qt::ImCursorRectangle);
++}
++
++static void wpeInputMethodContextQtQuickSetSurrounding(WPEInputMethodContext* imContext, const gchar* text, guint length, guint cursorIndex, guint selectionIndex)
++{
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext);
++    auto* priv = context->priv;
++    // WebKit counts in bytes of UTF-8, Qt in UTF-16 units.
++    priv->surroundingText = QString::fromUtf8(text, length);
++    priv->cursorPosition = QString::fromUtf8(text, std::min(cursorIndex, length)).size();
++    priv->anchorPosition = QString::fromUtf8(text, std::min(selectionIndex, length)).size();
++    updateInputMethod(context, Qt::ImSurroundingText | Qt::ImCursorPosition | Qt::ImAnchorPosition | Qt::ImCurrentSelection);
++}
++
++static void wpeInputMethodContextQtQuickReset(WPEInputMethodContext* imContext)
++{
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(imContext);
++    auto* priv = context->priv;
++    if (priv->preedit.isEmpty())
++        return;
++    priv->preedit.clear();
++    priv->preeditCursor = 0;
++    if (activeItemForContext(context))
++        QGuiApplication::inputMethod()->reset();
++}
++
++static void wpe_input_method_context_qtquick_class_init(WPEInputMethodContextQtQuickClass* klass)
++{
++    WPEInputMethodContextClass* imContextClass = WPE_INPUT_METHOD_CONTEXT_CLASS(klass);
++    imContextClass->get_preedit_string = wpeInputMethodContextQtQuickGetPreeditString;
++    imContextClass->focus_in = wpeInputMethodContextQtQuickFocusIn;
++    imContextClass->focus_out = wpeInputMethodContextQtQuickFocusOut;
++    imContextClass->set_cursor_area = wpeInputMethodContextQtQuickSetCursorArea;
++    imContextClass->set_surrounding = wpeInputMethodContextQtQuickSetSurrounding;
++    imContextClass->reset = wpeInputMethodContextQtQuickReset;
++}
++
++WPEInputMethodContext* wpe_input_method_context_qtquick_new(WPEViewQtQuick* view)
++{
++    g_return_val_if_fail(WPE_IS_VIEW_QTQUICK(view), nullptr);
++
++    auto* context = WPE_INPUT_METHOD_CONTEXT_QTQUICK(g_object_new(WPE_TYPE_INPUT_METHOD_CONTEXT_QTQUICK, "view", view, nullptr));
++    g_signal_connect_object(view, "event", G_CALLBACK(viewEventCallback), context, static_cast<GConnectFlags>(0));
++    g_signal_connect(context, "notify::input-purpose", G_CALLBACK(contentTypeChangedCallback), nullptr);
++    g_signal_connect(context, "notify::input-hints", G_CALLBACK(contentTypeChangedCallback), nullptr);
++    return WPE_INPUT_METHOD_CONTEXT(context);
++}
++
++void wpe_input_method_context_qtquick_set_pointer_over_editable(WPEInputMethodContextQtQuick* context, gboolean editable)
++{
++    g_return_if_fail(WPE_IS_INPUT_METHOD_CONTEXT_QTQUICK(context));
++    context->priv->isPointerOverEditable = editable;
++}
++
++void wpe_input_method_context_qtquick_dispatch_event(WPEInputMethodContextQtQuick* context, QInputMethodEvent* event)
++{
++    g_return_if_fail(WPE_IS_INPUT_METHOD_CONTEXT_QTQUICK(context));
++
++    auto* priv = context->priv;
++    priv->sinceTap.invalidate();
++    if (event->replacementLength() > 0)
++        g_signal_emit_by_name(context, "delete-surrounding", event->replacementStart(), static_cast<guint>(event->replacementLength()));
++
++    if (!event->commitString().isEmpty()) {
++        bool hadPreedit = !priv->preedit.isEmpty();
++        priv->preedit.clear();
++        priv->preeditCursor = 0;
++        g_signal_emit_by_name(context, "committed", event->commitString().toUtf8().constData());
++        if (hadPreedit)
++            g_signal_emit_by_name(context, "preedit-finished");
++    }
++
++    auto preedit = event->preeditString();
++    int cursor = preedit.size();
++    for (const auto& attribute : event->attributes()) {
++        if (attribute.type == QInputMethodEvent::Cursor)
++            cursor = attribute.start;
++    }
++    if (preedit == priv->preedit && (preedit.isEmpty() || cursor == priv->preeditCursor))
++        return;
++
++    if (priv->preedit.isEmpty())
++        g_signal_emit_by_name(context, "preedit-started");
++    priv->preedit = preedit;
++    priv->preeditCursor = cursor;
++    g_signal_emit_by_name(context, "preedit-changed");
++    if (preedit.isEmpty())
++        g_signal_emit_by_name(context, "preedit-finished");
++}
++
++QVariant wpe_input_method_context_qtquick_query(WPEInputMethodContextQtQuick* context, Qt::InputMethodQuery query)
++{
++    g_return_val_if_fail(WPE_IS_INPUT_METHOD_CONTEXT_QTQUICK(context), QVariant());
++
++    auto* priv = context->priv;
++    if (!priv->isFocused)
++        return { };
++
++    // The keyboard learns how long a password is, but not what it says.
++    auto text = [&] {
++        return isSecret(context) ? QString(priv->surroundingText.size(), QChar(0x2022)) : priv->surroundingText;
++    };
++
++    switch (query) {
++    case Qt::ImHints:
++        return static_cast<int>(hintsForContext(context));
++    case Qt::ImCursorRectangle:
++        return priv->cursorArea;
++    case Qt::ImSurroundingText:
++        return text();
++    case Qt::ImCursorPosition:
++        return priv->cursorPosition;
++    case Qt::ImAnchorPosition:
++        return priv->anchorPosition;
++    case Qt::ImCurrentSelection:
++        return text().mid(std::min(priv->cursorPosition, priv->anchorPosition), std::abs(priv->cursorPosition - priv->anchorPosition));
++    default:
++        return { };
++    }
++}
