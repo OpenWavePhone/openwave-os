@@ -134,7 +134,7 @@ UNIT
     cat > "$RUNTIME/usr/bin/test-ocean-probe" <<'PROBE'
 #!/bin/busybox sh
 B=/bin/busybox
-read p rest < /run/openwave/ocean.pid.identity
+read p rest < /run/openwave/shell.pid.identity
 echo "OCP=$p"
 echo "exe=$($B readlink /proc/$p/exe)"
 $B ls -ld /proc/$p

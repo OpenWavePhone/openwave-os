@@ -87,7 +87,7 @@ int main(int argc, char **argv)
     check(service_type("/run/openwave/appd.pid", ":openwave_appd_t:"), "appd domain transition");
     check(service_type("/run/openwave/promptd.pid", ":openwave_promptd_t:"), "promptd domain transition");
     check(service_type("/run/openwave/permissiond.pid", ":openwave_permissiond_t:"), "permissiond domain transition");
-    check(service_type("/run/openwave/ocean.pid", ":openwave_shell_t:"), "compositor domain transition");
+    check(service_type("/run/openwave/shell.pid", ":openwave_shell_t:"), "compositor domain transition");
     check(context_is("/System/Services/com.openwave.appd/bin/appd", ":openwave_appd_exec_t:"), "appd entrypoint labeled");
     check(policy_protected(), "policy protected");
     check(context_is("/System/Applications/com.openwave.settings/bin/ocean-settings", ":openwave_settings_exec_t:"), "Settings entrypoint labeled");

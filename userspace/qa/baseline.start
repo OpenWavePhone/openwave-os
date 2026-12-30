@@ -150,7 +150,7 @@ set -- $(socket_times /run/openwave/wayland-0)
 wayland_created=${1:-none}
 session_published=${2:-none}
 printf 'BASELINE BOOT wayland_created=%s session_published=%s init=%s appd=%s ocean=%s session_ready=%s ready_before_observation=%s catalogue=%s observed=%s\n' \
-    "$wayland_created" "$session_published" "$(started_pid 1)" "$(started /run/openwave/appd.pid)" "$(started /run/openwave/ocean.pid)" \
+    "$wayland_created" "$session_published" "$(started_pid 1)" "$(started /run/openwave/appd.pid)" "$(started /run/openwave/shell.pid)" \
     "$ready" "$before" "$catalogue" "$observed"
 service_times
 $B sleep 45

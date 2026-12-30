@@ -8,7 +8,7 @@ int main(void)
 {
     if (!fork()) { execl("/init.openwave", "/init.openwave", (char *)NULL); _exit(127); }
     for (int i = 0; i < 900; ++i) {
-        if (!access("/run/openwave/ocean.pid", R_OK)) break;
+        if (!access("/run/openwave/shell.pid", R_OK)) break;
         usleep(100000);
     }
     sleep(2);

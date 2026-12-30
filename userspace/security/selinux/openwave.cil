@@ -809,6 +809,8 @@
 (allow openwave_promptd_t openwave_shell_t (dir (search read open getattr)))
 (allow openwave_promptd_t openwave_shell_t (file (read open getattr)))
 (allow openwave_promptd_t openwave_shell_t (lnk_file (read getattr)))
+(allow openwave_audio_t openwave_shell_t (dir (search)))
+(allow openwave_audio_t openwave_shell_t (file (read open getattr)))
 (allow openwave_appd_t openwave_app_exec_t (dir (read open search getattr)))
 (allow openwave_appd_t openwave_runtime_t (dir (watch)))
 (allow openwave_appd_t self (process (setexec)))

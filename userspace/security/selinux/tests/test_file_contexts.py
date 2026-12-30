@@ -83,7 +83,7 @@ class FileContextsTests(unittest.TestCase):
             ('/run/openwave/appd', stat.S_IFDIR, 'openwave_appd_runtime_t'),
             ('/run/openwave/appd/ready', stat.S_IFREG, 'openwave_appd_runtime_t'),
             ('/run/openwave/appd.pid.identity', stat.S_IFREG, 'openwave_service_run_t'),
-            ('/run/openwave/ocean.pid.identity', stat.S_IFREG, 'openwave_service_run_t'),
+            ('/run/openwave/shell.pid.identity', stat.S_IFREG, 'openwave_service_run_t'),
             ('/run/openwave/public-preferences.ini', stat.S_IFREG, 'openwave_public_preferences_t'),
             ('/dev/rfkill', stat.S_IFCHR, 'openwave_rfkill_t'),
             ('/dev/fuse', stat.S_IFCHR, 'openwave_fuse_device_t'),
