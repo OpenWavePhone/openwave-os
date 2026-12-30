@@ -49,7 +49,11 @@ InputListenerItem::InputListenerItem()
         QGuiApplication::inputMethod()->reset();
     });
     connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, this, [this] {
-        setShown(QGuiApplication::inputMethod()->isVisible());
+        const bool visible = QGuiApplication::inputMethod()->isVisible();
+        setShown(visible);
+        // The hide key only closes the panel here. Tell the shell, or it goes on thinking the keyboard is open.
+        if (!visible && m_input.hasContext())
+            m_input.keysym(QDateTime::currentMSecsSinceEpoch(), XKB_KEY_Cancel, InputPlugin::Pressed, 0);
     });
 
     QGuiApplication::inputMethod()->update(Qt::ImQueryAll);
