@@ -1,0 +1,10 @@
+--- a/qtbase/src/platformsupport/input/shared/devicehandlerlist_p.h
++++ b/qtbase/src/platformsupport/input/shared/devicehandlerlist_p.h
+@@ -33,6 +33,7 @@
+ 
+     void add(const QString &deviceNode, std::unique_ptr<Handler> handler)
+     {
++        remove(deviceNode); // announced again, for example by the ueventd of an Android container
+         v.push_back({deviceNode, std::move(handler)});
+     }
+ 

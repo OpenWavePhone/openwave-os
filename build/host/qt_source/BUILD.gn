@@ -12,6 +12,7 @@ if (openwave_sysroot_mode == "build") {
       "qtwayland",
     ]
     patches = [
+      "//patches/qt/qtbase-input-device-twice.patch",
       "//patches/qt/qtbase-multimap-remove.patch",
       "//patches/qt/qtbase-qsimd-stdlib.patch",
     ]
