@@ -1,0 +1,351 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+# phoc and the libraries that only it needs. Qt, Mesa and GStreamer turn
+# features on when they find some of these libraries, so they are kept apart: in
+# the sysroot below /usr/phoc, and in the image in /usr/lib64/phoc.
+if (openwave_sysroot_mode == "build") {
+  _prefix = "/usr/phoc"
+  _built = "$openwave_sysroot_dir/usr/phoc"
+  _image_dir = "usr/lib64/phoc"
+  _systemd = rebase_path("$root_build_dir/stage/systemd/usr", "")
+  _systemd_pc = rebase_path("$root_build_dir/external/phoc_systemd_pc", "")
+
+  # systemd isn't in the sysroot. The image step installs it, together with this
+  # library.
+  write_file("$_systemd_pc/libsystemd.pc",
+             [
+               "Name: libsystemd",
+               "Description: systemd client library",
+               "Version: 262",
+               "Cflags: -idirafter $_systemd/include",
+               "Libs: -L$_systemd/lib64 -lsystemd",
+             ])
+
+  _meson_args = [
+    "--libdir=lib",
+    "--buildtype=release",
+    "--wrap-mode=nodownload",
+    "-Dpkg_config_path=$_built/lib/pkgconfig,$_built/share/pkgconfig,$_systemd_pc",
+    "-Dc_link_args=-Wl,-rpath,/$_image_dir -Wl,-rpath-link,$_built/lib:$_systemd/lib64",
+  ]
+  _host_env = [
+    "PATH=$openwave_host_root_dir/glib/bin:$openwave_host_root_dir/bin:@PATH@",
+    "PKG_CONFIG_PATH=$openwave_host_root_dir/share/pkgconfig:$openwave_host_root_dir/lib/pkgconfig:$openwave_host_root_dir/glib/lib/pkgconfig",
+  ]
+
+  template("phoc_library") {
+    sysroot_package(target_name) {
+      forward_variables_from(invoker,
+                             "*",
+                             [
+                               "options",
+                               "package",
+                             ])
+      kind = "meson"
+      source_dir = "//third_party/" + invoker.package
+      prefix = _prefix
+      env = _host_env
+      configure_args = _meson_args + invoker.options
+    }
+  }
+
+  phoc_library("phoc_pixman") {
+    package = "pixman-0.46.4"
+    options = [
+      "-Dgtk=disabled",
+      "-Dlibpng=disabled",
+      "-Dtests=disabled",
+      "-Ddemos=disabled",
+      "-Dopenmp=disabled",
+    ]
+    provides = [
+      "usr/phoc/lib/libpixman-1.so.0",
+      "usr/phoc/lib/pkgconfig/pixman-1.pc",
+    ]
+  }
+
+  phoc_library("phoc_cairo") {
+    package = "cairo-1.18.6"
+    package_deps = [
+      ":phoc_pixman",
+      "//build/third_party/libpng",
+    ]
+    options = [
+      "-Dfreetype=disabled",
+      "-Dfontconfig=disabled",
+      "-Dpng=enabled",
+      "-Dzlib=disabled",
+      "-Dglib=disabled",
+      "-Dlzo=disabled",
+      "-Dgtk2-utils=disabled",
+      "-Dtests=disabled",
+      "-Dxlib=disabled",
+      "-Dxcb=disabled",
+      "-Dquartz=disabled",
+      "-Dtee=disabled",
+      "-Dspectre=disabled",
+      "-Dsymbol-lookup=disabled",
+      "-Dgtk_doc=false",
+    ]
+    provides = [
+      "usr/phoc/lib/libcairo.so.2",
+      "usr/phoc/lib/pkgconfig/cairo.pc",
+    ]
+  }
+
+  phoc_library("phoc_libevdev") {
+    package = "libevdev-1.14.0"
+    options = [
+      "-Dtests=disabled",
+      "-Ddocumentation=disabled",
+    ]
+    provides = [
+      "usr/phoc/lib/libevdev.so.2",
+      "usr/phoc/lib/pkgconfig/libevdev.pc",
+    ]
+  }
+
+  sysroot_package("phoc_mtdev") {
+    kind = "autotools"
+    source_dir = "//third_party/mtdev-1.1.7"
+    prefix = _prefix
+    env = openwave_target_env
+    configure_args = [
+      "--host=$openwave_arch-unknown-linux-gnu",
+      "--libdir=$_prefix/lib",
+      "--disable-static",
+    ]
+    remove_files = [ "usr/phoc/lib/libmtdev.la" ]
+    provides = [
+      "usr/phoc/lib/libmtdev.so.1",
+      "usr/phoc/lib/pkgconfig/mtdev.pc",
+    ]
+  }
+
+  phoc_library("phoc_libinput") {
+    package = "libinput-1.33.1"
+    package_deps = [
+      ":phoc_libevdev",
+      ":phoc_mtdev",
+      "//build/third_party/eudev",
+    ]
+    options = [
+      # Where the image has its data about input devices.
+      "--datadir=/$_image_dir/share",
+      "--sysconfdir=/$_image_dir/etc",
+      "-Dudev-dir=$_prefix/lib/udev",
+      "-Dlibwacom=false",
+      "-Dmtdev=true",
+      "-Ddebug-gui=false",
+      "-Dtests=false",
+      "-Ddocumentation=false",
+      "-Dlua-plugins=disabled",
+    ]
+    provides = [
+      "usr/phoc/lib/libinput.so.10",
+      "usr/phoc/lib/pkgconfig/libinput.pc",
+    ]
+  }
+
+  phoc_library("phoc_libdisplay_info") {
+    package = "libdisplay-info-0.4.0"
+    deps = [ "//build/host/hwdata($host_toolchain)" ]
+    options = []
+    provides = [
+      "usr/phoc/lib/libdisplay-info.so.4",
+      "usr/phoc/lib/pkgconfig/libdisplay-info.pc",
+    ]
+  }
+
+  sysroot_package("phoc_libseat") {
+    kind = "meson"
+    source_dir = "//third_party/seatd-0.9.3"
+    prefix = _prefix
+    deps = [ "//build/third_party/systemd" ]
+    inputs = [ "$root_build_dir/stamps/systemd.installed" ]
+    configure_args = _meson_args + [
+                       "-Dlibseat-logind=systemd",
+                       "-Dlibseat-seatd=disabled",
+                       "-Dlibseat-builtin=enabled",
+                       "-Dserver=disabled",
+                       "-Dman-pages=disabled",
+                     ]
+    provides = [
+      "usr/phoc/lib/libseat.so.1",
+      "usr/phoc/lib/pkgconfig/libseat.pc",
+    ]
+  }
+
+  phoc_library("phoc_json_glib") {
+    package = "json-glib-1.10.8"
+    package_deps = [ "//build/third_party/glib" ]
+    deps = [ "//build/host/glib:glib_host($host_toolchain)" ]
+    options = [
+      "-Dintrospection=disabled",
+      "-Ddocumentation=disabled",
+      "-Dman=false",
+      "-Dtests=false",
+      "-Dconformance=false",
+      "-Dnls=disabled",
+      "-Dinstalled_tests=false",
+    ]
+    provides = [
+      "usr/phoc/lib/libjson-glib-1.0.so.0",
+      "usr/phoc/lib/pkgconfig/json-glib-1.0.pc",
+    ]
+  }
+
+  phoc_library("phoc_gmobile") {
+    package = "gmobile-0.7.5"
+    package_deps = [
+      ":phoc_json_glib",
+      "//build/third_party/glib",
+    ]
+    deps = [ "//build/host/glib:glib_host($host_toolchain)" ]
+    options = [
+      "-Dexamples=false",
+      "-Dtests=false",
+      "-Dinstalled_tests=false",
+      "-Dgtk_doc=false",
+      "-Dman=false",
+      "-Dintrospection=false",
+      "-Dvapi=false",
+    ]
+    provides = [
+      "usr/phoc/lib/libgmobile.so.0",
+      "usr/phoc/lib/pkgconfig/gmobile.pc",
+    ]
+  }
+
+  phoc_library("phoc_desktop_schemas") {
+    package = "gsettings-desktop-schemas-51.0"
+    package_deps = [ "//build/third_party/glib" ]
+    deps = [ "//build/host/glib:glib_host($host_toolchain)" ]
+    options = [ "-Dintrospection=false" ]
+    provides = [
+      "usr/phoc/share/glib-2.0/schemas/org.gnome.desktop.peripherals.gschema.xml",
+      "usr/phoc/share/pkgconfig/gsettings-desktop-schemas.pc",
+    ]
+  }
+
+  # Mesa installs an older version, which wlroots doesn't accept.
+  phoc_library("phoc_wayland_protocols") {
+    package = "wayland-protocols-1.50"
+    deps = [ "//build/host/wayland_scanner($host_toolchain)" ]
+    options = [ "-Dtests=false" ]
+    provides = [ "usr/phoc/share/pkgconfig/wayland-protocols.pc" ]
+  }
+
+  patched_source("phoc_source") {
+    source_dir = "//third_party/phoc-0.59.0"
+    patches = [ "//patches/phoc/openwave-phoc-0.59.0.patch" ]
+  }
+
+  _libraries = [
+    "libcairo.so.2",
+    "libdisplay-info.so.4",
+    "libevdev.so.2",
+    "libgmobile.so.0",
+    "libinput.so.10",
+    "libjson-glib-1.0.so.0",
+    "libmtdev.so.1",
+    "libpixman-1.so.0",
+    "libseat.so.1",
+  ]
+  _library_deps = [
+    ":phoc_cairo",
+    ":phoc_gmobile",
+    ":phoc_json_glib",
+    ":phoc_libdisplay_info",
+    ":phoc_libevdev",
+    ":phoc_libinput",
+    ":phoc_libseat",
+    ":phoc_mtdev",
+    ":phoc_pixman",
+  ]
+
+  stage_package("phoc_program") {
+    stage_name = "phoc"
+    kind = "meson"
+    source_dir = "$root_build_dir/sources/phoc_source"
+    deps = [
+      ":phoc_source",
+      "//build/host/glib:glib_host($host_toolchain)",
+      "//build/host/hwdata($host_toolchain)",
+      "//build/host/wayland_scanner($host_toolchain)",
+    ]
+    package_deps = _library_deps + [
+                     ":phoc_desktop_schemas",
+                     ":phoc_wayland_protocols",
+                     "//build/third_party/eudev",
+                     "//build/third_party/glib",
+                     "//build/third_party/libdrm",
+                     "//build/third_party/libxkbcommon",
+                     "//build/third_party/mesa",
+                     "//build/third_party/wayland",
+                   ]
+    env = _host_env
+    configure_args = _meson_args + [
+                       "--default-library=static",
+                       "-Dembed-wlroots=enabled",
+                       "-Dxwayland=disabled",
+                       "-Dtests=false",
+                       "-Dman=false",
+                       "-Dgtk_doc=false",
+                       "-Dwlroots:renderers=gles2",
+                       "-Dwlroots:backends=drm,libinput",
+                       "-Dwlroots:session=enabled",
+                       "-Dwlroots:xwayland=disabled",
+                       "-Dwlroots:libliftoff=disabled",
+                       "-Dwlroots:color-management=disabled",
+                       "-Dwlroots:examples=false",
+                       "-Dwlroots:werror=false",
+                     ]
+    provides = [
+      "usr/bin/phoc",
+      "usr/share/glib-2.0/schemas/mobi.phosh.phoc.gschema.xml",
+    ]
+  }
+
+  # phoc reads GNOME's settings for the keyboard and the pointer, and doesn't
+  # start without them.
+  action("phoc_runtime") {
+    mnemonic = "target Install: phoc libraries and settings"
+    script = "//build/tools/stage_tools.py"
+    deps = _library_deps + [
+             ":phoc_desktop_schemas",
+             ":phoc_program",
+             "//build/host/glib:glib_host($host_toolchain)",
+           ]
+    inputs = [ "org.gnome.mutter.keybindings.gschema.xml" ]
+    outputs = [ "$root_build_dir/stamps/phoc_runtime.staged" ]
+    depfile = "$root_build_dir/depfiles/phoc_runtime.d"
+    args = [
+      "install-files",
+      "--stage=" + rebase_path("$root_build_dir/stage/phoc-runtime", ""),
+      "--glob=$openwave_sysroot_dir/$_image_dir/share/libinput=$_image_dir/share/libinput=*.quirks",
+      "--compile-schemas=$openwave_host_root_dir/glib/bin/glib-compile-schemas",
+      "--schemas=$_built/share/glib-2.0/schemas",
+      "--schemas=" +
+          rebase_path("$root_build_dir/stage/phoc/usr/share/glib-2.0/schemas",
+                      ""),
+      "--schemas=" + rebase_path(".", ""),
+      "--depfile=depfiles/phoc_runtime.d",
+      "--stamp=stamps/phoc_runtime.staged",
+    ]
+    foreach(library, _libraries) {
+      args += [ "--file=$_built/lib/$library=$_image_dir/$library" ]
+    }
+  }
+
+  group("phoc") {
+    deps = [
+      ":phoc_program",
+      ":phoc_runtime",
+    ]
+  }
+} else {
+  group("phoc") {
+  }
+}

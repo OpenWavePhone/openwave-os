@@ -837,6 +837,22 @@ class UserspaceToolTests(unittest.TestCase):
         duplicate = arguments + [f'--file={config / "x.conf"}=etc/x.conf']
         self.assertNotEqual(run(duplicate).returncode, 0)
 
+    def test_install_files_compiles_the_schemas_of_all_folders(self):
+        compiler = self.base / 'compiler'
+        compiler.write_text('#!/bin/sh\ncd "$3" && cat *.xml > "${2#--targetdir=}/gschemas.compiled"\n')
+        compiler.chmod(0o755)
+        for folder, name in (('a', 'one'), ('b', 'two')):
+            (self.base / folder).mkdir()
+            (self.base / folder / f'{name}.gschema.xml').write_text(name)
+        arguments = [sys.executable, STAGE, 'install-files', f'--stage={self.base / "stage"}', f'--compile-schemas={compiler}',
+                     f'--schemas={self.base / "a"}', f'--schemas={self.base / "b"}',
+                     f'--depfile={self.base / "d"}', f'--stamp={self.base / "stamp"}']
+        self.assertEqual(run(arguments).returncode, 0)
+        self.assertEqual((self.base / 'stage/usr/share/glib-2.0/schemas/gschemas.compiled').read_text(), 'onetwo')
+        self.assertIn('two.gschema.xml', (self.base / 'd').read_text())
+        (self.base / 'b/one.gschema.xml').write_text('again')
+        self.assertNotEqual(run(arguments).returncode, 0)
+
 
 class RootfsToolTests(unittest.TestCase):
     def setUp(self):

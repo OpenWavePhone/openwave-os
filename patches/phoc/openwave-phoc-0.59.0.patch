@@ -1,0 +1,471 @@
+diff -ruN -x .git -x debian -x __pycache__ a/data/meson.build b/data/meson.build
+--- a/data/meson.build	2026-12-31 12:20:01.565923058 +0300
++++ b/data/meson.build	2026-12-31 12:20:01.788095850 +0300
+@@ -14,27 +14,6 @@
+ 
+ install_data(schemas, install_dir: 'share/glib-2.0/schemas')
+ 
+-desktopconf = configuration_data()
+-desktopconf.set('bindir', bindir)
+-desktop_file = 'mobi.phosh.Phoc.desktop'
+-merged = i18n.merge_file(
+-  input: configure_file(
+-    input: desktop_file + '.in.in',
+-    output: desktop_file + '.in',
+-    configuration: desktopconf,
+-  ),
+-  output: desktop_file,
+-  po_dir: '../po',
+-  install: true,
+-  install_dir: desktopdir,
+-  type: 'desktop',
+-)
+-
+-desktop_utils = find_program('desktop-file-validate', required: false)
+-if desktop_utils.found()
+-  test('Validate desktop file', desktop_utils, args: [merged])
+-endif
+-
+ devconf = configuration_data()
+ devconf.set('compositor', meson.project_build_root() / 'src' / 'phoc')
+ devconf.set('devscript', meson.current_build_dir() / 'phoc-dev')
+diff -ruN -x .git -x debian -x __pycache__ a/meson.build b/meson.build
+--- a/meson.build	2026-12-31 12:20:01.565629891 +0300
++++ b/meson.build	2026-12-31 12:20:01.787814016 +0300
+@@ -33,7 +33,7 @@
+ glib = dependency('glib-2.0', version: glib_ver_cmp)
+ gobject = dependency('gobject-2.0', version: glib_ver_cmp)
+ glesv2 = dependency('glesv2')
+-gnome_desktop = dependency('gnome-desktop-3.0', version: '>=3.26')
++cairo = dependency('cairo')
+ gsettings_desktop_schemas_dep = dependency('gsettings-desktop-schemas')
+ input = dependency('libinput', version: '>= 1.27.0')
+ udev = dependency('libudev')
+diff -ruN -x .git -x debian -x __pycache__ a/src/desktop.c b/src/desktop.c
+--- a/src/desktop.c	2026-12-31 12:20:01.569082933 +0300
++++ b/src/desktop.c	2026-12-31 12:20:01.792553516 +0300
+@@ -48,7 +48,6 @@
+ #include "wlr-layer-shell-unstable-v1-protocol.h"
+ #include "layer-shell-effects.h"
+ #include "workspace.h"
+-#include "workspace-indicator.h"
+ #include "workspace-manager.h"
+ #include "xwayland-surface.h"
+ 
+@@ -839,60 +838,15 @@
+   return TRUE;
+ }
+ 
+-#define INDICATOR_OFFSET 16
+-#define INDICATOR_SIZE 64
+-
+-static void
+-show_workspace_indicator (PhocDesktop *self, int num)
+-{
+-  PhocOutput *output;
+-  g_autoptr (PhocTimedAnimation) fade_anim = NULL;
+-  g_autoptr (PhocPropertyEaser) easer = NULL;
+-  g_autoptr (PhocColorRect) rect = NULL;
+-
+-  if (!phoc_desktop_get_enable_animations (self))
+-    return;
+-
+-  wl_list_for_each (output, &self->outputs, link) {
+-    GSList *blings = phoc_output_get_blings (output);
+-
+-    for (GSList *l = blings; l; l = l->next) {
+-      if (PHOC_IS_WORKSPACE_INDICATOR (l->data)) {
+-        PhocBling *bling = l->data;
+-
+-        phoc_bling_unmap (bling);
+-        phoc_output_remove_bling (output, bling);
+-        break;
+-      }
+-    }
+-  }
+-
+-  wl_list_for_each (output, &self->outputs, link) {
+-    g_autoptr (PhocWorkspaceIndicator) indicator = NULL;
+-
+-    indicator = phoc_workspace_indicator_new (PHOC_ANIMATABLE (output),
+-                                              num,
+-                                              output->lx + INDICATOR_OFFSET,
+-                                              output->ly + INDICATOR_OFFSET,
+-                                              INDICATOR_SIZE);
+-    phoc_output_add_bling (output, PHOC_BLING (indicator));
+-    phoc_bling_map (PHOC_BLING (indicator));
+-  }
+-}
+-
+-
+ static void
+ on_active_workspace_changed (PhocDesktop *self, GParamSpec *pspec, PhocWorkspaceManager *manager)
+ {
+   PhocDesktopPrivate *priv = phoc_desktop_get_instance_private (self);
+-  int index;
+ 
+   if (priv->active_workspace != NULL)
+     phoc_workspace_for_each_view (priv->active_workspace, workspace_damage_view_iter, NULL);
+ 
+   priv->active_workspace = phoc_workspace_manager_get_active (priv->workspace_manager);
+-  index = phoc_workspace_manager_get_active_index (priv->workspace_manager);
+-  show_workspace_indicator (self, index + 1);
+ 
+   phoc_workspace_for_each_view (priv->active_workspace, workspace_damage_view_iter, NULL);
+ }
+diff -ruN -x .git -x debian -x __pycache__ a/src/keybindings.h b/src/keybindings.h
+--- a/src/keybindings.h	2026-12-31 12:20:01.566866100 +0300
++++ b/src/keybindings.h	2026-12-31 12:20:01.789702808 +0300
+@@ -6,8 +6,6 @@
+ #pragma once
+ 
+ #include <glib-object.h>
+-#define GNOME_DESKTOP_USE_UNSTABLE_API
+-#include <libgnome-desktop/gnome-xkb-info.h>
+ 
+ #include <wlr/types/wlr_keyboard.h>
+ 
+diff -ruN -x .git -x debian -x __pycache__ a/src/keyboard.c b/src/keyboard.c
+--- a/src/keyboard.c	2026-12-31 12:20:01.567851058 +0300
++++ b/src/keyboard.c	2026-12-31 12:20:01.790901350 +0300
+@@ -70,7 +70,6 @@
+   GSettings         *input_settings;
+   GSettings         *keyboard_settings;
+   struct xkb_keymap *keymap;
+-  GnomeXkbInfo      *xkbinfo;
+   PhocKeybindings   *keybindings;
+ 
+   gboolean           wakeup_key_default;
+@@ -573,6 +572,7 @@
+   g_autofree char *xkb_options_string = NULL;
+   const char *layout = NULL;
+   const char *variant = NULL;
++  g_auto (GStrv) names = NULL;
+   PhocInputDevice *input_device;
+   struct wlr_input_device *device;
+ 
+@@ -609,11 +609,10 @@
+     g_debug ("Setting options %s", xkb_options_string);
+   }
+ 
+-  if (!gnome_xkb_info_get_layout_info (self->xkbinfo, id,
+-                                       NULL, NULL, &layout, &variant)) {
+-    g_debug ("Failed to get layout info for %s", id);
+-    return;
+-  }
++  /* A source is "layout" or "layout+variant" */
++  names = g_strsplit (id, "+", 2);
++  layout = names[0];
++  variant = names[0] && names[1] ? names[1] : "";
+   g_debug ("Switching to layout %s %s", layout, variant);
+ 
+   set_xkb_keymap (self, layout, variant, xkb_options_string);
+@@ -693,7 +692,6 @@
+ 
+   g_clear_object (&self->input_settings);
+   g_clear_object (&self->keyboard_settings);
+-  g_clear_object (&self->xkbinfo);
+   g_clear_object (&self->keybindings);
+ 
+   G_OBJECT_CLASS (phoc_keyboard_parent_class)->dispose (object);
+@@ -827,7 +825,6 @@
+   self->meta_key = WLR_MODIFIER_LOGO;
+ 
+   set_fallback_keymap (self);
+-  self->xkbinfo = gnome_xkb_info_new ();
+ 
+   g_object_connect (self->input_settings,
+                     "swapped-signal::changed::sources", on_input_setting_changed, self,
+diff -ruN -x .git -x debian -x __pycache__ a/src/meson.build b/src/meson.build
+--- a/src/meson.build	2026-12-31 12:20:01.570414433 +0300
++++ b/src/meson.build	2026-12-31 12:20:01.794025016 +0300
+@@ -143,8 +143,6 @@
+   'view.h',
+   'virtual.c',
+   'virtual.h',
+-  'workspace-indicator.c',
+-  'workspace-indicator.h',
+   'workspace-manager.c',
+   'workspace-manager.h',
+   'workspace.c',
+@@ -186,7 +184,7 @@
+   gio,
+   glesv2,
+   gmobile_dep,
+-  gnome_desktop,
++  cairo,
+   gsettings_desktop_schemas_dep,
+   gvdb_dep,
+   math,
+diff -ruN -x .git -x debian -x __pycache__ a/src/server.c b/src/server.c
+--- a/src/server.c	2026-12-31 12:20:01.570313433 +0300
++++ b/src/server.c	2026-12-31 12:20:01.793912600 +0300
+@@ -33,7 +33,9 @@
+ #include <wlr/types/wlr_linux_dmabuf_v1.h>
+ #include <wlr/types/wlr_security_context_v1.h>
+ #include <wlr/types/wlr_xdg_toplevel_tag_v1.h>
++#ifdef PHOC_XWAYLAND
+ #include <wlr/xwayland.h>
++#endif
+ #include <wlr/xwayland/shell.h>
+ 
+ #include <errno.h>
+diff -ruN -x .git -x debian -x __pycache__ a/src/xdg-toplevel.c b/src/xdg-toplevel.c
+--- a/src/xdg-toplevel.c	2026-12-31 12:20:01.567460641 +0300
++++ b/src/xdg-toplevel.c	2026-12-31 12:20:01.790398558 +0300
+@@ -25,8 +25,6 @@
+ #include <wlr/types/wlr_xdg_toplevel_tag_v1.h>
+ #include <wlr/util/edges.h>
+ 
+-#include <wlr/xwayland.h>
+-#include <xcb/xproto.h>
+ 
+ #include <sys/socket.h>
+ 
+diff -ruN -x .git -x debian -x __pycache__ a/src/xwayland-unmanaged.h b/src/xwayland-unmanaged.h
+--- a/src/xwayland-unmanaged.h	2026-12-31 12:20:01.569239516 +0300
++++ b/src/xwayland-unmanaged.h	2026-12-31 12:20:01.792724016 +0300
+@@ -6,12 +6,19 @@
+ 
+ #pragma once
+ 
++#include "phoc-config.h"
++
++#ifdef PHOC_XWAYLAND
+ #include <wlr/xwayland.h>
++#endif
+ 
+ #include <glib-object.h>
+ 
+ G_BEGIN_DECLS
+ 
++struct wlr_surface;
++struct wlr_xwayland_surface;
++
+ typedef enum {
+   PHOC_XWAYLAND_SURFACE_STATE_NONE = 0,
+   PHOC_XWAYLAND_SURFACE_STATE_MAPPED = (1 << 0),
+diff -ruN -x .git -x debian -x __pycache__ a/subprojects/wlroots-0.20.x/include/wlr/types/wlr_text_input_v3.h b/subprojects/wlroots-0.20.x/include/wlr/types/wlr_text_input_v3.h
+--- a/subprojects/wlroots-0.20.x/include/wlr/types/wlr_text_input_v3.h	2026-12-31 12:20:01.554179850 +0300
++++ b/subprojects/wlroots-0.20.x/include/wlr/types/wlr_text_input_v3.h	2026-12-31 12:20:01.692506100 +0300
+@@ -13,6 +13,8 @@
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/util/box.h>
+ 
++#include "text-input-unstable-v3-protocol.h"
++
+ struct wlr_surface;
+ 
+ enum wlr_text_input_v3_features {
+@@ -36,6 +38,7 @@
+ 	} content_type;
+ 
+ 	struct wlr_box cursor_rectangle;
++	enum zwp_text_input_v3_action available_actions;
+ 
+ 	// Tracks which features were used in the current commit.
+ 	// Useful in the enabling commit, where usage means support.
+@@ -61,6 +64,9 @@
+ 		struct wl_signal commit;
+ 		struct wl_signal disable;
+ 		struct wl_signal destroy;
++		// v2 additions
++		struct wl_signal show_input_panel;
++		struct wl_signal hide_input_panel;
+ 	} events;
+ 
+ 	struct {
+@@ -84,7 +90,7 @@
+ };
+ 
+ struct wlr_text_input_manager_v3 *wlr_text_input_manager_v3_create(
+-	struct wl_display *wl_display);
++	struct wl_display *wl_display, uint32_t version);
+ 
+ // Sends enter to the surface and saves it
+ void wlr_text_input_v3_send_enter(struct wlr_text_input_v3 *text_input,
+@@ -99,5 +105,12 @@
+ 	struct wlr_text_input_v3 *text_input, uint32_t before_length,
+ 	uint32_t after_length);
+ void wlr_text_input_v3_send_done(struct wlr_text_input_v3 *text_input);
++// v2 additions
++void wlr_text_input_v3_action(struct wlr_text_input_v3 *text_input,
++	enum zwp_text_input_v3_action action);
++void wlr_text_input_v3_send_language(struct wlr_text_input_v3 *text_input,
++	const char *language);
++void wlr_text_input_v3_send_preedit_hint(struct wlr_text_input_v3 *text_input,
++	uint32_t start, uint32_t end, enum zwp_text_input_v3_preedit_hint hint);
+ 
+ #endif
+diff -ruN -x .git -x debian -x __pycache__ a/subprojects/wlroots-0.20.x/types/wlr_layer_shell_v1.c b/subprojects/wlroots-0.20.x/types/wlr_layer_shell_v1.c
+--- a/subprojects/wlroots-0.20.x/types/wlr_layer_shell_v1.c	2026-12-31 12:20:01.561359391 +0300
++++ b/subprojects/wlroots-0.20.x/types/wlr_layer_shell_v1.c	2026-12-31 12:20:01.749070683 +0300
+@@ -367,6 +367,7 @@
+ 		return;
+ 	}
+ 
++#if 0
+ 	const uint32_t vert = ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+ 		ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+ 	if (surface->pending.desired_height == 0 && (anchor & vert) != vert) {
+@@ -375,6 +376,7 @@
+ 			"height 0 requested without setting top and bottom anchors");
+ 		return;
+ 	}
++#endif
+ 
+ 	if ((anchor & surface->pending.exclusive_edge) != surface->pending.exclusive_edge) {
+ 		wlr_surface_reject_pending(wlr_surface, surface->resource,
+diff -ruN -x .git -x debian -x __pycache__ a/subprojects/wlroots-0.20.x/types/wlr_text_input_v3.c b/subprojects/wlroots-0.20.x/types/wlr_text_input_v3.c
+--- a/subprojects/wlroots-0.20.x/types/wlr_text_input_v3.c	2026-12-31 12:20:01.562395766 +0300
++++ b/subprojects/wlroots-0.20.x/types/wlr_text_input_v3.c	2026-12-31 12:20:01.749789600 +0300
+@@ -6,6 +6,8 @@
+ #include <wlr/util/log.h>
+ #include "text-input-unstable-v3-protocol.h"
+ 
++#define TEXT_INPUT_VERSION 2
++
+ static void text_input_clear_focused_surface(struct wlr_text_input_v3 *text_input) {
+ 	wl_list_remove(&text_input->surface_destroy.link);
+ 	wl_list_init(&text_input->surface_destroy.link);
+@@ -63,6 +65,34 @@
+ 		text_input->current_serial);
+ }
+ 
++void wlr_text_input_v3_action(struct wlr_text_input_v3 *text_input,
++		enum zwp_text_input_v3_action action) {
++	uint32_t serial = wl_display_next_serial(text_input->seat->display);
++	uint32_t version = wl_resource_get_version(text_input->resource);
++	if (version >= ZWP_TEXT_INPUT_V3_ACTION_SINCE_VERSION) {
++		zwp_text_input_v3_send_action(text_input->resource, action,
++			serial);
++	}
++}
++
++void wlr_text_input_v3_send_language(struct wlr_text_input_v3 *text_input,
++		const char *language) {
++	uint32_t version = wl_resource_get_version(text_input->resource);
++	if (version >= ZWP_TEXT_INPUT_V3_LANGUAGE_SINCE_VERSION) {
++		zwp_text_input_v3_send_language(text_input->resource, language);
++	}
++}
++
++void wlr_text_input_v3_send_preedit_hint(struct wlr_text_input_v3 *text_input,
++		uint32_t start, uint32_t end,
++		enum zwp_text_input_v3_preedit_hint hint) {
++	uint32_t version = wl_resource_get_version(text_input->resource);
++	if (version >= ZWP_TEXT_INPUT_V3_PREEDIT_HINT_SINCE_VERSION) {
++		zwp_text_input_v3_send_preedit_hint(text_input->resource,
++			start, end, hint);
++	}
++}
++
+ static void wlr_text_input_destroy(struct wlr_text_input_v3 *text_input) {
+ 	wl_signal_emit_mutable(&text_input->events.destroy, NULL);
+ 
+@@ -70,6 +100,8 @@
+ 	assert(wl_list_empty(&text_input->events.commit.listener_list));
+ 	assert(wl_list_empty(&text_input->events.disable.listener_list));
+ 	assert(wl_list_empty(&text_input->events.destroy.listener_list));
++	assert(wl_list_empty(&text_input->events.show_input_panel.listener_list));
++	assert(wl_list_empty(&text_input->events.hide_input_panel.listener_list));
+ 
+ 	text_input_clear_focused_surface(text_input);
+ 	wl_list_remove(&text_input->seat_destroy.link);
+@@ -201,6 +233,56 @@
+ 	}
+ }
+ 
++static void text_input_show_input_panel(struct wl_client *client,
++		struct wl_resource *resource) {
++	struct wlr_text_input_v3 *text_input = text_input_from_resource(resource);
++	if (!text_input) {
++		return;
++	}
++	wl_signal_emit_mutable(&text_input->events.show_input_panel, NULL);
++}
++
++static void text_input_hide_input_panel(struct wl_client *client,
++		struct wl_resource *resource) {
++	struct wlr_text_input_v3 *text_input = text_input_from_resource(resource);
++	if (!text_input) {
++		return;
++	}
++	wl_signal_emit_mutable(&text_input->events.hide_input_panel, NULL);
++}
++
++static void text_input_set_available_actions(struct wl_client *client,
++		struct wl_resource *resource, struct wl_array *actions) {
++	struct wlr_text_input_v3 *text_input = text_input_from_resource(resource);
++	if (!text_input) {
++		return;
++	}
++
++	enum zwp_text_input_v3_action available = ZWP_TEXT_INPUT_V3_ACTION_NONE;
++	uint32_t *action;
++	wl_array_for_each(action, actions) {
++		switch (*action) {
++		case ZWP_TEXT_INPUT_V3_ACTION_SUBMIT:
++			if (available & ZWP_TEXT_INPUT_V3_ACTION_SUBMIT) {
++				wl_resource_post_error(resource,
++					ZWP_TEXT_INPUT_V3_ERROR_INVALID_ACTION,
++					"Duplicate submit action");
++				return;
++			}
++			available |= ZWP_TEXT_INPUT_V3_ACTION_SUBMIT;
++			break;
++		case ZWP_TEXT_INPUT_V3_ACTION_NONE:
++			wl_resource_post_error(resource,
++				ZWP_TEXT_INPUT_V3_ERROR_INVALID_ACTION,
++				"Invalid none action");
++			return;
++		default:
++			wlr_log(WLR_DEBUG, "Unknown action %u", *action);
++		}
++	}
++	text_input->pending.available_actions = available;
++}
++
+ static const struct zwp_text_input_v3_interface text_input_impl = {
+ 	.destroy = text_input_destroy,
+ 	.enable = text_input_enable,
+@@ -210,6 +292,10 @@
+ 	.set_content_type = text_input_set_content_type,
+ 	.set_cursor_rectangle = text_input_set_cursor_rectangle,
+ 	.commit = text_input_commit,
++	// v2 additions
++	.show_input_panel = text_input_show_input_panel,
++	.hide_input_panel = text_input_hide_input_panel,
++	.set_available_actions = text_input_set_available_actions,
+ };
+ 
+ static const struct zwp_text_input_manager_v3_interface text_input_manager_impl;
+@@ -269,6 +355,8 @@
+ 	wl_signal_init(&text_input->events.commit);
+ 	wl_signal_init(&text_input->events.disable);
+ 	wl_signal_init(&text_input->events.destroy);
++	wl_signal_init(&text_input->events.show_input_panel);
++	wl_signal_init(&text_input->events.hide_input_panel);
+ 
+ 	text_input->resource = text_input_resource;
+ 	wl_resource_set_user_data(text_input_resource, text_input);
+@@ -324,7 +412,9 @@
+ }
+ 
+ struct wlr_text_input_manager_v3 *wlr_text_input_manager_v3_create(
+-		struct wl_display *display) {
++		struct wl_display *display, uint32_t version) {
++	assert(version <= TEXT_INPUT_VERSION);
++
+ 	struct wlr_text_input_manager_v3 *manager = calloc(1, sizeof(*manager));
+ 	if (!manager) {
+ 		return NULL;
+@@ -336,7 +426,7 @@
+ 	wl_signal_init(&manager->events.destroy);
+ 
+ 	manager->global = wl_global_create(display,
+-		&zwp_text_input_manager_v3_interface, 1, manager,
++		&zwp_text_input_manager_v3_interface, version, manager,
+ 		text_input_manager_bind);
+ 	if (!manager->global) {
+ 		free(manager);

@@ -32,7 +32,7 @@ STAGE = Path(os.environ.get('OPENWAVE_RUNTIME_STAGE', ROOT / 'out/staging' / TRI
 RUNTIME = Path(os.environ.get('OPENWAVE_ROOTFS', ROOT / 'rootfs')).resolve()
 BIN = { 'busybox', 'sh', 'env', 'ip', 'mount', 'umount', 'dbus-daemon', 'udevadm', 'pipewire', 'wireplumber',
        'wpctl', 'nm-online', 'getent', 'iconv', 'locale', 'gsettings', 'gio', 'gdbus',
-       'bwrap', 'python3', 'python3.14'}
+       'bwrap', 'python3', 'python3.14', 'phoc'}
 SBIN = {'NetworkManager', 'avahi-daemon', 'iconvconfig',
         'iptables-apply',
         'xtables-legacy-multi', 'iptables', 'iptables-legacy',
@@ -64,6 +64,8 @@ PLUGINS = {'platforms/libqeglfs.so', 'platforms/libqwayland.so', 'platforms/libh
            'tls/libqopensslbackend.so'}
 HYBRIS = Path('usr/lib64/hybris')
 HYBRIS_PLUGIN = Path('usr/plugins/platforms/libhwcomposer.so')
+PHOC = Path('usr/bin/phoc')
+PHOC_LIBRARIES = Path('usr/lib64/phoc')
 CONTAINER_SETTINGS = Path('usr/lib/systemd/system/openwave-ocean.service.d/30-android-container.conf')
 DEVEL = {'include', 'cmake', 'pkgconfig', 'objects-Release', 'metatypes',
          'mkspecs', 'modules', 'sbom', 'glib-2.0', 'icu', 'libpng', 'audit',
@@ -174,6 +176,8 @@ def runtime_path(rel):
 
 def source_file_allowed(source_index, rel):
     if rel.parts[:3] == ('usr', 'libexec', 'wpe-webkit-2.0') and source_index != 2:
+        return False
+    if rel.is_relative_to(PHOC_LIBRARIES) and source_index != 2:  # Only in images with openwave_phoc.
         return False
     return not (source_index > 0 and rel.parts[:2] in (('etc', 'selinux'), ('etc', 'runlevels')))
 
@@ -293,6 +297,8 @@ def private_libraries(rel):
         return [bundle / 'lib', bundle / 'lib64']
     if rel.is_relative_to(HYBRIS) or rel == HYBRIS_PLUGIN:
         return [HYBRIS]
+    if rel == PHOC or rel.is_relative_to(PHOC_LIBRARIES):
+        return [PHOC_LIBRARIES]
     return []
 
 
@@ -473,6 +479,8 @@ def assemble(base):
         while queue or requested:
             for name in sorted(requested):
                 if name not in libraries:
+                    if name == 'libsystemd.so.0':
+                        continue  # The image step installs it with systemd.
                     raise RuntimeError(f'Missing target runtime dependency: {name}')
                 src, rel = libraries[name]
                 dest = build / rel

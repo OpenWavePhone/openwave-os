@@ -1,0 +1,21 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+# The names of screen makers, which libdisplay-info and wlroots build in.
+if (openwave_sysroot_mode == "build") {
+  external_build("hwdata") {
+    host = true
+    kind = "autotools"
+    root_name = "host"
+    source_dir = "//third_party/hwdata-0.413"
+    copy_source = true
+    install_root = openwave_host_root_dir
+    prefix = openwave_host_root_dir
+    relocatable = true
+    configure_args = [ "--disable-blacklist" ]
+    provides = [
+      "share/hwdata/pnp.ids",
+      "share/pkgconfig/hwdata.pc",
+    ]
+  }
+}

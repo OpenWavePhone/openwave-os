@@ -1,0 +1,7 @@
+<schemalist>
+  <!-- phoc reads these two shortcuts from GNOME's window manager, which OpenWave doesn't have. -->
+  <schema id="org.gnome.mutter.keybindings" path="/org/gnome/mutter/keybindings/">
+    <key name="toggle-tiled-left" type="as"><default>[]</default></key>
+    <key name="toggle-tiled-right" type="as"><default>[]</default></key>
+  </schema>
+</schemalist>

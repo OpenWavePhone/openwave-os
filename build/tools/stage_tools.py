@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ZONE_FILES = ['africa', 'antarctica', 'asia', 'australasia', 'europe', 'northamerica', 'southamerica',
@@ -135,6 +136,24 @@ def sdk_headers(arguments):
     write_if_changed(arguments.stamp, '\n'.join(sorted(found)) + '\n')
 
 
+def schemas(compiler, directories, stage):
+    """Compile the GSettings schemas of all directories into one file, the only form that programs read."""
+    found = {}
+    for directory in directories:
+        for path in sorted(Path(directory).glob('*.xml')):
+            if path.name in found:
+                raise SystemExit(f'{path.name} is in {found[path.name].parent} and in {directory}')
+            found[path.name] = path
+    target = stage / 'usr/share/glib-2.0/schemas'
+    target.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        for path in found.values():
+            shutil.copyfile(path, Path(work, path.name))
+        subprocess.run([compiler, '--strict', f'--targetdir={target}', work], check=True)
+    (target / 'gschemas.compiled').chmod(0o644)
+    return list(found.values())
+
+
 def install_files(arguments):
     stage = Path(arguments.stage)
     if stage.exists():
@@ -161,6 +180,9 @@ def install_files(arguments):
         shutil.copyfile(origin, target)
         target.chmod(0o644)
         inputs.append(origin)
+    if arguments.compile_schemas:
+        inputs += schemas(arguments.compile_schemas, arguments.schemas, stage)
+        pairs += [(path, path.name) for path in inputs[len(pairs):]]
     digest = hashlib.sha256()
     for origin, destination in pairs:
         digest.update(destination.encode() + b'\0' + origin.read_bytes())
@@ -196,6 +218,8 @@ def main():
     command.add_argument('--stage', required=True)
     command.add_argument('--file', action='append', default=[])
     command.add_argument('--glob', action='append', default=[])
+    command.add_argument('--schemas', action='append', default=[])
+    command.add_argument('--compile-schemas')
     command.add_argument('--depfile', required=True)
     command.add_argument('--stamp', required=True)
     command = commands.add_parser('selinux-policy')

@@ -28,6 +28,12 @@ if (openwave_sysroot_mode == "build") {
       "python",
     ]
   }
+  if (openwave_phoc) {
+    _entries += [
+      "phoc",
+      "phoc-runtime",
+    ]
+  }
 
   action("rootfs_stage") {
 
@@ -47,6 +53,9 @@ if (openwave_sysroot_mode == "build") {
       "//build/third_party:timezone",
       "//build/third_party:waydroid_host",
     ]
+    if (openwave_phoc) {
+      deps += [ "//build/third_party/phoc" ]
+    }
     outputs = [ "$root_build_dir/stamps/rootfs_stage.merged" ]
     depfile = "$root_build_dir/depfiles/rootfs_stage.d"
     args = [
