@@ -1,6 +1,7 @@
 """The per-application window adapter sets exactly one property, idempotently."""
 from pathlib import Path
 import importlib.util
+import tempfile
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / 'configure_windows.py'
@@ -55,6 +56,39 @@ class ConfigureWindowsTests(unittest.TestCase):
         self.assertNotIn('task_streams', updated)
         self.assertIn('ro.hardware.gralloc=gbm\n', updated)
         self.assertIsNone(module.configure_prop(updated))
+
+    def test_window_fills_the_phone_below_the_status_bar(self):
+        small = dict(module.window_properties((544, 960), 1.4))
+        self.assertEqual((small['persist.waydroid.width'], small['persist.waydroid.height']), ('389', '651'))
+        # 1080x2400 at twice the shell's scale: the same width for Android's apps as without phoc, 384 dp.
+        large = dict(module.window_properties((1080, 2400), 2.8125))
+        self.assertEqual((large['persist.waydroid.width'], large['persist.waydroid.height']), ('384', '819'))
+        self.assertEqual(large['ro.sf.lcd_density'], '450')
+        self.assertEqual(large['persist.waydroid.multi_windows'], 'false')
+
+    def test_size_is_only_fixed_with_phoc(self):
+        screen = lambda: (544, 960)
+        self.assertEqual(module.wanted_properties({}, screen), module.PROPERTIES)
+        for scale in ('', 'large', '0', '-1', '100', 'nan'):
+            self.assertEqual(module.wanted_properties({module.SCALE: scale}, screen), module.PROPERTIES)
+        self.assertEqual(module.wanted_properties({module.SCALE: '1.4'}, lambda: None), module.PROPERTIES)
+        fixed = module.wanted_properties({module.SCALE: '1.4'}, screen)
+        self.assertIn('persist.waydroid.width=389\n', module.configure_prop('', fixed))
+        # Back to the shell on its own.
+        self.assertIn('persist.waydroid.width=\n', module.configure_prop(module.configure_prop('', fixed)))
+        self.assertEqual(module.configure_cfg(module.configure_cfg(CFG, fixed)), module.configure_cfg(CFG))
+
+    def test_screen_size_comes_from_the_connected_screen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, status, modes in (('card0-DP-1', 'disconnected', ''), ('card0-DSI-1', 'connected', '1080x2400\n720x1600\n'),
+                                        ('card0-HDMI-A-1', 'connected', '1920x1080\n'), ('card0-Writeback-1', 'unknown', '')):
+                output = Path(folder, name)
+                output.mkdir()
+                (output / 'status').write_text(status + '\n')
+                (output / 'modes').write_text(modes)
+            Path(folder, 'card0').mkdir()
+            self.assertEqual(module.screen_size(Path(folder)), (1080, 2400))
+        self.assertIsNone(module.screen_size(Path(folder)))
 
     def test_source_touches_only_fixed_files(self):
         text = SOURCE.read_text()

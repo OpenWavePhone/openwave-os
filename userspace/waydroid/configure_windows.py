@@ -1,6 +1,8 @@
 #!/usr/bin/python3.14 -I
 import configparser
+import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -12,6 +14,49 @@ PROPERTIES = (('persist.waydroid.multi_windows', 'false'),
               ('persist.waydroid.height', ''),
               ('ro.setupwizard.mode', 'DISABLED'),
               ('ro.sf.lcd_density', '320'))
+# Set in waydroid.service when phoc draws the windows: the scale phoc uses for the screen.
+SCALE = 'OPENWAVE_DISPLAY_SCALE'
+# Ocean's measurements for a phone's screen, and the height of its status bar in them.
+SHELL_WIDTH, SHELL_HEIGHT, STATUS_BAR = 768, 1366, 70
+
+
+def screen_size(outputs=Path('/sys/class/drm')):
+    """The resolution of the first connected screen, or None."""
+    for output in sorted(outputs.glob('card*-*')):
+        try:
+            if (output / 'status').read_text().strip() != 'connected':
+                continue
+            # The kernel lists the mode the screen prefers first.
+            mode = re.match(r'(\d+)x(\d+)', (output / 'modes').read_text())
+        except OSError:
+            continue
+        if mode and int(mode[1]) and int(mode[2]):
+            return int(mode[1]), int(mode[2])
+    return None
+
+
+def window_properties(screen, scale):
+    """Make Android's window as large as the room below the status bar, and its text as large as without phoc."""
+    # Waydroid multiplies the size by the scale again to get pixels. Rounded up, so that no line of the screen stays black.
+    width, height = (math.ceil(length / scale - 0.001) for length in screen)
+    shell = min(width / SHELL_WIDTH, height / SHELL_HEIGHT)
+    properties = dict(PROPERTIES)
+    properties['persist.waydroid.width'] = str(width)
+    properties['persist.waydroid.height'] = str(height - round(STATUS_BAR * shell))
+    properties['ro.sf.lcd_density'] = str(round(int(properties['ro.sf.lcd_density']) * shell * scale))
+    return tuple(properties.items())
+
+
+def wanted_properties(environment=os.environ, screen=screen_size):
+    """Without phoc, the window follows the shell and can turn with the screen."""
+    try:
+        scale = float(environment.get(SCALE) or 0)
+    except ValueError:
+        scale = 0
+    if not 0.5 <= scale <= 8:
+        return PROPERTIES
+    size = screen()
+    return window_properties(size, scale) if size else PROPERTIES
 
 
 def _replace(path, text):
@@ -24,7 +69,7 @@ def _replace(path, text):
     os.replace(temporary, path)
 
 
-def configure_cfg(text):
+def configure_cfg(text, properties=PROPERTIES):
     config = configparser.ConfigParser()
     config.read_string(text)
     if not config.has_section('waydroid'):
@@ -32,11 +77,11 @@ def configure_cfg(text):
     if not config.has_section('properties'):
         config.add_section('properties')
     legacy = config.get('waydroid', 'images_path', fallback=None) in LEGACY_IMAGES
-    if not legacy and all(config.get('properties', key, fallback=None) == value for key, value in PROPERTIES):
+    if not legacy and all(config.get('properties', key, fallback=None) == value for key, value in properties):
         return None
     if legacy:
         config.set('waydroid', 'images_path', IMAGES)
-    for key, value in PROPERTIES:
+    for key, value in properties:
         config.set('properties', key, value)
     from io import StringIO
     output = StringIO()
@@ -44,11 +89,11 @@ def configure_cfg(text):
     return output.getvalue()
 
 
-def configure_prop(text):
+def configure_prop(text, properties=PROPERTIES):
     lines = text.splitlines()
-    keys = tuple(key + '=' for key, _ in PROPERTIES)
+    keys = tuple(key + '=' for key, _ in properties)
     kept = [line for line in lines if not line.startswith(keys)]
-    wanted = kept + [f'{key}={value}' for key, value in PROPERTIES]
+    wanted = kept + [f'{key}={value}' for key, value in properties]
     return None if lines == wanted else '\n'.join(wanted) + '\n'
 
 
@@ -56,16 +101,17 @@ def main():
     if len(sys.argv) != 1 or os.getuid() or os.geteuid():
         print('configure-windows requires root and no arguments', file=sys.stderr)
         return 126
+    properties = wanted_properties()
     for name, transform in (('waydroid.cfg', configure_cfg), ('waydroid_base.prop', configure_prop)):
         path = ROOT / name
         if path.is_symlink() or not path.is_file():
             print(f'configure-windows: {path} is missing or not a regular file', file=sys.stderr)
             return 1
-        updated = transform(path.read_text())
+        updated = transform(path.read_text(), properties)
         if updated is not None:
             _replace(path, updated)
     print('Waydroid per-application windows requested: '
-          + ', '.join(f'{key}={value}' for key, value in PROPERTIES))
+          + ', '.join(f'{key}={value}' for key, value in properties))
     return 0
 
 
