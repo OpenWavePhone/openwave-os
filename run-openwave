@@ -6,7 +6,11 @@ KERNEL=""
 IMAGE=""
 DATA_IMAGE=""
 IMAGE_FORMAT="${OPENWAVE_QEMU_IMAGE_FORMAT:-raw}"
-ARCH="${OPENWAVE_QEMU_ARCH:-x86_64}"
+ARCH="${OPENWAVE_QEMU_ARCH:-}"
+if [[ -z "$ARCH" ]]; then
+    ARCH=x86_64
+    [[ "$(uname -m)" != aarch64 ]] || ARCH=aarch64
+fi
 QEMU="${QEMU_BIN:-}"
 MEMORY="${OPENWAVE_QEMU_MEMORY:-2048}"
 CPUS="${OPENWAVE_QEMU_CPUS:-4}"
@@ -36,9 +40,11 @@ Usage:
 
 Options:
   --root PATH       OpenWave repository root
-  --arch NAME       Guest processor: x86_64 or aarch64 (default: x86_64)
+  --arch NAME       Guest processor: x86_64 or aarch64 (default: this computer's)
   --kernel PATH     Kernel image path (default: out/linux/arch/x86/boot/bzImage,
                     or out/linux/arch/arm64/boot/Image for aarch64)
+                    Without one there, the kernel and the disks come from the build
+                    folder: out/openwave, or out/openwave-aarch64
   --image PATH      OpenWave root filesystem image
                     Default: out/disk/system.img (from ninja disks), else OpenWave.img
   --data-image PATH OpenWave userdata image (second disk, mounted at /Data; raw)
@@ -289,12 +295,21 @@ if [[ "$VNC_HOST" != auto && "$VNC_HOST" != none ]]; then
 fi
 
 ROOT="$(readlink -f "$ROOT")"
-KERNEL="${KERNEL:-$ROOT/$KERNEL_PATH}"
+DISKS="$ROOT/out/disk"
+if [[ -z "$KERNEL" ]]; then
+    KERNEL="$ROOT/$KERNEL_PATH"
+    BUILD="$ROOT/out/openwave"
+    [[ "$ARCH" == x86_64 ]] || BUILD+="-$ARCH"
+    if [[ ! -f "$KERNEL" && -f "$BUILD/kernel/build/${KERNEL_PATH#out/linux/}" ]]; then
+        KERNEL="$BUILD/kernel/build/${KERNEL_PATH#out/linux/}"
+        DISKS="$BUILD/disk"
+    fi
+fi
 SPLIT_DISKS=0
-if [[ -z "$IMAGE" && -f "$ROOT/out/disk/system.img" ]]; then
-    IMAGE="$ROOT/out/disk/system.img"
-    if [[ -z "$DATA_IMAGE" && -f "$ROOT/out/disk/userdata.img" ]]; then
-        DATA_IMAGE="$ROOT/out/disk/userdata.img"
+if [[ -z "$IMAGE" && -f "$DISKS/system.img" ]]; then
+    IMAGE="$DISKS/system.img"
+    if [[ -z "$DATA_IMAGE" && -f "$DISKS/userdata.img" ]]; then
+        DATA_IMAGE="$DISKS/userdata.img"
     fi
 fi
 IMAGE="${IMAGE:-$ROOT/OpenWave.img}"

@@ -44,7 +44,7 @@ else:
                     if not key.startswith('OPENWAVE_QEMU_')}
         self.env.update(PATH=str(self.tools) + os.pathsep + self.env['PATH'],
                         QEMU_BIN=str(qemu), QEMU_ARGS_LOG=str(self.log),
-                        OPENWAVE_QEMU_VNC_HOST='127.0.0.1')
+                        OPENWAVE_QEMU_VNC_HOST='127.0.0.1', OPENWAVE_QEMU_ARCH='x86_64')
 
     def command(self, *args, include_kernel=True):
         command = [str(ROOT / 'run-openwave'), '--root', str(self.root)]
@@ -104,6 +104,49 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         args = json.loads(self.log.read_text())
         self.assertEqual(args[args.index('-kernel') + 1], str(default_kernel))
+
+    def test_without_an_architecture_the_guest_matches_this_computer(self):
+        del self.env['OPENWAVE_QEMU_ARCH']
+        for machine, console in (('x86_64', 'ttyS0'), ('aarch64', 'ttyAMA0'), ('riscv64', 'ttyS0')):
+            with self.subTest(machine=machine):
+                uname = self.tools / 'uname'
+                uname.write_text(f'#!/bin/sh\necho {machine}\n')
+                uname.chmod(0o755)
+                result = self.command()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = json.loads(self.log.read_text())
+                self.assertIn(f'console={console},', args[args.index('-append') + 1])
+
+    def test_kernel_and_disks_come_from_the_build_folder(self):
+        for arch, folder, image in (('x86_64', 'openwave', 'arch/x86/boot/bzImage'),
+                                    ('aarch64', 'openwave-aarch64', 'arch/arm64/boot/Image')):
+            with self.subTest(arch=arch):
+                build = self.root / 'out' / folder
+                files = [build / 'kernel/build' / image, build / 'disk/system.img', build / 'disk/userdata.img']
+                for path in files:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                command = [str(ROOT / 'run-openwave'), '--root', str(self.root), '--arch', arch, '--usb-wifi', 'none',
+                           '--usb-bluetooth', 'none', '--audio-backend', 'none', 'run']
+
+                def paths():
+                    result = subprocess.run(command, env=self.env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return json.loads(self.log.read_text())
+
+                args = paths()
+                self.assertEqual(args[args.index('-kernel') + 1], str(files[0]))
+                self.assertTrue(all(any(str(path) in value for value in args) for path in files[1:]), args)
+                default = self.root / 'out/linux' / image
+                default.parent.mkdir(parents=True)
+                default.touch()
+                disk = self.root / 'out/disk/system.img'
+                disk.parent.mkdir(parents=True, exist_ok=True)
+                disk.touch()
+                args = paths()
+                self.assertEqual(args[args.index('-kernel') + 1], str(default))
+                self.assertTrue(any(str(disk) in value for value in args), args)
+                self.assertFalse(any(str(build) in value for value in args), args)
 
     def arm64(self, devices):
         qemu = self.tools / 'qemu-system-aarch64'
