@@ -13,6 +13,9 @@ Base: `https://android.googlesource.com/kernel/common`, branch `android14-6.1`, 
   commit `013075f5de70b3c9e3d12bd3fd15e18faad91552` (6.12.123, ABI 6). `appd` refuses to start a sandboxed app with less.
 - `0003-x86-gki-turn-on-what-openwave-needs.patch` turns on Landlock, PID and user namespaces, System V IPC, the `pids`
   cgroup, `FHANDLE`, `DEVTMPFS` and `AUTOFS_FS` in the x86_64 `gki_defconfig`.
+- `0004-selinux-give-memory-files-their-own-class.patch` brings the SELinux class `memfd_file` and the policy capability
+  `memfd_class` from Linux 7.2. OpenWave's rules need them: without the class, a memory file gets the label of files in
+  `/run`, and systemd can start no service.
 
 ## Differences from Landlock in 6.12
 
@@ -68,6 +71,10 @@ adb shell ls /proc/self/ns                  # contains pid and user
 - Linux 6.12.123's own Landlock tests ran on it, 387 in all: 362 pass, 5 are skipped because they need `hostfs`, and 20
   network tests fail because they need MPTCP, which Android's kernel leaves off. `fs_test.c` needed two changes first: a
   helper that 6.12.123 calls but does not define, and the two `ioctl` checks that differ on purpose (see above).
+- An ARM64 build of the same sources runs OpenWave itself, with its own SELinux rules enforcing, in QEMU with KVM. The
+  Android 14 container, an incoming call, an incoming text and a sandboxed app work. This was tried both without
+  `devtmpfs`, with Mooring (`userspace/mooring`) filling `/dev`, and with it. Leave out `cgroup_disable=pressure` from
+  Google's built-in command line, because `systemd-oomd` needs it.
 - Not checked: Google's own build (the commands above), Cuttlefish's extra modules, and running under Android.
 
 ## Known limits
@@ -75,5 +82,5 @@ adb shell ls /proc/self/ns                  # contains pid and user
 - Android's compatibility list for this release asks for `FHANDLE` and `SYSVIPC` to be off, so the kernel no longer passes
   Android's own kernel check. systemd needs `FHANDLE`.
 - User namespaces give unprivileged programs more of the kernel to reach. Android's prebuilt kernel has them off.
-- Android's SELinux policy stays active. OpenWave's does not load.
+- Under Android in Cuttlefish, Android's SELinux policy stays active, and OpenWave's does not load.
 - The kernel's own Landlock tests in `tools/testing/selftests/landlock` are still the 6.1 versions, for ABI 2.

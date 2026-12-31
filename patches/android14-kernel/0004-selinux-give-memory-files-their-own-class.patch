@@ -1,0 +1,190 @@
+diff --git a/include/linux/memfd.h b/include/linux/memfd.h
+index 5d06bba9d..e3b25dd02 100644
+--- a/include/linux/memfd.h
++++ b/include/linux/memfd.h
+@@ -4,6 +4,8 @@
+ 
+ #include <linux/file.h>
+ 
++#define MEMFD_ANON_NAME "[memfd]"
++
+ #ifdef CONFIG_MEMFD_CREATE
+ extern long memfd_fcntl(struct file *file, unsigned int cmd, unsigned long arg);
+ unsigned int *memfd_file_seals_ptr(struct file *file);
+diff --git a/mm/memfd.c b/mm/memfd.c
+index bc6218faa..40c3f2abc 100644
+--- a/mm/memfd.c
++++ b/mm/memfd.c
+@@ -18,6 +18,7 @@
+ #include <linux/hugetlb.h>
+ #include <linux/shmem_fs.h>
+ #include <linux/memfd.h>
++#include <linux/security.h>
+ #include <uapi/linux/memfd.h>
+ 
+ /*
+@@ -273,6 +274,8 @@ SYSCALL_DEFINE2(memfd_create,
+ 		const char __user *, uname,
+ 		unsigned int, flags)
+ {
++	static const struct qstr anon_name =
++		QSTR_INIT(MEMFD_ANON_NAME, sizeof(MEMFD_ANON_NAME) - 1);
+ 	unsigned int *file_seals;
+ 	struct file *file;
+ 	int fd, error;
+@@ -329,6 +332,14 @@ SYSCALL_DEFINE2(memfd_create,
+ 		error = PTR_ERR(file);
+ 		goto err_fd;
+ 	}
++
++	error = security_inode_init_security_anon(file_inode(file),
++						  &anon_name, NULL);
++	if (error) {
++		fput(file);
++		goto err_fd;
++	}
++
+ 	file->f_mode |= FMODE_LSEEK | FMODE_PREAD | FMODE_PWRITE;
+ 	/* a regular file like any other: POSIX.1-2008/SUSv4 Section XSI 2.9.7 */
+ 	file->f_mode |= FMODE_ATOMIC_POS;
+diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+index 1e2eaa7a0..c12743247 100644
+--- a/security/selinux/hooks.c
++++ b/security/selinux/hooks.c
+@@ -91,6 +91,7 @@
+ #include <uapi/linux/mount.h>
+ #include <linux/fsnotify.h>
+ #include <linux/fanotify.h>
++#include <linux/memfd.h>
+ #include <linux/io_uring.h>
+ 
+ #include "avc.h"
+@@ -2305,6 +2306,10 @@ static int selinux_bprm_creds_for_exec(struct linux_binprm *bprm)
+ 	new_tsec = selinux_cred(bprm->cred);
+ 	isec = inode_security(inode);
+ 
++	if (WARN_ON(isec->sclass != SECCLASS_FILE &&
++		    isec->sclass != SECCLASS_MEMFD_FILE))
++		return -EACCES;
++
+ 	/* Default to the current task SID. */
+ 	new_tsec->sid = old_tsec->sid;
+ 	new_tsec->osid = old_tsec->sid;
+@@ -2346,7 +2351,7 @@ static int selinux_bprm_creds_for_exec(struct linux_binprm *bprm)
+ 	if (new_tsec->sid == old_tsec->sid) {
+ 		rc = avc_has_perm(&selinux_state,
+ 				  old_tsec->sid, isec->sid,
+-				  SECCLASS_FILE, FILE__EXECUTE_NO_TRANS, &ad);
++				  isec->sclass, FILE__EXECUTE_NO_TRANS, &ad);
+ 		if (rc)
+ 			return rc;
+ 	} else {
+@@ -2359,7 +2364,7 @@ static int selinux_bprm_creds_for_exec(struct linux_binprm *bprm)
+ 
+ 		rc = avc_has_perm(&selinux_state,
+ 				  new_tsec->sid, isec->sid,
+-				  SECCLASS_FILE, FILE__ENTRYPOINT, &ad);
++				  isec->sclass, FILE__ENTRYPOINT, &ad);
+ 		if (rc)
+ 			return rc;
+ 
+@@ -2962,10 +2967,18 @@ static int selinux_inode_init_security_anon(struct inode *inode,
+ 	struct common_audit_data ad;
+ 	struct inode_security_struct *isec;
+ 	int rc;
++	bool is_memfd = false;
+ 
+ 	if (unlikely(!selinux_initialized(&selinux_state)))
+ 		return 0;
+ 
++	if (name != NULL && name->name != NULL &&
++	    !strcmp(name->name, MEMFD_ANON_NAME)) {
++		if (!selinux_policycap_memfd_class())
++			return 0;
++		is_memfd = true;
++	}
++
+ 	isec = selinux_inode(inode);
+ 
+ 	/*
+@@ -2985,7 +2998,10 @@ static int selinux_inode_init_security_anon(struct inode *inode,
+ 		isec->sclass = context_isec->sclass;
+ 		isec->sid = context_isec->sid;
+ 	} else {
+-		isec->sclass = SECCLASS_ANON_INODE;
++		if (is_memfd)
++			isec->sclass = SECCLASS_MEMFD_FILE;
++		else
++			isec->sclass = SECCLASS_ANON_INODE;
+ 		rc = security_transition_sid(
+ 			&selinux_state, tsec->sid, tsec->sid,
+ 			isec->sclass, name, &isec->sid);
+diff --git a/security/selinux/include/classmap.h b/security/selinux/include/classmap.h
+index d743c308d..a0ddf927e 100644
+--- a/security/selinux/include/classmap.h
++++ b/security/selinux/include/classmap.h
+@@ -257,6 +257,9 @@ const struct security_class_mapping secclass_map[] = {
+ 	  { "override_creds", "sqpoll", "cmd", NULL } },
+ 	{ "user_namespace",
+ 	  { "create", NULL } },
++	{ "memfd_file",
++	  { COMMON_FILE_PERMS,
++	    "execute_no_trans", "entrypoint", NULL } },
+ 	{ NULL }
+   };
+ 
+diff --git a/security/selinux/include/policycap.h b/security/selinux/include/policycap.h
+index f35d3458e..9bbe76209 100644
+--- a/security/selinux/include/policycap.h
++++ b/security/selinux/include/policycap.h
+@@ -12,6 +12,13 @@ enum {
+ 	POLICYDB_CAP_NNP_NOSUID_TRANSITION,
+ 	POLICYDB_CAP_GENFS_SECLABEL_SYMLINKS,
+ 	POLICYDB_CAP_IOCTL_SKIP_CLOEXEC,
++	/* 8 to 12 keep their numbers from newer kernels and do nothing here */
++	POLICYDB_CAP_USERSPACE_INITIAL_CONTEXT,
++	POLICYDB_CAP_NETLINK_XPERM,
++	POLICYDB_CAP_NETIF_WILDCARD,
++	POLICYDB_CAP_GENFS_SECLABEL_WILDCARD,
++	POLICYDB_CAP_FUNCTIONFS_SECLABEL,
++	POLICYDB_CAP_MEMFD_CLASS,
+ 	__POLICYDB_CAP_MAX
+ };
+ #define POLICYDB_CAP_MAX (__POLICYDB_CAP_MAX - 1)
+diff --git a/security/selinux/include/policycap_names.h b/security/selinux/include/policycap_names.h
+index 2a87fc370..15bc9328f 100644
+--- a/security/selinux/include/policycap_names.h
++++ b/security/selinux/include/policycap_names.h
+@@ -13,7 +13,13 @@ const char *const selinux_policycap_names[__POLICYDB_CAP_MAX] = {
+ 	"cgroup_seclabel",
+ 	"nnp_nosuid_transition",
+ 	"genfs_seclabel_symlinks",
+-	"ioctl_skip_cloexec"
++	"ioctl_skip_cloexec",
++	"userspace_initial_context",
++	"netlink_xperm",
++	"netif_wildcard",
++	"genfs_seclabel_wildcard",
++	"functionfs_seclabel",
++	"memfd_class"
+ };
+ 
+ #endif /* _SELINUX_POLICYCAP_NAMES_H_ */
+diff --git a/security/selinux/include/security.h b/security/selinux/include/security.h
+index faddc4d2f..b0192671b 100644
+--- a/security/selinux/include/security.h
++++ b/security/selinux/include/security.h
+@@ -232,6 +232,13 @@ static inline bool selinux_policycap_ioctl_skip_cloexec(void)
+ 	return READ_ONCE(state->policycap[POLICYDB_CAP_IOCTL_SKIP_CLOEXEC]);
+ }
+ 
++static inline bool selinux_policycap_memfd_class(void)
++{
++	struct selinux_state *state = &selinux_state;
++
++	return READ_ONCE(state->policycap[POLICYDB_CAP_MEMFD_CLASS]);
++}
++
+ static inline bool selinux_android_nlroute_getlink(void)
+ {
+ 	struct selinux_state *state = &selinux_state;
