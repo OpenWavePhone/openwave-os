@@ -1,0 +1,8 @@
+{
+  "mooring": {
+    "path": "/usr/lib/openwave/mooring",
+    "from": [
+      "openwave_system_t"
+    ]
+  }
+}

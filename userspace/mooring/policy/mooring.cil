@@ -1,0 +1,60 @@
+; Mooring fills /dev on kernels without devtmpfs. A policy extension of its own: only images for such kernels need it.
+
+(typeattributeset openwave_dynamic_link_client (openwave_mooring_t))
+(typeattributeset openwave_native_service (openwave_mooring_t))
+
+; Every kind of file that /dev can have. HALF's kinds are only there in images with HALF.
+(typeattribute openwave_mooring_device)
+(typeattributeset openwave_mooring_device (openwave_device_t openwave_gpu_t openwave_input_t openwave_null_t openwave_console_t openwave_sound_device_t openwave_rfkill_t openwave_fuse_device_t openwave_dma_heap_t openwave_loop_control_t openwave_loop_block_t openwave_kmsg_device_t openwave_diagnostics_device_t))
+(optional openwave_mooring_half
+    (typeattributeset openwave_mooring_device (openwave_half_gnss_t openwave_half_sensor_t openwave_half_vhci_t)))
+
+; /dev is filled before there are any SELinux rules. This gives it the label devtmpfs would have, and then systemd
+; labels the files in it, as it always does.
+(fsuse trans ramfs (system_u object_r openwave_device_t ((s0) (s0))))
+
+; Mooring leaves a mark for udev in /run, also before there are rules. systemd gives it udev's label and replaces it.
+(allow openwave_system_t openwave_udev_runtime_t (dir (relabelto)))
+(allow openwave_system_t openwave_runtime_t (sock_file (getattr relabelfrom)))
+(allow openwave_system_t openwave_udev_runtime_t (sock_file (relabelto)))
+
+; ---------------------------------------------------------------- while the system runs
+
+(allow openwave_mooring_t self (netlink_kobject_uevent_socket (create bind read getattr getopt setopt)))
+(allow openwave_mooring_t self (capability (mknod chown fowner dac_override net_admin)))
+; its service sets NoNewPrivileges, so the switch to this domain needs its own permission
+(allow openwave_system_t openwave_mooring_t (process2 (nnp_transition)))
+(allow openwave_mooring_t self (process (setfscreate)))
+(allow openwave_mooring_t self (file (write)))
+; the list of labels, for the files of devices that appear later
+(allow openwave_mooring_t openwave_label_config_t (dir (read open search getattr)))
+(allow openwave_mooring_t openwave_label_config_t (file (read open getattr map)))
+(allow openwave_mooring_t openwave_sysfs_t (dir (read open search getattr)))
+(allow openwave_mooring_t openwave_sysfs_t (lnk_file (read getattr)))
+; Writing "add" to a new device's uevent file tells udev that its file is there now.
+(allow openwave_mooring_t openwave_sysfs_t (file (read open getattr write)))
+(allow openwave_mooring_t openwave_sysfs_android_device_t (dir (read open search getattr)))
+(allow openwave_mooring_t openwave_sysfs_android_device_t (file (read open getattr write)))
+(allow openwave_mooring_t openwave_mooring_device (dir (read open search getattr write add_name remove_name create setattr rmdir)))
+(allow openwave_mooring_t openwave_mooring_device (chr_file (getattr create setattr unlink)))
+(allow openwave_mooring_t openwave_mooring_device (blk_file (getattr create setattr unlink)))
+
+; ---------------------------------------------------------------- Android's kernel itself
+
+; Linux 6.1 checks the kernel's own rights when it reads the file behind a loop device, and the kernel runs as
+; openwave_system_t. HALF mounts Android's images that way when they are files, so the kernel uses what HALF's setup
+; has opened.
+(optional openwave_mooring_half_images
+    (allow openwave_system_t openwave_halium_setup_t (fd (use))))
+; It also looks into a new binderfs with the rights of whoever mounts it, when the file system has no label yet.
+(optional openwave_mooring_half_binderfs
+    (allow openwave_halium_setup_t openwave_unlabeled_t (dir (search))))
+
+; ---------------------------------------------------------------- limits
+
+; It makes the files, and never uses a device, except for what every service may use: /dev/null and the console.
+(typeattribute openwave_mooring_unused)
+(typeattributeset openwave_mooring_unused (and openwave_mooring_device (not (openwave_null_t openwave_console_t))))
+(neverallow openwave_mooring_t openwave_mooring_unused (chr_file (read write append ioctl map execute)))
+(neverallow openwave_mooring_t openwave_mooring_unused (blk_file (read write append ioctl map execute)))
+(neverallow openwave_mooring_t self (capability (sys_admin sys_module sys_rawio sys_ptrace)))
