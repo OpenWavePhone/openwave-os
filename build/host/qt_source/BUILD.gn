@@ -15,6 +15,7 @@ if (openwave_sysroot_mode == "build") {
       "//patches/qt/qtbase-input-device-twice.patch",
       "//patches/qt/qtbase-multimap-remove.patch",
       "//patches/qt/qtbase-qsimd-stdlib.patch",
+      "//patches/qt/qtbase-text-input-v3-field.patch",
     ]
   }
 }

@@ -1,0 +1,84 @@
+--- a/qtbase/src/plugins/platforms/wayland/qwaylandtextinputv3.cpp
++++ b/qtbase/src/plugins/platforms/wayland/qwaylandtextinputv3.cpp
+@@ -46,6 +46,18 @@
+ 
+ void QWaylandTextInputv3::disableSurface(::wl_surface *)
+ {
++    if (!m_enabled)
++        return;
++    m_enabled = false;
++    disable();
++    commit();
++}
++
++// There is no request for the keyboard. Turning the field off and on again stands for one.
++void QWaylandTextInputv3::showInputPanel()
++{
++    disableSurface(m_surface);
++    updateState(supportedQueries3, update_state_full);
+ }
+ 
+ void QWaylandTextInputv3::zwp_text_input_v3_enter(struct ::wl_surface *surface)
+@@ -68,7 +80,7 @@
+     m_contentPurpose = 0;
+     m_cursorRect = QRect();
+ 
+-    enable();
++    m_enabled = false;
+     updateState(supportedQueries3, update_state_enter);
+ }
+ 
+@@ -84,6 +96,7 @@
+ 
+     m_currentPreeditString.clear();
+     m_surface = nullptr;
++    m_enabled = false;
+     disable();
+     commit();
+ }
+@@ -257,8 +270,27 @@
+     if (!surface || (surface != m_surface))
+         return;
+ 
++    // Only a field that takes text counts, or an on-screen keyboard would open for every window.
++    QInputMethodQueryEvent accepts(Qt::ImEnabled);
++    QCoreApplication::sendEvent(QGuiApplication::focusObject(), &accepts);
++    if (!accepts.value(Qt::ImEnabled).toBool()) {
++        disableSurface(surface);
++        return;
++    }
++
+     queries &= supportedQueries3;
+     bool needsCommit = false;
++    if (!m_enabled) {
++        // This also resets everything that was sent before.
++        m_enabled = true;
++        m_surroundingText.clear();
++        m_cursor = m_cursorPos = m_anchorPos = 0;
++        m_contentHint = m_contentPurpose = 0;
++        m_cursorRect = QRect();
++        enable();
++        queries = supportedQueries3;
++        needsCommit = true;
++    }
+ 
+     QInputMethodQueryEvent event(queries);
+     QCoreApplication::sendEvent(QGuiApplication::focusObject(), &event);
+--- a/qtbase/src/plugins/platforms/wayland/qwaylandtextinputv3_p.h
++++ b/qtbase/src/plugins/platforms/wayland/qwaylandtextinputv3_p.h
+@@ -50,6 +50,7 @@
+ 
+     void enableSurface(::wl_surface *) override;
+     void disableSurface(::wl_surface *) override;
++    void showInputPanel() override;
+ 
+ protected:
+     void zwp_text_input_v3_enter(struct ::wl_surface *surface) override;
+@@ -61,6 +62,7 @@
+ 
+ private:
+     ::wl_surface *m_surface = nullptr; // ### Here for debugging purposes
++    bool m_enabled = false;
+ 
+     struct PreeditInfo {
+         QString text;

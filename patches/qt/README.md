@@ -12,4 +12,9 @@ brings it in; on ARM64 with libc++ nothing does, and the file does not compile.
 `ueventd` announces every device a second time when it starts, and Qt then read the keyboard twice, so each
 key typed two letters.
 
+`qtbase-text-input-v3-field.patch` tells a compositor about a text field only while one has the focus. Qt
+turned "text input" on for every window, so with a compositor that only has version 3 of the protocol, such
+as `phoc`, the on-screen keyboard opened by itself. Tapping a field again now also brings the keyboard back
+after it was hidden.
+
 `//build/host/qt_source` applies them to a copy of the Qt source before the GN Qt builds.
