@@ -1,0 +1,25 @@
+# Only in images built with openwave_phoc. OceanShell's service starts it, see openwave-ocean.conf.
+[Unit]
+Description=phoc, which draws the windows below OceanShell
+Requires=dbus.socket openwave-identityd.socket user@1000.service
+After=systemd-udevd.service systemd-logind.service dbus.service openwave-identityd.socket user@1000.service
+# Without phoc the screen stays dead, so never give up on it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=ocean
+Group=ocean
+PAMName=systemd-user
+UMask=0077
+NoNewPrivileges=yes
+Environment=HOME=/Data/Users/ocean
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+Environment=GSETTINGS_BACKEND=memory
+Environment=WLR_BACKENDS=drm,libinput
+# The user may open the screen and the input devices directly, as OceanShell does without phoc.
+Environment=LIBSEAT_BACKEND=noop
+ExecStart=/usr/bin/phoc -C /etc/openwave/phoc.ini --socket wayland-phoc --no-xwayland
+Restart=always
+RestartSec=1

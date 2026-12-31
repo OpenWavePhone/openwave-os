@@ -14,8 +14,8 @@ PROPERTIES = (('persist.waydroid.multi_windows', 'false'),
               ('persist.waydroid.height', ''),
               ('ro.setupwizard.mode', 'DISABLED'),
               ('ro.sf.lcd_density', '320'))
-# Set in waydroid.service when phoc draws the windows: the scale phoc uses for the screen.
-SCALE = 'OPENWAVE_DISPLAY_SCALE'
+# Set to phoc in waydroid.service when phoc draws the windows.
+BACKEND = 'OPENWAVE_DISPLAY_BACKEND'
 # Ocean's measurements for a phone's screen, and the height of its status bar in them.
 SHELL_WIDTH, SHELL_HEIGHT, STATUS_BAR = 768, 1366, 70
 
@@ -35,6 +35,12 @@ def screen_size(outputs=Path('/sys/class/drm')):
     return None
 
 
+def phoc_scale(screen):
+    """The scale phoc uses for this screen, see userspace/phoc/phoc.ini and patches/phoc/scale-to-fit.patch."""
+    fit = 2 * min(screen[0] / SHELL_WIDTH, screen[1] / SHELL_HEIGHT)
+    return max(math.floor(20 * fit + 0.5), 1) / 20
+
+
 def window_properties(screen, scale):
     """Make Android's window as large as the room below the status bar, and its text as large as without phoc."""
     # Waydroid multiplies the size by the scale again to get pixels. Rounded up, so that no line of the screen stays black.
@@ -49,14 +55,8 @@ def window_properties(screen, scale):
 
 def wanted_properties(environment=os.environ, screen=screen_size):
     """Without phoc, the window follows the shell and can turn with the screen."""
-    try:
-        scale = float(environment.get(SCALE) or 0)
-    except ValueError:
-        scale = 0
-    if not 0.5 <= scale <= 8:
-        return PROPERTIES
-    size = screen()
-    return window_properties(size, scale) if size else PROPERTIES
+    size = screen() if environment.get(BACKEND) == 'phoc' else None
+    return window_properties(size, phoc_scale(size)) if size else PROPERTIES
 
 
 def _replace(path, text):

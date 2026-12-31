@@ -239,7 +239,10 @@ if (openwave_sysroot_mode == "build") {
 
   patched_source("phoc_source") {
     source_dir = "//third_party/phoc-0.59.0"
-    patches = [ "//patches/phoc/openwave-phoc-0.59.0.patch" ]
+    patches = [
+      "//patches/phoc/openwave-phoc-0.59.0.patch",
+      "//patches/phoc/scale-to-fit.patch",
+    ]
   }
 
   _libraries = [
@@ -309,9 +312,10 @@ if (openwave_sysroot_mode == "build") {
   }
 
   # phoc reads GNOME's settings for the keyboard and the pointer, and doesn't
-  # start without them.
+  # start without them. The services make OceanShell, its keyboard and Waydroid
+  # use phoc.
   action("phoc_runtime") {
-    mnemonic = "target Install: phoc libraries and settings"
+    mnemonic = "target Install: phoc libraries, settings and services"
     script = "//build/tools/stage_tools.py"
     deps = _library_deps + [
              ":phoc_desktop_schemas",
@@ -336,6 +340,20 @@ if (openwave_sysroot_mode == "build") {
     ]
     foreach(library, _libraries) {
       args += [ "--file=$_built/lib/$library=$_image_dir/$library" ]
+    }
+    _units = "usr/lib/systemd/system"
+    _services = rebase_path("//userspace/phoc", "")
+    args += [
+      "--file=$_services/phoc.ini=etc/openwave/phoc.ini",
+      "--file=$_services/systemd/openwave-phoc.service=$_units/openwave-phoc.service",
+    ]
+    foreach(service,
+            [
+              "openwave-ocean",
+              "com.openwave.keyboard",
+              "waydroid",
+            ]) {
+      args += [ "--file=$_services/systemd/$service.conf=$_units/$service.service.d/20-phoc.conf" ]
     }
   }
 

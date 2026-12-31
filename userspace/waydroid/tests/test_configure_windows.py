@@ -1,5 +1,6 @@
 """The per-application window adapter sets exactly one property, idempotently."""
 from pathlib import Path
+import configparser
 import importlib.util
 import tempfile
 import unittest
@@ -15,7 +16,6 @@ CFG = '[waydroid]\narch = x86_64\nbinder = binder\n\n[properties]\nro.sf.lcd_den
 class ConfigureWindowsTests(unittest.TestCase):
     def test_cfg_gains_only_the_property_and_keeps_everything_else(self):
         updated = module.configure_cfg(CFG)
-        import configparser
         config = configparser.ConfigParser(); config.read_string(updated)
         self.assertEqual(config['properties']['persist.waydroid.multi_windows'], 'false')
         self.assertEqual(config['properties']['persist.waydroid.width'], '')
@@ -66,13 +66,20 @@ class ConfigureWindowsTests(unittest.TestCase):
         self.assertEqual(large['ro.sf.lcd_density'], '450')
         self.assertEqual(large['persist.waydroid.multi_windows'], 'false')
 
+    def test_scale_is_the_one_phoc_works_out(self):
+        settings = configparser.ConfigParser()
+        settings.read(SOURCE.parents[1] / 'phoc/phoc.ini')
+        fit = [int(length) for length in settings['output:*%*%*']['fit'].split('x')]
+        self.assertEqual(fit, [module.SHELL_WIDTH // 2, module.SHELL_HEIGHT // 2])
+        for screen, scale in (((544, 960), 1.4), ((720, 1600), 1.9), ((1080, 2400), 2.8), ((1440, 3120), 3.75)):
+            self.assertEqual(module.phoc_scale(screen), scale)
+
     def test_size_is_only_fixed_with_phoc(self):
         screen = lambda: (544, 960)
         self.assertEqual(module.wanted_properties({}, screen), module.PROPERTIES)
-        for scale in ('', 'large', '0', '-1', '100', 'nan'):
-            self.assertEqual(module.wanted_properties({module.SCALE: scale}, screen), module.PROPERTIES)
-        self.assertEqual(module.wanted_properties({module.SCALE: '1.4'}, lambda: None), module.PROPERTIES)
-        fixed = module.wanted_properties({module.SCALE: '1.4'}, screen)
+        self.assertEqual(module.wanted_properties({module.BACKEND: 'auto'}, screen), module.PROPERTIES)
+        self.assertEqual(module.wanted_properties({module.BACKEND: 'phoc'}, lambda: None), module.PROPERTIES)
+        fixed = module.wanted_properties({module.BACKEND: 'phoc'}, screen)
         self.assertIn('persist.waydroid.width=389\n', module.configure_prop('', fixed))
         # Back to the shell on its own.
         self.assertIn('persist.waydroid.width=\n', module.configure_prop(module.configure_prop('', fixed)))

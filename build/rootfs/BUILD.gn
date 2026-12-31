@@ -29,6 +29,8 @@ if (openwave_sysroot_mode == "build") {
     ]
   }
   if (openwave_phoc) {
+    assert(!openwave_android_display,
+           "phoc can't show its picture through Android's composer")
     _entries += [
       "phoc",
       "phoc-runtime",

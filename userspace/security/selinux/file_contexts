@@ -176,6 +176,7 @@
 /sys/fs/selinux system_u:object_r:openwave_security_t:s0
 /run/systemd/inaccessible(/.*)? system_u:object_r:openwave_inaccessible_t:s0
 /usr/lib/systemd/systemd-journald -- system_u:object_r:openwave_journald_exec_t:s0
+/usr/bin/phoc -- system_u:object_r:openwave_shell_exec_t:s0
 /run/systemd/journal(/.*)? system_u:object_r:openwave_journal_runtime_t:s0
 /run/log/journal(/.*)? system_u:object_r:openwave_journal_t:s0
 /var/log/journal(/.*)? system_u:object_r:openwave_journal_t:s0
