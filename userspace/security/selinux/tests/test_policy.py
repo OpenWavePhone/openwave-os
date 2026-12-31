@@ -653,6 +653,30 @@ class PolicyTests(unittest.TestCase):
             self.assertNotEqual(mutated.returncode, 0, rule)
             self.assertIn('neverallow', mutated.stderr, rule)
 
+    def test_only_the_shell_halfctl_may_open_a_socket_and_not_to_dbus(self):
+        half = 'openwave_diaghalf_t'
+        shell = 'openwave_diagshell_t'
+        self.assert_exact_permissions(half, half, 'unix_stream_socket', {'connect', 'create', 'getattr', 'read', 'write'})
+        self.assert_exact_permissions(shell, half, 'process', {'sigkill', 'signal', 'signull', 'sigstop', 'transition'})
+        self.assert_exact_permissions(shell, half, 'process2', {'nnp_transition'})
+        self.assert_no_permissions('openwave_app_t', half, 'process')
+        for target in ('openwave_dbus_t', 'openwave_system_t', 'openwave_appd_t', shell):
+            with self.subTest(target=target):
+                self.assert_no_permissions(half, target, 'unix_stream_socket')
+        for target in ('openwave_log_t', 'openwave_app_data_t', 'openwave_user_data_t', 'openwave_user_bundle_t',
+                       'openwave_app_exec_t', 'openwave_private_t', 'openwave_proc_t', 'openwave_sysfs_t'):
+            with self.subTest(target=target):
+                self.assert_no_permissions(half, target, 'file', 'lnk_file', 'sock_file')
+        self.assert_no_permissions(half, half, 'capability', 'tcp_socket', 'udp_socket', 'process')
+        for rule in ('(allow openwave_diagshell_t self (unix_stream_socket (connect)))',
+                     '(allow openwave_diaghalf_t openwave_dbus_t (unix_stream_socket (connectto)))',
+                     '(allow openwave_diaghalf_t openwave_log_t (file (read)))',
+                     '(allow openwave_diaghalf_t self (process (fork)))',
+                     '(allow openwave_diaghalf_t self (tcp_socket (create)))'):
+            mutated = self.compile(rule)
+            self.assertNotEqual(mutated.returncode, 0, rule)
+            self.assertIn('neverallow', mutated.stderr, rule)
+
     def test_bluetooth_and_kernel_log_access_are_narrow(self):
         self.assert_exact_permissions('openwave_bluetooth_t', 'openwave_bluetooth_t', 'bluetooth_socket',
                                       {'create', 'bind', 'listen', 'read', 'write', 'getattr', 'getopt', 'setopt', 'ioctl',
