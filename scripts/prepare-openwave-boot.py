@@ -254,6 +254,8 @@ def main():
              'etc/udev/rules.d/70-openwave-input.rules'),
             (ROOT / 'config/udev/70-openwave-diagnostics.rules',
              'etc/udev/rules.d/70-openwave-diagnostics.rules'),
+            (ROOT / 'config/udev/71-openwave-power-key.rules',
+             'etc/udev/rules.d/71-openwave-power-key.rules'),
             (root / 'usr/bin/busybox', 'usr/share/openwave/diagshell/bin/busybox')):
         destination = root / relative
         if guest_path(root, relative) != destination or destination.is_symlink():

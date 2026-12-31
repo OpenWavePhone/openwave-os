@@ -1,0 +1,4 @@
+# Ocean handles a phone's power key itself, and logind would power off on the same key press.
+# Where there is an ACPI power button, Ocean leaves the key alone and logind keeps it.
+# The second tag has no use of its own: when the last tag of a device is removed, udev's events still carry the old one.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", TEST!="/sys/bus/acpi/devices/LNXPWRBN:00", TEST!="/sys/bus/acpi/devices/PNP0C0C:00", TAG-="power-switch", TAG+="openwave-power-key"
