@@ -225,6 +225,7 @@ if (openwave_sysroot_mode == "build") {
     patches = [
       "//patches/phoc/openwave-phoc-0.59.0.patch",
       "//patches/phoc/scale-to-fit.patch",
+      "//patches/phoc/touch-any-screen.patch",
     ]
   }
 

@@ -1,0 +1,13 @@
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -511,6 +511,10 @@
+ 
+   if (!output)
+     output = phoc_desktop_get_builtin_output (desktop);
++
++  /* There is no doubt about a single output, whatever its name is */
++  if (!output && wl_list_length (&desktop->outputs) == 1)
++    output = wl_container_of (desktop->outputs.next, output, link);
+ 
+   if (!output)
+     return;

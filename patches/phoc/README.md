@@ -9,3 +9,5 @@
 - cairo is named as a dependency. It used to come with the GNOME desktop library.
 
 `scale-to-fit.patch` adds `fit=WIDTHxHEIGHT` to the settings of a screen: phoc chooses the largest scale, in steps of 1/20, at which about that much fits. phoc's own choice goes by the pixel density, and doesn't give OceanShell the room it is designed for.
+
+`touch-any-screen.patch` ties a touchscreen to the screen if there is only one. phoc does this for screens that are built in, which it tells by names such as `DSI-1`. On any other, touches wouldn't turn along with the picture.
