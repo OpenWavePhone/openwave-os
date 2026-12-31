@@ -85,7 +85,7 @@ class FileContextsTests(unittest.TestCase):
             ('/run/openwave/appd.pid.identity', stat.S_IFREG, 'openwave_service_run_t'),
             ('/run/openwave/shell.pid.identity', stat.S_IFREG, 'openwave_service_run_t'),
             ('/run/openwave/public-preferences.ini', stat.S_IFREG, 'openwave_public_preferences_t'),
-            ('/usr/bin/phoc', stat.S_IFREG, 'openwave_shell_exec_t'),
+            ('/System/Applications/com.openwave.shell/bin/phoc', stat.S_IFREG, 'openwave_shell_exec_t'),
             ('/dev/rfkill', stat.S_IFCHR, 'openwave_rfkill_t'),
             ('/dev/fuse', stat.S_IFCHR, 'openwave_fuse_device_t'),
             ('/lib/firmware/rt2870.bin', stat.S_IFREG, 'openwave_firmware_t'),

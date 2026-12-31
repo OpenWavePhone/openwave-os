@@ -36,7 +36,7 @@ def screen_size(outputs=Path('/sys/class/drm')):
 
 
 def phoc_scale(screen):
-    """The scale phoc uses for this screen, see userspace/phoc/phoc.ini and patches/phoc/scale-to-fit.patch."""
+    """The scale phoc uses for this screen, see Ocean's phoc/phoc.ini and patches/phoc/scale-to-fit.patch."""
     fit = 2 * min(screen[0] / SHELL_WIDTH, screen[1] / SHELL_HEIGHT)
     return max(math.floor(20 * fit + 0.5), 1) / 20
 

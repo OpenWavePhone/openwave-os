@@ -1,33 +1,21 @@
 import("//build/paths.gni")
 import("//build/third_party/target.gni")
 
-# phoc and the libraries that only it needs. Qt, Mesa and GStreamer turn
-# features on when they find some of these libraries, so they are kept apart: in
-# the sysroot below /usr/phoc, and in the image in /usr/lib64/phoc.
+# phoc, the part of Ocean that draws the windows, and the libraries that only it
+# needs. Qt, Mesa and GStreamer turn features on when they find some of these
+# libraries, so they are kept apart: in the sysroot below /usr/phoc, and in the
+# image in Ocean's own folder.
 if (openwave_sysroot_mode == "build") {
   _prefix = "/usr/phoc"
   _built = "$openwave_sysroot_dir/usr/phoc"
-  _image_dir = "usr/lib64/phoc"
-  _systemd = rebase_path("$root_build_dir/stage/systemd/usr", "")
-  _systemd_pc = rebase_path("$root_build_dir/external/phoc_systemd_pc", "")
-
-  # systemd isn't in the sysroot. The image step installs it, together with this
-  # library.
-  write_file("$_systemd_pc/libsystemd.pc",
-             [
-               "Name: libsystemd",
-               "Description: systemd client library",
-               "Version: 262",
-               "Cflags: -idirafter $_systemd/include",
-               "Libs: -L$_systemd/lib64 -lsystemd",
-             ])
+  _bundle = "System/Applications/com.openwave.shell"
 
   _meson_args = [
     "--libdir=lib",
     "--buildtype=release",
     "--wrap-mode=nodownload",
-    "-Dpkg_config_path=$_built/lib/pkgconfig,$_built/share/pkgconfig,$_systemd_pc",
-    "-Dc_link_args=-Wl,-rpath,/$_image_dir -Wl,-rpath-link,$_built/lib:$_systemd/lib64",
+    "-Dpkg_config_path=$_built/lib/pkgconfig,$_built/share/pkgconfig",
+    "-Dc_link_args=-Wl,-rpath,/$_bundle/lib64 -Wl,-rpath-link,$_built/lib",
   ]
   _host_env = [
     "PATH=$openwave_host_root_dir/glib/bin:$openwave_host_root_dir/bin:@PATH@",
@@ -131,9 +119,6 @@ if (openwave_sysroot_mode == "build") {
       "//build/third_party/eudev",
     ]
     options = [
-      # Where the image has its data about input devices.
-      "--datadir=/$_image_dir/share",
-      "--sysconfdir=/$_image_dir/etc",
       "-Dudev-dir=$_prefix/lib/udev",
       "-Dlibwacom=false",
       "-Dmtdev=true",
@@ -158,19 +143,17 @@ if (openwave_sysroot_mode == "build") {
     ]
   }
 
-  sysroot_package("phoc_libseat") {
-    kind = "meson"
-    source_dir = "//third_party/seatd-0.9.3"
-    prefix = _prefix
-    deps = [ "//build/third_party/systemd" ]
-    inputs = [ "$root_build_dir/stamps/systemd.installed" ]
-    configure_args = _meson_args + [
-                       "-Dlibseat-logind=systemd",
-                       "-Dlibseat-seatd=disabled",
-                       "-Dlibseat-builtin=enabled",
-                       "-Dserver=disabled",
-                       "-Dman-pages=disabled",
-                     ]
+  # Without logind, which would need systemd's library: OceanShell's user opens
+  # the devices directly, see openwave-phoc.service.
+  phoc_library("phoc_libseat") {
+    package = "seatd-0.9.3"
+    options = [
+      "-Dlibseat-logind=disabled",
+      "-Dlibseat-seatd=disabled",
+      "-Dlibseat-builtin=enabled",
+      "-Dserver=disabled",
+      "-Dman-pages=disabled",
+    ]
     provides = [
       "usr/phoc/lib/libseat.so.1",
       "usr/phoc/lib/pkgconfig/libseat.pc",
@@ -328,8 +311,11 @@ if (openwave_sysroot_mode == "build") {
     args = [
       "install-files",
       "--stage=" + rebase_path("$root_build_dir/stage/phoc-runtime", ""),
-      "--glob=$openwave_sysroot_dir/$_image_dir/share/libinput=$_image_dir/share/libinput=*.quirks",
-      "--compile-schemas=$openwave_host_root_dir/glib/bin/glib-compile-schemas",
+      "--glob=$_built/share/libinput=$_bundle/share/phoc/libinput=*.quirks",
+      "--program=" +
+          rebase_path("$root_build_dir/stage/phoc/usr/bin/phoc", "") +
+          "=$_bundle/bin/phoc",
+      "--compile-schemas=$openwave_host_root_dir/glib/bin/glib-compile-schemas=$_bundle/share/phoc/schemas",
       "--schemas=$_built/share/glib-2.0/schemas",
       "--schemas=" +
           rebase_path("$root_build_dir/stage/phoc/usr/share/glib-2.0/schemas",
@@ -339,12 +325,16 @@ if (openwave_sysroot_mode == "build") {
       "--stamp=stamps/phoc_runtime.staged",
     ]
     foreach(library, _libraries) {
-      args += [ "--file=$_built/lib/$library=$_image_dir/$library" ]
+      args += [ "--file=$_built/lib/$library=$_bundle/lib64/$library" ]
     }
     _units = "usr/lib/systemd/system"
-    _services = rebase_path("//userspace/phoc", "")
+    _services = rebase_path("//OceanLauncher/OceanLauncher/phoc", "")
     args += [
-      "--file=$_services/phoc.ini=etc/openwave/phoc.ini",
+      "--file=$_services/phoc.ini=$_bundle/share/phoc/phoc.ini",
+      "--file=" +
+          rebase_path("//third_party/phoc-0.59.0/LICENSES/GPL-3.0-or-later.txt",
+                      "") +
+          "=usr/share/licenses/ocean-launcher/phoc/GPL-3.0-or-later.txt",
       "--file=$_services/systemd/openwave-phoc.service=$_units/openwave-phoc.service",
     ]
     foreach(service,

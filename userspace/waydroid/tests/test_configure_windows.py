@@ -68,7 +68,7 @@ class ConfigureWindowsTests(unittest.TestCase):
 
     def test_scale_is_the_one_phoc_works_out(self):
         settings = configparser.ConfigParser()
-        settings.read(SOURCE.parents[1] / 'phoc/phoc.ini')
+        settings.read(SOURCE.parents[2] / 'OceanLauncher/OceanLauncher/phoc/phoc.ini')
         fit = [int(length) for length in settings['output:*%*%*']['fit'].split('x')]
         self.assertEqual(fit, [module.SHELL_WIDTH // 2, module.SHELL_HEIGHT // 2])
         for screen, scale in (((544, 960), 1.4), ((720, 1600), 1.9), ((1080, 2400), 2.8), ((1440, 3120), 3.75)):

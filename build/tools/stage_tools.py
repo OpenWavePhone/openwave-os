@@ -136,7 +136,7 @@ def sdk_headers(arguments):
     write_if_changed(arguments.stamp, '\n'.join(sorted(found)) + '\n')
 
 
-def schemas(compiler, directories, stage):
+def schemas(compiler, directories, target):
     """Compile the GSettings schemas of all directories into one file, the only form that programs read."""
     found = {}
     for directory in directories:
@@ -144,7 +144,6 @@ def schemas(compiler, directories, stage):
             if path.name in found:
                 raise SystemExit(f'{path.name} is in {found[path.name].parent} and in {directory}')
             found[path.name] = path
-    target = stage / 'usr/share/glib-2.0/schemas'
     target.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         for path in found.values():
@@ -161,9 +160,10 @@ def install_files(arguments):
     stage.mkdir(parents=True)
     inputs = []
     pairs = []
-    for item in arguments.file:
+    for item in arguments.file + arguments.program:
         origin, _, destination = item.partition('=')
         pairs.append((Path(origin), destination))
+    programs = {item.partition('=')[2] for item in arguments.program}
     for item in arguments.glob:
         directory, destination, pattern = item.split('=', 2)
         matched = sorted(Path(directory).glob(pattern))
@@ -178,10 +178,13 @@ def install_files(arguments):
             raise SystemExit(f'{destination} is installed twice')
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(origin, target)
-        target.chmod(0o644)
+        target.chmod(0o755 if destination in programs else 0o644)
         inputs.append(origin)
     if arguments.compile_schemas:
-        inputs += schemas(arguments.compile_schemas, arguments.schemas, stage)
+        compiler, _, destination = arguments.compile_schemas.partition('=')
+        if not destination:
+            raise SystemExit('--compile-schemas needs COMPILER=DESTINATION')
+        inputs += schemas(compiler, arguments.schemas, stage / destination)
         pairs += [(path, path.name) for path in inputs[len(pairs):]]
     digest = hashlib.sha256()
     for origin, destination in pairs:
@@ -218,8 +221,9 @@ def main():
     command.add_argument('--stage', required=True)
     command.add_argument('--file', action='append', default=[])
     command.add_argument('--glob', action='append', default=[])
+    command.add_argument('--program', action='append', default=[], help='like --file, for something that is started')
     command.add_argument('--schemas', action='append', default=[])
-    command.add_argument('--compile-schemas')
+    command.add_argument('--compile-schemas', metavar='COMPILER=DESTINATION')
     command.add_argument('--depfile', required=True)
     command.add_argument('--stamp', required=True)
     command = commands.add_parser('selinux-policy')

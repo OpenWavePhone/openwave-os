@@ -29,9 +29,13 @@ declare_args() {
   openwave_rpm_release = "1"
   openwave_android_display = false
   openwave_android_container = false
-  openwave_phoc = false
   openwave_build_base_services = target_cpu != "x64"
   openwave_image_size = "3G"
   openwave_data_size = "16G"
   openwave_image_min_free_gb = 12
+}
+
+declare_args() {
+  # Ocean draws the windows itself without phoc. It has to on Android's composer.
+  openwave_phoc = !openwave_android_display
 }

@@ -726,6 +726,18 @@ class StageToolTests(unittest.TestCase):
         self.assertEqual(os.readlink(stage / 'cat'), 'busybox')
         self.assertIn('unchanged', run(self.command('--applet=cat', '--applet=ls')).stdout)
 
+    def test_installed_programs_can_be_started(self):
+        (self.base / 'data').mkdir()
+        for name in ('phoc', 'phoc.ini', 'data/a.quirks', 'data/b.txt'):
+            (self.base / name).write_text(name)
+        stage = self.base / 'installed'
+        result = run([sys.executable, STAGE, 'install-files', f'--stage={stage}', f'--file={self.base}/phoc.ini=share/phoc.ini',
+                      f'--program={self.base}/phoc=bin/phoc', f'--glob={self.base}/data=share/data=*.quirks',
+                      f'--depfile={self.base}/d', f'--stamp={self.base}/s'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({str(path.relative_to(stage)): path.stat().st_mode & 0o777 for path in stage.rglob('*') if path.is_file()},
+                         {'bin/phoc': 0o755, 'share/phoc.ini': 0o644, 'share/data/a.quirks': 0o644})
+
     def test_a_missing_applet_or_the_wrong_machine_is_an_error(self):
         missing = run(self.command('--applet=grep'))
         self.assertNotEqual(missing.returncode, 0)
@@ -844,11 +856,11 @@ class UserspaceToolTests(unittest.TestCase):
         for folder, name in (('a', 'one'), ('b', 'two')):
             (self.base / folder).mkdir()
             (self.base / folder / f'{name}.gschema.xml').write_text(name)
-        arguments = [sys.executable, STAGE, 'install-files', f'--stage={self.base / "stage"}', f'--compile-schemas={compiler}',
+        arguments = [sys.executable, STAGE, 'install-files', f'--stage={self.base / "stage"}', f'--compile-schemas={compiler}=share/schemas',
                      f'--schemas={self.base / "a"}', f'--schemas={self.base / "b"}',
                      f'--depfile={self.base / "d"}', f'--stamp={self.base / "stamp"}']
         self.assertEqual(run(arguments).returncode, 0)
-        self.assertEqual((self.base / 'stage/usr/share/glib-2.0/schemas/gschemas.compiled').read_text(), 'onetwo')
+        self.assertEqual((self.base / 'stage/share/schemas/gschemas.compiled').read_text(), 'onetwo')
         self.assertIn('two.gschema.xml', (self.base / 'd').read_text())
         (self.base / 'b/one.gschema.xml').write_text('again')
         self.assertNotEqual(run(arguments).returncode, 0)

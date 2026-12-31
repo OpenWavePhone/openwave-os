@@ -1,6 +1,6 @@
 # OpenWave OS
 
-OpenWave OS is an independent Linux system for phones. It has its own shell and apps (Qt 6 and QML), its own Wayland compositor, a sandbox for every installed app, and SELinux in enforcing mode. It is built from source with Clang against glibc and libc++. It is not an Android ROM, but it can run Android apps, and work has started on using Android's drivers.
+OpenWave OS is an independent Linux system for phones. It has its own shell and apps (Qt 6 and QML) on a Wayland compositor, a sandbox for every installed app, and SELinux in enforcing mode. It is built from source with Clang against glibc and libc++. It is not an Android ROM, but it can run Android apps, and work has started on using Android's drivers.
 
 **It is experimental and has not run on a real phone yet.** Help is welcome, see [Where help is needed](#where-help-is-needed).
 
@@ -77,7 +77,7 @@ For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64).
 
 | Folder | What it is |
 | --- | --- |
-| `OceanLauncher/` | The shell (which is also the compositor) and the apps, each in its own repository |
+| `OceanLauncher/` | The shell, which comes with phoc as its compositor, and the apps, each in its own repository |
 | `userspace/daemons` | System services: `appd` starts and sandboxes apps, `permissiond` and `promptd` handle permissions, and others handle sound, networks, power and logs |
 | `userspace/sdk` | Libraries for apps |
 | `userspace/security/selinux` | The SELinux policy |
