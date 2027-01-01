@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -198,6 +200,133 @@ else:
         result = self.command('--arch', 'riscv64')
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
+
+    def runner(self, *args, machine='aarch64', ready=True, installed=True, built=True, builds=True, **variables):
+        """Runs run-openwave with a TestScreen that only writes down what it was asked for. Returns that and the result."""
+        said = self.root / 'testscreen.json'
+        said.unlink(missing_ok=True)
+        self.log.unlink(missing_ok=True)
+        source = self.root / 'platform/testscreen'
+        program = self.root / 'out/openwave-aarch64/testscreen/bin/testscreen'
+        for folder in (source / 'src', source / 'window', program.parent):
+            folder.mkdir(parents=True, exist_ok=True)
+        (source / 'CMakeLists.txt').touch()
+        made = self.root / 'made'
+        made.write_text(f'''#!/usr/bin/python3
+import json, os, sys
+if sys.argv[1:] == ['check']:
+    print('' if {ready} else 'TestScreen needs: a kernel')
+    sys.exit({int(not ready)})
+json.dump([os.environ.get('OPENWAVE_BUILD'), *sys.argv[1:]], open({str(said)!r}, 'w'))
+''')
+        made.chmod(0o755)
+        script = source / 'parts.sh'
+        script.write_text(f'#!/bin/sh\necho "builds $*"\n' + (f'cp {made} {program}\n' if builds else 'exit 1\n'))
+        script.chmod(0o755)
+        program.unlink(missing_ok=True)
+        if built:
+            shutil.copy(made, program)
+        if not installed:
+            script.unlink()
+        for name, text in (('uname', f'echo {machine}'),
+                           ('qemu-system-aarch64', f'exec {self.tools}/qemu-system-x86_64 "$@"')):
+            (self.tools / name).write_text(f'#!/bin/sh\n{text}\n')
+            (self.tools / name).chmod(0o755)
+        build = self.root / 'out/openwave-aarch64'
+        for path in ('kernel/build/arch/arm64/boot/Image', 'disk/system.img', 'disk/userdata.img'):
+            (build / path).parent.mkdir(parents=True, exist_ok=True)
+            (build / path).touch()
+        env = {key: value for key, value in self.env.items()
+               if not key.startswith('OPENWAVE_') and key != 'QEMU_BIN'} | {'OPENWAVE_ROOT': str(self.root)} | variables
+        result = subprocess.run([str(ROOT / 'run-openwave'), *args], env=env, capture_output=True, text=True)
+        return (json.loads(said.read_text()) if said.exists() else None), result
+
+    def test_testscreen_is_what_starts_on_arm64(self):
+        build = str(self.root / 'out/openwave-aarch64')
+        for args, wanted in (
+                ([], []), (['run'], []), (['--diagnostics'], ['--diagnostics=2323']),
+                (['--diagnostics', '--diagnostics-port', '4000', 'run'], ['--diagnostics=4000']),
+                (['--memory', '1500', '--cpus', '2', '--resolution', '720x1280', '--append', 'a b --c'],
+                 ['--memory=1500', '--cpus=2', '--resolution=720x1280', '--append=a b --c']),
+                (['--keep-data', '--openwave-kernel', '--silent', '--no-window'],
+                 ['--keep-data', '--openwave-kernel', '--silent', '--no-window'])):
+            with self.subTest(args=args):
+                asked, result = self.runner(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(asked, [build, 'start', *wanted])
+                self.assertFalse(self.log.exists())
+
+    def test_testscreen_is_built_when_it_has_to_be(self):
+        self.assertNotIn('builds', self.runner()[1].stderr)
+        asked, result = self.runner(built=False)
+        self.assertIn('builds testscreen', result.stderr)
+        self.assertEqual(asked[1:], ['start'])
+        later = self.root / 'platform/testscreen/src/new.cpp'
+        later.parent.mkdir(parents=True, exist_ok=True)
+        later.touch()
+        os.utime(later, (time.time() + 60, time.time() + 60))
+        self.assertIn('builds testscreen', self.runner('off')[1].stderr)
+        later.unlink()
+        asked, result = self.runner(built=False, builds=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('TestScreen could not be built', result.stderr)
+        self.assertTrue(self.log.exists())
+        for args in (['--runner', 'testscreen'], ['off']):
+            self.assertEqual(self.runner(*args, built=False, builds=False)[1].returncode, 1)
+        result = self.runner('off', built=False, installed=False)[1]
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('git submodule update --init platform/testscreen', result.stderr)
+
+    def test_an_option_wins_over_a_variable_for_testscreen(self):
+        asked, result = self.runner('--cpus', '2', OPENWAVE_QEMU_CPUS='3', OPENWAVE_QEMU_MEMORY='1200')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(asked[2:], ['--memory=1200', '--cpus=3', '--cpus=2'])
+
+    def test_testscreen_words(self):
+        for args in (['off'], ['call', '+1555', '5'], ['text', '+1555', 'Hello there --window']):
+            with self.subTest(args=args):
+                self.assertEqual(self.runner(*args)[0][1:], args)
+
+    def test_plain_qemu_when_something_asks_for_it(self):
+        quiet = ['--usb-wifi', 'none', '--usb-bluetooth', 'none', '--audio-backend', 'none', '--vnc-host', '127.0.0.1']
+        for args, more in ((quiet, {}), (['--runner', 'qemu', *quiet], {}), (['--runner', 'qemu'], {}),
+                           ([], {'OPENWAVE_RUNNER': 'qemu'}), (['--window'], {}), ([], {'OPENWAVE_QEMU_VNC_HOST': 'none'}),
+                           ([], {'installed': False})):
+            with self.subTest(args=args, more=more):
+                asked, result = self.runner(*args, **more)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIsNone(asked)
+                self.assertTrue(self.log.exists())
+
+    def test_other_computers_get_plain_qemu(self):
+        kernel = self.root / 'out/linux/arch/x86/boot/bzImage'
+        kernel.parent.mkdir(parents=True)
+        kernel.touch()
+        asked, result = self.runner('--image', str(self.image), machine='x86_64')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(asked)
+        self.assertTrue(self.log.exists())
+
+    def test_without_its_parts_testscreen_says_so(self):
+        asked, result = self.runner(ready=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('TestScreen needs: a kernel', result.stderr)
+        self.assertIn('Starting plain QEMU instead', result.stderr)
+        self.assertTrue(self.log.exists())
+        for args in (['--runner', 'testscreen'], ['--keep-data'], ['check']):
+            with self.subTest(args=args):
+                asked, result = self.runner(*args, ready=False)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(self.log.exists())
+        self.assertEqual(self.runner('check')[1].returncode, 0)
+
+    def test_options_of_both_at_once_are_refused(self):
+        for args in (['--keep-data', '--vnc'], ['--runner', 'testscreen', '--vnc'], ['--runner', 'qemu', '--silent'],
+                     ['--runner', 'other'], ['--runner']):
+            with self.subTest(args=args):
+                asked, result = self.runner(*args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(self.log.exists() or asked)
 
     def test_guest_can_restart_without_exiting_qemu(self):
         result = self.command('--vnc')

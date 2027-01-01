@@ -71,7 +71,7 @@ You need Linux on x86_64, about 30 GB of free disk space for `out/` and several 
    ./run-openwave --kernel out/openwave/kernel/install/bzImage --image out/openwave/disk/system.img --data-image out/openwave/disk/userdata.img
    ```
 
-For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64).
+For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64). There, `./run-openwave` starts TestScreen, a virtual phone with calls, texts, mobile data and rotation: [platform/testscreen/README.md](platform/testscreen/README.md).
 
 ## Find your way around
 
@@ -84,6 +84,7 @@ For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64).
 | `userspace/appdeploy`, `userspace/packer` | Installing and packing apps |
 | `userspace/systemd`, `config`, `packaging` | Service units, configuration and RPM packages |
 | `userspace/waydroid` | Android apps through Waydroid. The build scripts are in [android-support](https://github.com/OpenWavePhone/android-support) |
+| `platform/testscreen` | TestScreen, the virtual phone for testing OpenWave on an ARM64 computer, with the source of crosvm |
 | `build/` | The GN build |
 | `patches/` | Changes to other projects, such as LLVM, Mesa, libhybris and Android's kernel |
 | `linux`, `glibc`, `llvm-project` | Upstream sources, as submodules |

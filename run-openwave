@@ -26,20 +26,46 @@ VNC_PORT="${OPENWAVE_QEMU_VNC_PORT:-5900}"
 QMP_SOCKET=""
 DIAGNOSTICS="${OPENWAVE_QEMU_DIAGNOSTICS:-off}"
 DIAGNOSTICS_PORT="${OPENWAVE_QEMU_DIAGNOSTICS_PORT:-2323}"
+RUNNER="${OPENWAVE_RUNNER:-auto}"
 MODE="${1:-run}"
+FOR_TESTSCREEN=()   # what TestScreen gets to see of the options
+ONLY_TESTSCREEN=""  # an option that only TestScreen has
+ONLY_QEMU=""        # an option or variable that only plain QEMU has
 
 usage() {
     cat <<'EOF'
-OpenWave QEMU Runner
+Starts OpenWave on this computer.
+
+On an ARM64 computer this is TestScreen: OpenWave on a virtual phone, in a window with a menu for calls, texts, mobile
+data, rotation and more. See platform/testscreen/README.md. Otherwise, and when you use one of the options for it, it is plain QEMU.
 
 Usage:
-  ./run-openwave install
-  ./run-openwave check
-  ./run-openwave run
-  ./run-openwave [options] run
+  ./run-openwave [options]          start OpenWave
+  ./run-openwave off                turn TestScreen's phone off
+  ./run-openwave call NUMBER [SECONDS]   call TestScreen's phone
+  ./run-openwave text NUMBER MESSAGE     send it a text
+  ./run-openwave check              say what is missing, without starting anything
+  ./run-openwave install            install the Ubuntu packages for it
 
 Options:
+  --runner NAME     testscreen or qemu (default: TestScreen, if this computer can run it)
+  --memory MB       Guest RAM in MiB (default: 2048; TestScreen takes what suits this computer)
+  --cpus N          Guest vCPU count (default: 4)
+  --resolution WxH  Guest framebuffer pixels (default: 544x960)
+                    Dimensions 320..4096; width must be a multiple of 8
+  --append TEXT     Extra Linux kernel command-line arguments
+  --diagnostics      Enable the sandboxed diagnostic shell: telnet 127.0.0.1 PORT
+  --diagnostics-port PORT  Host-only telnet port for --diagnostics (default: 2323)
   --root PATH       OpenWave repository root
+  -h, --help        Show this help
+
+Only for TestScreen:
+  --keep-data       Go on with the phone's data of the last start (default: a clean phone)
+  --openwave-kernel OpenWave's own kernel instead of Android's
+  --silent          No sound on this computer
+  --no-window       Only start the phone
+
+Only for plain QEMU:
   --arch NAME       Guest processor: x86_64 or aarch64 (default: this computer's)
   --kernel PATH     Kernel image path (default: out/linux/arch/x86/boot/bzImage,
                     or out/linux/arch/arm64/boot/Image for aarch64)
@@ -51,16 +77,11 @@ Options:
                     Default: out/disk/userdata.img when the default system disk is used
                     With a data image the system disk is mounted read-only with SELinux enforcing
   --image-format FORMAT  Root image format: raw or qcow2 (default: raw)
-  --memory MB       Guest RAM in MiB (default: 2048)
-  --cpus N          Guest vCPU count (default: 4)
-  --resolution WxH  Guest framebuffer pixels (default: 544x960)
-                    Dimensions 320..4096; width must be a multiple of 8
   --qemu PATH       QEMU binary (default: qemu-system-ARCH)
   --window          Open a local QEMU window; disable VNC
   --qemu-window     Alias for --window
   --vnc             Serve the display through VNC (default)
   --display SPEC    Override the selected mode's QEMU display backend
-  --append TEXT     Extra Linux kernel command-line arguments
   --usb-wifi VID:PID  Pass a host USB Wi-Fi adapter to OpenWave
                       Default: detect the Samsung 04e8:2018 adapter; use none to disable
   --usb-bluetooth VID:PID  Pass a host USB Bluetooth adapter to OpenWave
@@ -70,12 +91,10 @@ Options:
                     Use auto to detect it, or none to disable VNC
   --vnc-port PORT    VNC TCP port (default: 5900; range: 5900..65535)
   --qmp-socket PATH  Enable a private QMP socket for bounded QA shutdown control
-  --diagnostics      Enable the sandboxed diagnostic shell: telnet 127.0.0.1 PORT
-  --diagnostics-port PORT  Host-only telnet port for --diagnostics (default: 2323)
-  -h, --help        Show this help
 
 Environment:
   OPENWAVE_ROOT
+  OPENWAVE_RUNNER (testscreen, qemu or auto)
   OPENWAVE_QEMU_ARCH
   OPENWAVE_QEMU_MEMORY
   OPENWAVE_QEMU_CPUS
@@ -98,6 +117,29 @@ if [[ "$MODE" == "-h" || "$MODE" == "--help" ]]; then
     exit 0
 fi
 
+# Finds TestScreen, and builds it again after a change in its source. Takes a few seconds.
+prepare_testscreen() {
+    export OPENWAVE_ROOT="$(readlink -f "$ROOT")"
+    export OPENWAVE_BUILD="${OPENWAVE_BUILD:-$OPENWAVE_ROOT/out/openwave-aarch64}"
+    TESTSCREEN="$OPENWAVE_BUILD/testscreen/bin/testscreen"
+    local source="$OPENWAVE_ROOT/platform/testscreen"
+    if [[ ! -x "$TESTSCREEN" ||
+          -n "$(find "$source/src" "$source/window" "$source/CMakeLists.txt" -newer "$TESTSCREEN" -type f -print -quit 2>/dev/null)" ]]; then
+        if [[ ! -x "$source/parts.sh" ]]; then
+            echo "TestScreen's source is missing: run 'git submodule update --init platform/testscreen'" >&2
+            return 1
+        fi
+        "$source/parts.sh" testscreen >&2
+    fi
+}
+
+case "$MODE" in
+    off|call|text)
+        prepare_testscreen || exit 1
+        exec "$TESTSCREEN" "$@"
+        ;;
+esac
+
 if [[ "$MODE" != "install" && "$MODE" != "check" && "$MODE" != "run" ]]; then
     MODE="run"
 fi
@@ -118,7 +160,7 @@ fi
 i=0
 while [[ $i -lt ${#args[@]} ]]; do
     case "${args[$i]}" in
-        --root|--arch|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
+        --root|--runner|--arch|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
             if ((i + 1 >= ${#args[@]})); then
                 echo "Missing value for ${args[$i]}" >&2
                 exit 2
@@ -126,6 +168,23 @@ while [[ $i -lt ${#args[@]} ]]; do
             ;;
     esac
     case "${args[$i]}" in
+        --kernel|--image|--data-image|--image-format|--qemu|--window|--qemu-window|--vnc|--display|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket)
+            ONLY_QEMU="${ONLY_QEMU:-${args[$i]}}"
+            ;;
+        --memory|--cpus|--resolution|--append)
+            FOR_TESTSCREEN+=("${args[$i]}=${args[$((i + 1))]}")
+            ;;
+        --keep-data|--openwave-kernel|--silent|--no-window)
+            FOR_TESTSCREEN+=("${args[$i]}")
+            ONLY_TESTSCREEN="${ONLY_TESTSCREEN:-${args[$i]}}"
+            ;;
+    esac
+    case "${args[$i]}" in
+        --keep-data|--openwave-kernel|--silent|--no-window) ;;
+        --runner)
+            ((i+=1))
+            RUNNER="${args[$i]}"
+            ;;
         --window|--qemu-window|--vnc)
             selected_mode=window
             if [[ "${args[$i]}" == --vnc ]]; then selected_mode=vnc; fi
@@ -295,6 +354,53 @@ if [[ "$VNC_HOST" != auto && "$VNC_HOST" != none ]]; then
 fi
 
 ROOT="$(readlink -f "$ROOT")"
+
+# TestScreen, unless something asks for plain QEMU
+case "$RUNNER" in
+    auto|testscreen|qemu) ;;
+    *) echo "Invalid runner: $RUNNER (expected testscreen or qemu)" >&2; exit 2 ;;
+esac
+for name in IMAGE_FORMAT DISPLAY USB_WIFI USB_BLUETOOTH AUDIO_BACKEND VNC_HOST VNC_PORT; do
+    name="OPENWAVE_QEMU_$name"
+    [[ -z "${!name:-}" ]] || ONLY_QEMU="${ONLY_QEMU:-$name}"
+done
+[[ -z "${QEMU_BIN:-}" ]] || ONLY_QEMU="${ONLY_QEMU:-QEMU_BIN}"
+TESTSCREEN_SOURCE="$ROOT/platform/testscreen/parts.sh"
+if [[ "$RUNNER" == testscreen && -n "$ONLY_QEMU" ]]; then
+    echo "TestScreen has no $ONLY_QEMU. That is for plain QEMU: --runner qemu" >&2
+    exit 2
+elif [[ -n "$ONLY_TESTSCREEN" && ( "$RUNNER" == qemu || -n "$ONLY_QEMU" ) ]]; then
+    echo "$ONLY_TESTSCREEN is for TestScreen, and ${ONLY_QEMU:---runner qemu} for plain QEMU." >&2
+    exit 2
+elif [[ "$RUNNER" != testscreen && ( "$ARCH" != aarch64 || "$(uname -m)" != aarch64 || ! -f "$TESTSCREEN_SOURCE" ) ]]; then
+    RUNNER=qemu
+elif [[ "$RUNNER" == auto && -n "$ONLY_QEMU" ]]; then
+    echo "$ONLY_QEMU is for plain QEMU, so this isn't TestScreen."
+    RUNNER=qemu
+fi
+if [[ "$RUNNER" != qemu && "$MODE" != install ]]; then
+    [[ "$ARCH" == aarch64 && "$(uname -m)" == aarch64 ]] || { echo "TestScreen is only for ARM64 computers." >&2; exit 2; }
+    [[ -f "$TESTSCREEN_SOURCE" ]] || { echo "Missing: $TESTSCREEN_SOURCE" >&2; exit 1; }
+    if ! prepare_testscreen; then
+        missing="TestScreen could not be built."
+    elif missing="$("$TESTSCREEN" check)"; then
+        if [[ "$MODE" == check ]]; then
+            echo "TestScreen has everything it needs."
+            exit 0
+        fi
+        # Variables first, so that an option wins over them.
+        [[ -z "${OPENWAVE_QEMU_APPEND:-}" ]] || FOR_TESTSCREEN=("--append=$OPENWAVE_QEMU_APPEND" "${FOR_TESTSCREEN[@]}")
+        [[ -z "${OPENWAVE_QEMU_RESOLUTION:-}" ]] || FOR_TESTSCREEN=("--resolution=$OPENWAVE_QEMU_RESOLUTION" "${FOR_TESTSCREEN[@]}")
+        [[ -z "${OPENWAVE_QEMU_CPUS:-}" ]] || FOR_TESTSCREEN=("--cpus=$OPENWAVE_QEMU_CPUS" "${FOR_TESTSCREEN[@]}")
+        [[ -z "${OPENWAVE_QEMU_MEMORY:-}" ]] || FOR_TESTSCREEN=("--memory=$OPENWAVE_QEMU_MEMORY" "${FOR_TESTSCREEN[@]}")
+        [[ "$DIAGNOSTICS" != on ]] || FOR_TESTSCREEN+=("--diagnostics=$DIAGNOSTICS_PORT")
+        exec "$TESTSCREEN" start "${FOR_TESTSCREEN[@]}"
+    fi
+    echo "$missing" >&2
+    [[ "$RUNNER" == auto && "$MODE" == run && -z "$ONLY_TESTSCREEN" ]] || exit 1
+    echo "Starting plain QEMU instead, without calls, texts, mobile data and rotation." >&2
+fi
+
 DISKS="$ROOT/out/disk"
 if [[ -z "$KERNEL" ]]; then
     KERNEL="$ROOT/$KERNEL_PATH"
@@ -375,10 +481,15 @@ elif [[ "$USB_BLUETOOTH" == none ]]; then
 fi
 
 install_qemu() {
+    local testscreen=()
+    if [[ "$ARCH" == aarch64 && -f "$TESTSCREEN_SOURCE" ]]; then
+        testscreen=(clang cmake ninja-build pkgconf libadwaita-1-dev libselinux-dev zlib1g-dev
+                    iproute2 pipewire-bin e2fsprogs rpm2cpio cpio)
+    fi
     if command -v apt-get >/dev/null 2>&1; then
         echo "Installing QEMU and VirGL host support..."
         sudo apt-get update
-        sudo apt-get install -y             "$QEMU_PACKAGE"             qemu-system-gui             qemu-utils             libvirglrenderer1
+        sudo apt-get install -y             "$QEMU_PACKAGE"             qemu-system-gui             qemu-utils             libvirglrenderer1             "${testscreen[@]}"
         echo
         echo "QEMU installation complete."
         return

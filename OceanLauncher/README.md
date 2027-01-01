@@ -21,6 +21,6 @@ Build them from the root of the OpenWave OS tree, after configuring the build as
 
 This leaves out Ocean Browser, because its web engine has no GN recipe yet.
 
-`./run-openwave` shows the phone in a window of 544x960 pixels. The design size is 768x1366; use `--resolution 768x1366` for that. The width must be a multiple of eight.
+`./run-openwave` shows the phone in a window, with a screen of 544x960 pixels. The design size is 768x1366; use `--resolution 768x1366` for that. The width must be a multiple of eight.
 
 How the shell chooses its display, and how it draws through Android's drivers, is described in [OceanLauncher/WAYLAND.md](OceanLauncher/WAYLAND.md).
