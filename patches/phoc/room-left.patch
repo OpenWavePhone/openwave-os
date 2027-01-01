@@ -1,0 +1,25 @@
+--- a/src/layer-shell.c
++++ b/src/layer-shell.c
+@@ -76,8 +76,9 @@
+       if (edges[i].positive_axis)
+         *edges[i].positive_axis += exclusive + edges[i].margin;
+ 
++      /* Surfaces may ask for more room than there is, for example while the output turns */
+       if (edges[i].negative_axis)
+-        *edges[i].negative_axis -= exclusive + edges[i].margin;
++        *edges[i].negative_axis = MAX (*edges[i].negative_axis - (exclusive + edges[i].margin), 0);
+     }
+   }
+ }
+--- a/src/view.c
++++ b/src/view.c
+@@ -921,6 +921,9 @@
+     box->height -= phoc_view_deco_get_title_bar_height (priv->deco);
+   }
+ 
++  box->width = MAX (box->width, 0);
++  box->height = MAX (box->height, 0);
++
+   return TRUE;
+ }
+ 
