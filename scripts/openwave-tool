@@ -1,0 +1,23 @@
+#!/bin/bash
+# openwave-tool COMMAND [OPTIONS]: the steps of OpenWave's build that are written in C++ (the source is in scripts/tool).
+# Compiles the program first if its source has changed. "check" builds and starts the tests instead.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+export OPENWAVE_TOOL_ROOT=${here%/*}
+out=${OPENWAVE_TOOL_BUILD:-$OPENWAVE_TOOL_ROOT/out/openwave-tool-$(uname -m)}
+
+program=openwave-tool
+if [ "${1:-}" = check ]; then
+    program=openwave-tool-tests
+    shift
+fi
+
+# Inside fakeroot the compiler would be one of the programs whose files it keeps track of.
+if [ -z "${FAKEROOTKEY:-}" ]; then
+    mkdir -p "$out"
+    (
+        flock 9
+        env -u MAKEFLAGS -u MAKELEVEL -u MFLAGS make -s -j2 -C "$here/tool" OUT="$out" "$out/openwave-tool" "$out/$program" >&2
+    ) 9> "$out/lock"
+fi
+exec "$out/$program" "$@"

@@ -8,7 +8,7 @@ _patches = [
 _fragments = openwave_kernel_fragments
 if (openwave_arch == "aarch64") {
   # kernel.config is an x86 one. Shared options carry over; these are the devices of virtual ARM boards.
-  _fragments += [ "//kernel-fragments/arm64.config" ]
+  _fragments += [ "//kernel/fragments/arm64.config" ]
 }
 
 _inputs = [ openwave_kernel_config ] + _patches + _fragments
@@ -46,15 +46,18 @@ if (openwave_kernel_verbose) {
 
 action("kernel_patch") {
   mnemonic = "target Kernel: patch"
-  script = "//build/tools/kernel_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = _inputs
   outputs = [ "$root_build_dir/stamps/kernel-patch.applied" ]
-  args = [ "patch" ] + _common + [ "--stamp=stamps/kernel-patch.applied" ]
+  args = [
+           "kernel",
+           "patch",
+         ] + _common + [ "--stamp=stamps/kernel-patch.applied" ]
 }
 
 action("kernel_config") {
   mnemonic = "target Kernel: config"
-  script = "//build/tools/kernel_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = _inputs
   outputs = [
     "$root_build_dir/stamps/kernel-config.done",
@@ -64,7 +67,10 @@ action("kernel_config") {
     ":kernel_patch",
     "//build/llvm:kernel_llvm($host_toolchain)",
   ]
-  args = [ "configure" ] + _common + [
+  args = [
+           "kernel",
+           "configure",
+         ] + _common + [
            "--stamp=stamps/kernel-config.done",
            "--report=kernel/config-report.json",
            "--log=kernel/logs/config.log",
@@ -78,13 +84,16 @@ action("kernel_config") {
 
 action("kernel") {
   mnemonic = "target Kernel: Linux"
-  script = "//build/tools/kernel_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = _inputs
   outputs = [ "$root_build_dir/stamps/kernel.built" ]
   depfile = "$root_build_dir/depfiles/kernel.d"
   pool = "//:console($default_toolchain)"
   deps = [ ":kernel_config" ]
-  args = [ "build" ] + _common + [
+  args = [
+           "kernel",
+           "build",
+         ] + _common + [
            "--stream",
            "--stamp=stamps/kernel.built",
            "--depfile=depfiles/kernel.d",
@@ -94,13 +103,16 @@ action("kernel") {
 
 action("kernel_modules") {
   mnemonic = "target Kernel: modules"
-  script = "//build/tools/kernel_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = _inputs
   outputs = [ "$root_build_dir/stamps/kernel-modules.installed" ]
   depfile = "$root_build_dir/depfiles/kernel-modules.d"
   pool = "//:console($default_toolchain)"
   deps = [ ":kernel" ]
-  args = [ "modules" ] + _common + [
+  args = [
+           "kernel",
+           "modules",
+         ] + _common + [
            "--stream",
            "--modules-dir=kernel/modules",
            "--stamp=stamps/kernel-modules.installed",
@@ -111,11 +123,14 @@ action("kernel_modules") {
 
 action("kernel_install") {
   mnemonic = "target Install: kernel"
-  script = "//build/tools/kernel_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = _inputs
   outputs = [ "$root_build_dir/stamps/kernel-install.done" ]
   deps = [ ":kernel" ]
-  args = [ "install" ] + _common + [
+  args = [
+           "kernel",
+           "install",
+         ] + _common + [
            "--install-dir=kernel/install",
            "--stamp=stamps/kernel-install.done",
          ]

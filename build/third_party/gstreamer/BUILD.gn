@@ -92,7 +92,7 @@ if (openwave_sysroot_mode == "build") {
   foreach(module, _modules) {
     _inputs += [ "$_root/$module/meson.options" ]
   }
-  _plugin_args = exec_script("//build/tools/meson_options.py",
+  _plugin_args = exec_script("//build/tools/meson-options.sh",
                              [
                                "--root=" + rebase_path(_root, ""),
                                "--module=gst-plugins-base",

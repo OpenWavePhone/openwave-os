@@ -21,10 +21,10 @@ template("fetch_source") {
                              "testonly",
                              "visibility",
                            ])
-    script = "//build/tools/source_tools.py"
+    script = "//scripts/openwave-tool"
     outputs = [ _stamp ]
     args = [
-      "fetch",
+      "fetch-source",
       "--url=${invoker.url}",
       "--sha256=${invoker.sha256}",
       "--archive-dir=$_archives",
@@ -54,11 +54,11 @@ template("patched_source") {
                              "testonly",
                              "visibility",
                            ])
-    script = "//build/tools/source_tools.py"
+    script = "//scripts/openwave-tool"
     inputs = invoker.patches
     outputs = [ _stamp ]
     args = [
-      "patch",
+      "patch-source",
       "--source=" + rebase_path(invoker.source_dir, ""),
       "--destination=$_destination",
       "--strip=$_strip",

@@ -215,7 +215,7 @@ if (openwave_sysroot_mode == "build") {
 action("sysroot") {
 
   mnemonic = "target Sysroot: openwave"
-  script = "//build/tools/toolchain_tools.py"
+  script = "//scripts/openwave-tool"
   outputs = [ "$root_build_dir/stamps/sysroot" ]
   depfile = "$root_build_dir/depfiles/sysroot.d"
   deps = [ "//build/llvm:llvm($host_toolchain)" ]

@@ -7,7 +7,7 @@ source "$ROOT/env.sh" --build
 # Kbuild resolves a relative O= against the kernel tree, not the caller.
 BUILD="$(realpath -m -- "${1:-$ROOT/out/linux-waydroid}")"
 if (( $# > 1 )); then
-    echo 'The legacy base-config argument is ignored. Edit the repository root kernel.config.' >&2
+    echo 'The legacy base-config argument is ignored. Edit kernel/kernel.config.' >&2
 fi
 [[ "$(realpath -m "$BUILD")" != "$(realpath "$ROOT/out/linux")" ]] || {
     echo 'Refusing to replace the reference kernel output' >&2; exit 2;

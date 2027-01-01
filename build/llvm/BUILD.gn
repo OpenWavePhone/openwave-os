@@ -19,7 +19,7 @@ if (openwave_llvm_mode == "source") {
   action("patch") {
 
     mnemonic = "host Patch: llvm-project"
-    script = "//build/tools/toolchain_tools.py"
+    script = "//build/tools/llvm.sh"
     inputs = [ "//patches/llvm/openwave-llvm.patch" ]
     outputs = [ "$root_build_dir/stamps/llvm.patch" ]
     args = [
@@ -36,14 +36,14 @@ if (openwave_llvm_mode == "source") {
   action("build") {
 
     mnemonic = "host Build: clang"
-    script = "//build/tools/toolchain_tools.py"
+    script = "//build/tools/llvm.sh"
     deps = [ ":patch" ]
     inputs = [ "//patches/llvm/openwave-llvm.patch" ]
     outputs = [ "$root_build_dir/stamps/llvm.built" ]
     depfile = "$root_build_dir/depfiles/llvm-build.d"
     pool = "//build/pools:heavy($host_toolchain)"
     args = [
-      "build-llvm",
+      "build",
       "--source=" + rebase_path(openwave_llvm_source, ""),
       "--build-dir=$_build_dir",
       "--sdk=$_sdk",
@@ -63,11 +63,11 @@ if (openwave_llvm_mode == "prebuilt") {
   action("prebuilt") {
 
     mnemonic = "host Fetch: openwave-llvm"
-    script = "//build/tools/prebuilt_tools.py"
+    script = "//scripts/openwave-tool"
     inputs = [ openwave_prebuilt_manifest ]
     outputs = [ "$root_build_dir/stamps/llvm.prebuilt" ]
     args = [
-      "install",
+      "install-prebuilt",
       "--manifest=" + rebase_path(openwave_prebuilt_manifest, ""),
       "--id=openwave-llvm",
       "--prebuilt-root=" + rebase_path(openwave_prebuilt_root, ""),
@@ -88,7 +88,7 @@ if (openwave_llvm_mode == "prebuilt") {
 action("llvm") {
 
   mnemonic = "host Toolchain: llvm"
-  script = "//build/tools/toolchain_tools.py"
+  script = "//scripts/openwave-tool"
   outputs = [ _stamp ]
   depfile = "$root_build_dir/depfiles/llvm.d"
   deps = []
@@ -98,7 +98,7 @@ action("llvm") {
     deps += [ ":prebuilt" ]
   }
   args = [
-    "verify",
+    "verify-compiler",
     "--sdk=$_sdk",
     "--triple=$_triple",
     "--sysroot=$openwave_sysroot_dir",
@@ -118,10 +118,10 @@ _kernel_llvm_arguments = [
 
 action("kernel_llvm_install") {
   mnemonic = "host Fetch: kernel-llvm"
-  script = "//build/tools/prebuilt_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = [ openwave_prebuilt_manifest ]
   outputs = [ "$root_build_dir/stamps/kernel-llvm.installed" ]
-  args = [ "install" ] + _kernel_llvm_arguments + [
+  args = [ "install-prebuilt" ] + _kernel_llvm_arguments + [
            "--cache=" + rebase_path(openwave_prebuilt_cache, ""),
            "--stamp=stamps/kernel-llvm.installed",
          ]
@@ -132,12 +132,12 @@ action("kernel_llvm_install") {
 
 action("kernel_llvm") {
   mnemonic = "host Toolchain: kernel-llvm"
-  script = "//build/tools/prebuilt_tools.py"
+  script = "//scripts/openwave-tool"
   inputs = [ openwave_prebuilt_manifest ]
   outputs = [ "$root_build_dir/stamps/kernel-llvm.verified" ]
   depfile = "$root_build_dir/depfiles/kernel-llvm.d"
   deps = [ ":kernel_llvm_install" ]
-  args = [ "verify-kernel" ] + _kernel_llvm_arguments + [
+  args = [ "verify-kernel-compiler" ] + _kernel_llvm_arguments + [
            "--forbid=" + openwave_sdk_dir,
            "--forbid=" + openwave_sysroot_dir,
            "--forbid=" + rebase_path("//toolchain", ""),

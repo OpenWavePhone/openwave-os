@@ -73,7 +73,7 @@ All under `out/discovery/`. Files with content that did not change are not rewri
 | `source_inventory.json` | `schema`, `build_files` (path to sha256), `manifests`, `modules` (label to name, path, file), `repositories` (file count and digest of the sorted file list). |
 | `repository_inventory.json` | `schema`, `repo_tool` (a `.repo` directory exists above the tree), `repositories` (path to `kind` of `git`, `submodule`, `worktree`, `gitfile` or `invalid`; `head`; `branch`; `dirty_digest`; `scanned`). |
 | `discovery_state.json` | Per build directory: digests recorded after the last successful `gn gen`. |
-| `scan_cache.json`, `source_files.json.gz` | Internal. Directory mtimes and build-file hashes, and the previous file lists used to report added and removed files. |
+| `scan_cache.json`, `source_files.json` | Internal. Directory mtimes and build-file hashes, and the previous file lists used to report added and removed files. |
 
 A corrupt or wrong-schema cache is reported as a warning and rebuilt. `--rescan` ignores it.
 
@@ -89,27 +89,25 @@ On a terminal the display follows Soong's `smart_status`: a scrolling region wit
 [ 0:16 ] target Qt: Ocean Browser
 ```
 
-The first line is the last completed action with percent (rounded down) and counts. Each other line is a running action with its own timer, redrawn every second and whenever an action starts or finishes. The table is a quarter of the terminal height, between 1 and 10 rows. Lines older than 30 s turn yellow and older than 60 s red unless colour is off. The display follows `SIGWINCH`, clears itself before any diagnostic and restores margins and cursor on success, failure and interrupt. Without a terminal each finished action is one plain line.
+The first line is the last completed action with percent (rounded down) and counts. Each other line is a running action with its own timer, redrawn every second and whenever an action starts or finishes. The table is a quarter of the terminal height, between 1 and 10 rows. Lines older than 30 s turn yellow and older than 60 s red unless colour is off. The display follows `SIGWINCH` and restores margins and cursor on success, failure and interrupt. Without a terminal each finished action is one plain line.
 
 ## Action descriptions
 
 Descriptions come from GN. Compile and link rules in `build/toolchain/clang_toolchain.gni` use `$side C: {{label_name}}`, `C++`, `Asm`, `StaticLib`, `SharedLib`, `Link`, with `side` set to `host` or `target` by the toolchain. Copies read `Install: <output>`. Actions set `mnemonic` in their templates, for example `target RPM: appd` or `target CMake: zlib`.
 
-GN does not allow whitespace in a mnemonic and prints `<mnemonic> <label>`. OpenWave mnemonics therefore use `~` for spaces, and the frontend turns `~` into a space and drops the trailing label when the description has exactly that shape. Templates accept `description_kind` and `display_name` to override the middle and the name.
+GN prints `<mnemonic> <label>`. The frontend leaves out the label at the end. Templates accept `description_kind` and `display_name` to override the middle and the name.
 
-## Ninja frontend protocol
+## Ninja
 
-Stock Ninja has no `--frontend_file`. `patches/ninja/0001-frontend-file.patch` adds it to upstream Ninja 1.13.2 as a new `Status` implementation (`src/status_serializer.{h,cc}`). It writes the length-delimited `ninja.Status` messages of AOSP's `frontend.proto` (`TotalEdges`, `BuildStarted`, `BuildFinished`, `EdgeStarted`, `EdgeFinished`, `Message`) without any protobuf library. Fields Ninja cannot supply (user and system time, memory, changed inputs, estimates) are left unset.
-
-Build it with:
+The frontend needs the Ninja from Android's sources, because only that one can report what it does to another program. Build it once:
 
 ```
-python3 build/frontend/ninja_build.py --fetch
+build/frontend/build-ninja.sh --fetch
 ```
 
-That downloads the pinned source tarball (sha256 checked), applies the patch and installs `out/frontend/bin/ninja`. Without `--fetch` it never touches the network. If no Ninja with the option is found, the frontend runs stock Ninja and says so.
+`NINJA.md` describes the pinned version, its patches, the messages it sends and what happens to folders that were built with a newer Ninja.
 
-The reader (`ninja_reader.py`) drains the FIFO on its own thread into a bounded queue. A failing or slow renderer or logger cannot block Ninja: events are dropped and counted instead, and a failing output is disabled and reported. Malformed messages are skipped, truncated streams are reported, and a Ninja that never connects is detected when it exits.
+The frontend is a part of `scripts/openwave-tool`, in C++: `build.cpp` starts the programs, `scan.cpp` looks through the source, `progress.cpp` reads Ninja's messages, `display.cpp` draws and `logs.cpp` writes the logs. One loop waits for messages, output and signals. A message that can't be read is skipped and reported, and so is a stream that ends too early. A terminal that is paused with Ctrl-S pauses the build too.
 
 ## Logs
 
@@ -122,17 +120,18 @@ Under `out/`, the previous run's file is kept with an `.old` suffix.
 | `verbose.log.gz` | Everything: GN and Ninja command lines, action start and finish records with full commands and captured output. |
 | `build.trace.gz` | Chrome trace JSON (`traceEvents`, one complete event per action). |
 | `build_progress.pb` | The raw frontend stream, every frame as a varint length followed by a `ninja.Status` message. |
-| `build_metrics.json` | `schema`, `scan_seconds`, `gn_seconds`, `ninja_seconds`, `total_seconds`, `exit_status`, `build_dir`, action counts, `frames`, `slowest_actions`, `failed_actions`, `dropped_log_lines`. |
+| `build_metrics.json` | `schema`, `scan_seconds`, `gn_seconds`, `ninja_seconds`, `total_seconds`, `exit_status`, `build_dir`, action counts, `frames`, `slowest_actions`, `failed_actions`. |
 
 Commands and output are redacted for tokens, passwords, secrets, API keys, authorization headers and URL credentials. Environment variables are never written.
 
 ## Tests
 
 ```
-python3 -m unittest discover -s build/frontend/tests -t .
+scripts/openwave-tool check ninja progress terminal plain logs scan generation    # without other programs than git and gzip
+scripts/openwave-tool check "build "                                              # with GN and Ninja
 ```
 
-The unit tests need nothing else. The integration tests (`test_frontend.py`) run the real `gn` and the patched Ninja against a generated toy project and are skipped when either is missing. They cover clean, incremental and no-change builds, source, header, `BUILD.gn` and `.gni` edits, new, removed and renamed modules, uncommitted and untracked files, a tree without Git, parallel builds, failing and invalid builds, SIGINT and SIGTERM, corrupted caches and non-interactive output. Scanner tests also cover nested repositories, worktrees, submodules and `repo` manifests.
+The second line starts the real GN and Android's Ninja in a small project, and skips its tests if one of them is missing (`OPENWAVE_GN` and `OPENWAVE_NINJA` can name them). Those tests cover new, changed and removed sources, headers, build files and modules, a source without Git, parallel, failing and invalid builds, broken caches and logs, two builds at once, a terminal, and the end by Ctrl-C, SIGTERM, SIGHUP and SIGKILL.
 
 ## Not covered
 

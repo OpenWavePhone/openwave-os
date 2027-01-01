@@ -23,14 +23,14 @@ if [[ "$(realpath -- "$SOURCE_ROOTFS")" != "$(realpath -m -- "$RUNTIME")" ]]; th
     rm -rf -- "$RUNTIME"
     cp -a -- "$SOURCE_ROOTFS" "$RUNTIME"
 fi
-python3 "$ROOT/scripts/stage-systemd-rootfs.py" --rootfs "$RUNTIME" ${OPENWAVE_DAEMONS_STAGE:+--daemons-stage "$OPENWAVE_DAEMONS_STAGE"} --rpms "${OPENWAVE_RPM_DIR:-$ROOT/out/rpms/x86_64-unknown-openwave}"
+"$ROOT/scripts/openwave-tool" stage-systemd --rootfs "$RUNTIME" ${OPENWAVE_DAEMONS_STAGE:+--daemons-stage "$OPENWAVE_DAEMONS_STAGE"} --rpms "${OPENWAVE_RPM_DIR:-$ROOT/out/rpms/x86_64-unknown-openwave}"
 if [[ -n "${OPENWAVE_SHELL_BINARY:-}" ]]; then
     # Test-only: run the launcher under test from the current build instead of the one in the source rootfs.
     install -m 0755 "$OPENWAVE_SHELL_BINARY" "$RUNTIME/System/Applications/com.openwave.shell/bin/ocean-launcher"
 fi
 if [[ "${OPENWAVE_TEST_RPM:-0}" == 1 ]]; then
     # Test-only: run the RPM lifecycle checks of the packaged permissiond inside the guest.
-    install -D -m 0755 "$ROOT/userspace/qa/rpm-lifecycle.sh" "$RUNTIME/usr/libexec/openwave-test-rpm"
+    install -D -m 0755 "$ROOT/userspace/.qa/rpm-lifecycle.sh" "$RUNTIME/usr/libexec/openwave-test-rpm"
     mkdir -p -- "$RUNTIME/etc/systemd/system/multi-user.target.wants"
     cat > "$RUNTIME/etc/systemd/system/test-rpm.service" <<'UNIT'
 [Unit]
@@ -161,7 +161,7 @@ if [[ "${OPENWAVE_TEST_PERMISSIVE:-0}" == 1 ]]; then
     printf '[Service]\nExecStart=\nExecStart=/bin/busybox true\n' > "$RUNTIME/etc/systemd/system/openwave-selinux-enforcing.service.d/test-permissive.conf"
 fi
 if [[ "${OPENWAVE_BUILD_POLICY:-1}" == 1 ]]; then
-    python3 "$ROOT/scripts/build-openwave-selinux.py" --sdk "$SDK" --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" \
+    "$ROOT/scripts/openwave-tool" selinux --sdk "$SDK" --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" \
         --stage "$RUNTIME" --output "$WORK/policy-build"
 fi
 

@@ -18,7 +18,7 @@ OPENWAVE_QT_HOST="$OPENWAVE_SDK"
 OPENWAVE_RUNTIME_STAGE="$OPENWAVE_REPO/out/staging/$OPENWAVE_TARGET_TRIPLE/userspace"
 OPENWAVE_DEPENDENCY_BUILD="$OPENWAVE_REPO/out/sdk-dependencies/$OPENWAVE_TARGET_TRIPLE"
 if [[ "${1:-}" != --bootstrap && ! -d "$OPENWAVE_SYSROOT/usr/include" ]]; then
-    echo "Missing target SDK: $OPENWAVE_SYSROOT. Run scripts/export-openwave-sdk.py first." >&2
+    echo "Missing target SDK: $OPENWAVE_SYSROOT. Run scripts/openwave-tool export-sdk first." >&2
     return 1
 fi
 # Exported machine files are per SDK location and target, never shared by ARM64.
@@ -29,7 +29,7 @@ export OPENWAVE_CMAKE_TOOLCHAIN OPENWAVE_MESON_TOOLCHAIN
 mkdir -p "$OPENWAVE_RUNTIME_STAGE" "$OPENWAVE_DEPENDENCY_BUILD"
 
 openwave_cmake_configure() {
-    python3 "$OPENWAVE_REPO/scripts/configure-openwave-cmake.py" \
+    "$OPENWAVE_REPO/scripts/openwave-tool" configure-cmake \
         --sdk "$OPENWAVE_SDK" --target "$OPENWAVE_TARGET_TRIPLE" -- "$@"
 }
 
@@ -43,7 +43,7 @@ for openwave_env_required in "$OPENWAVE_SDK/bin/clang" "$OPENWAVE_SDK/bin/qmake"
     "$OPENWAVE_SYSROOT/usr/lib/cmake/Qt6/Qt6Config.cmake" \
     "$OPENWAVE_SDK/lib/cmake/OpenWaveSDK/OpenWaveSDKConfig.cmake"; do
     if [[ ! -f "$openwave_env_required" ]]; then
-        printf 'Incomplete OpenWave SDK: %s. Run scripts/export-openwave-sdk.py first.\n' "$openwave_env_required" >&2
+        printf 'Incomplete OpenWave SDK: %s. Run scripts/openwave-tool export-sdk first.\n' "$openwave_env_required" >&2
         unset openwave_env_required
         return 1
     fi

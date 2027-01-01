@@ -40,7 +40,7 @@ template("rpm_package") {
     }
     action(target_name) {
       mnemonic = "target Package: $_name.rpm"
-      script = "//build/tools/rpm_tools.py"
+      script = "//scripts/openwave-tool"
       deps = [ "//build/third_party/rpm" ]
       if (defined(invoker.deps)) {
         deps += invoker.deps
@@ -55,7 +55,7 @@ template("rpm_package") {
       ]
       depfile = "$root_build_dir/depfiles/rpm_$_name.d"
       args = [
-        "build",
+        "build-rpm",
         "--name=$_name",
         "--spec=" + rebase_path(invoker.spec, ""),
         "--macros=" + rebase_path("//cross/rpm/macros.openwave", ""),
@@ -63,7 +63,6 @@ template("rpm_package") {
         "--release=$_release",
         "--arch=$openwave_arch",
         "--sysroot=$_sysroot_dir",
-        "--readelf=$openwave_sdk_dir/bin/llvm-readelf",
         "--work=" + rebase_path("$root_build_dir/external/rpm_$_name", ""),
         "--output=" + rebase_path(_output, ""),
         "--depfile=depfiles/rpm_$_name.d",

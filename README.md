@@ -34,10 +34,10 @@ You need Linux on x86_64, about 30 GB of free disk space for `out/` and several 
    ```
    git clone --recurse-submodules https://github.com/OpenWavePhone/openwave-os.git
    cd openwave-os
-   python3 scripts/sync-sources.py
+   scripts/openwave-tool sync-sources
    ```
 
-   `sync-sources.py` fetches the pinned third-party sources. With `--check` it reports what is missing without downloading. The `linux` and `llvm-project` submodules are large. `llvm-project` is needed for the C++ runtime, and for the compiler when `openwave_llvm_mode` is `"source"`.
+   It fetches the pinned third-party sources. With `--check` it reports what is missing without downloading. The `linux` and `llvm-project` submodules are large. `llvm-project` is needed for the C++ runtime, and for the compiler when `openwave_llvm_mode` is `"source"`.
 
 2. Build GN:
 
@@ -86,6 +86,7 @@ For ARM64, see "ARM64" in [build/README.md](build/README.md#arm64). There, `./ru
 | `userspace/waydroid` | Android apps through Waydroid. The build scripts are in [android-support](https://github.com/OpenWavePhone/android-support) |
 | `platform/testscreen` | TestScreen, the virtual phone for testing OpenWave on an ARM64 computer, with the source of crosvm |
 | `build/` | The GN build |
+| `kernel/` | OpenWave's settings for the Linux kernel |
 | `patches/` | Changes to other projects, such as LLVM, Mesa, libhybris and Android's kernel |
 | `linux`, `glibc`, `llvm-project` | Upstream sources, as submodules |
 

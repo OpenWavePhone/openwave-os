@@ -88,16 +88,14 @@ if [[ "${1:-all}" != engine ]]; then
         ln -sf "$TARGET/usr/bin/$tool" "$ROOT/out/browser-build-tools/$tool"
     done
     plugins=()
-    while IFS= read -r option; do plugins+=("$option"); done < <(python3 - "$ROOT/third_party/gstreamer" <<'PY'
-import pathlib, re, sys
-common = {'tools', 'tests', 'examples', 'introspection', 'nls', 'doc', 'gtk_doc', 'glib_debug'}
-for module in ('gst-plugins-base', 'gst-plugins-good', 'gst-plugins-bad'):
-    text = (pathlib.Path(sys.argv[1]) / 'subprojects' / module / 'meson.options').read_text()
-    for name in re.findall(r"option\('([^']+)',\s*type\s*:\s*'feature',\s*value\s*:\s*'auto'", text):
-        if name not in common:
-            print(f'-D{module}:{name}=disabled')
-PY
-    )
+    # Every optional plugin is off, apart from the ones below.
+    for module in gst-plugins-base gst-plugins-good gst-plugins-bad; do
+        while IFS= read -r option; do
+            case $option in tools|tests|examples|introspection|nls|doc|gtk_doc|glib_debug) continue ;; esac
+            plugins+=("-D$module:$option=disabled")
+        done < <(tr '\n' ' ' < "$ROOT/third_party/gstreamer/subprojects/$module/meson.options" |
+            grep -oE "option\('[^']+', *type *: *'feature', *value *: *'auto'" | cut -d"'" -f2)
+    done
     for option in app audioconvert audiomixer audiorate audioresample audiotestsrc \
         encoding gio playback rawparse subparse tcp typefind videoconvertscale \
         videorate videotestsrc volume alsa opus ogg vorbis gl; do

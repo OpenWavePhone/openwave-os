@@ -22,7 +22,7 @@ the documented generated LXC template adjustment and reject changed or extra
 implementation modules. Assembly excludes the retired catalog prototype and
 duplicate D-Bus activation. Its recovered source is preserved in `legacy/`.
 
-`build-kernel.sh` builds the repository root `kernel.config` through
+`build-kernel.sh` builds `kernel/kernel.config` through
 `build-openwave kernel`, using `out/linux-waydroid` by default.
 `kernel-requirements.txt` lists the values checked after Kconfig resolves
 dependencies. `audit.py` checks the same requirements in a built configuration.

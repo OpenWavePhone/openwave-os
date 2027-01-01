@@ -55,9 +55,9 @@ assert(_host_arch_names[host_cpu] != "", "unsupported host_cpu: $host_cpu")
 openwave_host_arch = _host_arch_names[host_cpu]
 openwave_host_name = "$host_os-$openwave_host_arch"
 
-kernel_llvm_dir = exec_script("//build/tools/prebuilt_tools.py",
+kernel_llvm_dir = exec_script("//scripts/openwave-tool",
                               [
-                                "path",
+                                "prebuilt-path",
                                 "--manifest=" +
                                     rebase_path(openwave_prebuilt_manifest, ""),
                                 "--id=kernel-llvm",

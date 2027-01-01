@@ -17,8 +17,8 @@ declare_args() {
   openwave_prebuilt_cache = "//out/downloads"
   openwave_prebuilt_offline = false
   openwave_kernel_source = "//linux"
-  openwave_kernel_config = "//kernel.config"
-  openwave_kernel_fragments = [ "//kernel-fragments/virtual-guest.config" ]
+  openwave_kernel_config = "//kernel/kernel.config"
+  openwave_kernel_fragments = [ "//kernel/fragments/virtual-guest.config" ]
   openwave_kernel_localversion = ""
   openwave_kernel_commit_input = "//.git/logs/HEAD"
   openwave_kernel_verbose = false

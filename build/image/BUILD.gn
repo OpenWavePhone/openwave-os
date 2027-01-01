@@ -3,18 +3,10 @@ import("//build/third_party/target.gni")
 
 if (openwave_sysroot_mode == "build") {
   _scripts = [
-    "scripts/prepare-openwave-boot.py",
-    "scripts/stage-systemd-rootfs.py",
-    "scripts/install-rpms.py",
-    "scripts/validate-systemd-rootfs.py",
-    "scripts/build-openwave-selinux.py",
-    "scripts/package_registry.py",
+    "scripts/openwave-tool",
+    "scripts/tool",
     "scripts/steps/image-functions.sh",
     "scripts/steps/disks.md",
-    "scripts/split-rootfs.py",
-    "scripts/image-owners.py",
-    "scripts/openwave-label-ext4.py",
-    "scripts/openwave_policy.py",
     "userspace/boot",
     "userspace/systemd",
     "userspace/security",
@@ -26,7 +18,7 @@ if (openwave_sysroot_mode == "build") {
   action("image_tree") {
 
     mnemonic = "target Image: tree"
-    script = "//build/tools/image_tools.py"
+    script = "//build/tools/image-tree.sh"
     pool = "//build/pools:image($host_toolchain)"
     deps = [
       "//:rpms",
@@ -44,7 +36,6 @@ if (openwave_sysroot_mode == "build") {
     outputs = [ "$root_build_dir/stamps/image_tree.prepared" ]
     depfile = "$root_build_dir/depfiles/image_tree.d"
     args = [
-      "prepare",
       "--root=" + rebase_path("//", ""),
       "--sdk=$openwave_sdk_dir",
       "--triple=$openwave_triple",
@@ -67,13 +58,12 @@ if (openwave_sysroot_mode == "build") {
   action("disks") {
 
     mnemonic = "target Image: system.img userdata.img"
-    script = "//build/tools/image_tools.py"
+    script = "//build/tools/image-disks.sh"
     pool = "//build/pools:image($host_toolchain)"
     deps = [ ":image_tree" ]
     inputs = [ "$root_build_dir/stamps/image_tree.prepared" ]
     outputs = [ "$root_build_dir/stamps/disks.built" ]
     args = [
-      "disks",
       "--root=" + rebase_path("//", ""),
       "--sdk=$openwave_sdk_dir",
       "--triple=$openwave_triple",

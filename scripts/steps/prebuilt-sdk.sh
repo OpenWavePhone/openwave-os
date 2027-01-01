@@ -35,7 +35,7 @@ if [[ ! -f "$archive" ]] || ! verified "$archive"; then
 fi
 tar -xzf "$archive" --no-same-owner -C "$stage"
 tree="$stage/$name"
-python3 "$ROOT/cross/generate-meson.py" --sdk "$prebuilt_sdk" --staging-sdk "$tree" --target "$prebuilt_target"
+"$ROOT/cross/cross-files.sh" --sdk "$prebuilt_sdk" --staging-sdk "$tree" --target "$prebuilt_target"
 "$tree/bin/clang" --version
 printf '%s\n' "$digest" > "$tree/.archive-sha256"
 mv -T -- "$tree" "$prebuilt_sdk"

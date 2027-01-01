@@ -3,7 +3,7 @@ import("//build/third_party/target.gni")
 
 action("phone_telephony") {
   mnemonic = "target Autotools: oFono for the Phone app"
-  script = "//build/tools/phone_telephony.py"
+  script = "//build/tools/phone-telephony.sh"
   outputs = [ "$root_build_dir/stamps/phone_telephony.installed" ]
   depfile = "$root_build_dir/depfiles/phone_telephony.d"
   deps = [

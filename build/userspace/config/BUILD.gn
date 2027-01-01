@@ -30,7 +30,7 @@ if (openwave_sysroot_mode == "build") {
   }
   action("userspace_config") {
     mnemonic = "target Config: userspace"
-    script = "//build/tools/stage_tools.py"
+    script = "//scripts/openwave-tool"
     outputs = [ "$root_build_dir/stamps/userspace_config.staged" ]
     depfile = "$root_build_dir/depfiles/userspace_config.d"
     args = [

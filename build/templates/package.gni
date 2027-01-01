@@ -20,10 +20,10 @@ template("sysroot_package") {
                                "visibility",
                              ])
       mnemonic = "target Generate: $target_name provides"
-      script = "//build/tools/toolchain_tools.py"
+      script = "//scripts/openwave-tool"
       outputs = [ "$root_build_dir/stamps/${target_name}.installed" ]
       args = [
-        "provides",
+        "check-provides",
         "--sysroot=$_sysroot_dir",
         "--stamp=stamps/${target_name}.installed",
       ]

@@ -1,0 +1,5 @@
+# The same for programs whose label comes from the list of services, so only the built file_contexts has them.
+file  openwave_appd_exec_t              /System/Services/com.openwave.appd/bin/appd
+file  openwave_permissiond_exec_t       /System/Services/com.openwave.permissiond/bin/permissiond
+file  openwave_shell_exec_t             /System/Applications/com.openwave.shell/bin/ocean-launcher
+file  openwave_waydroid_manager_exec_t  /Applications/org.openwave.androidsupport/libexec/waydroidd

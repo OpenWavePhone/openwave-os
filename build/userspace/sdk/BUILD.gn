@@ -6,7 +6,7 @@ _headers = "$root_build_dir/external/openwave_sdk_headers"
 action("openwave_sdk_headers") {
 
   mnemonic = "target Generate: SDK headers"
-  script = "//build/tools/stage_tools.py"
+  script = "//scripts/openwave-tool"
   outputs = [ "$root_build_dir/stamps/openwave_sdk_headers.linked" ]
   depfile = "$root_build_dir/depfiles/openwave_sdk_headers.d"
   args = [

@@ -1,9 +1,8 @@
 action("tools") {
   mnemonic = "host Tools: build tools"
-  script = "//build/tools/toolchain_tools.py"
+  script = "//build/tools/host-tools.sh"
   outputs = [ "$root_build_dir/stamps/host-tools" ]
   args = [
-    "host-tools",
     "--required",
     "cmake",
     "ninja",

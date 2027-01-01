@@ -73,7 +73,7 @@ stage_package("busybox_raw") {
 if (openwave_sysroot_mode == "build") {
   action("busybox") {
     mnemonic = "target Make: busybox"
-    script = "//build/tools/stage_tools.py"
+    script = "//build/tools/busybox.sh"
     deps = [
       ":busybox_raw",
       "//build/llvm:llvm($host_toolchain)",
@@ -81,7 +81,6 @@ if (openwave_sysroot_mode == "build") {
     inputs = [ "$root_build_dir/stamps/busybox_raw.installed" ]
     outputs = [ "$root_build_dir/stamps/busybox.staged" ]
     args = [
-      "busybox",
       "--raw=" + rebase_path("$root_build_dir/stage/busybox-raw", ""),
       "--stage=" + rebase_path("$root_build_dir/stage/busybox", ""),
       "--readelf=$openwave_sdk_dir/bin/llvm-readelf",

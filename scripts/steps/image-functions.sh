@@ -18,11 +18,11 @@ TEMP_DATA="$(mktemp "${DATA_IMAGE}.tmp.XXXXXX")"
 LABELED_IMAGE="${TEMP_IMAGE}.labeled"
 LABELED_DATA="${TEMP_DATA}.labeled"
 trap 'rm -rf -- "$TREES" "$TEMP_IMAGE" "$LABELED_IMAGE" "$TEMP_DATA" "$LABELED_DATA"' EXIT
-python3 "$ROOT/scripts/split-rootfs.py" "$RUNTIME" "$TREES/system" "$TREES/data"
+"$ROOT/scripts/openwave-tool" split-rootfs "$RUNTIME" "$TREES/system" "$TREES/data"
 truncate -s "${OPENWAVE_IMAGE_SIZE:-2G}" "$TEMP_IMAGE"
 truncate -s "${OPENWAVE_DATA_SIZE:-16G}" "$TEMP_DATA"
 OPENWAVE_IMAGE_BUILDER_UID="$(id -u)" OPENWAVE_IMAGE_BUILDER_GID="$(id -g)" fakeroot -- bash -Eeuo pipefail -c '
-    python3 "$5" "$1" --data-tree "$3" --accounts "$3/SystemData/var/lib/openwave-accounts/passwd"
+    "$5" image-owners "$1" --data-tree "$3" --accounts "$3/SystemData/var/lib/openwave-accounts/passwd"
     if [[ -x "$1/usr/libexec/dbus-daemon-launch-helper" ]]; then
         messagebus_gid="$(awk -F: '\''$1 == "messagebus" { print $3; exit }'\'' "$1/etc/group")"
         [[ "$messagebus_gid" =~ ^[0-9]+$ ]]
@@ -31,14 +31,14 @@ OPENWAVE_IMAGE_BUILDER_UID="$(id -u)" OPENWAVE_IMAGE_BUILDER_GID="$(id -g)" fake
     fi
     mke2fs -q -t ext4 -L OpenWave -d "$1" "$2"
     mke2fs -q -t ext4 -m 1 -L OpenWaveData -d "$3" "$4"
-' _ "$TREES/system" "$TEMP_IMAGE" "$TREES/data" "$TEMP_DATA" "$ROOT/scripts/image-owners.py"
+' _ "$TREES/system" "$TEMP_IMAGE" "$TREES/data" "$TEMP_DATA" "$ROOT/scripts/openwave-tool"
 debugfs -w -R 'sif <2> mode 040755' "$TEMP_IMAGE" >/dev/null
 debugfs -w -R 'sif <2> mode 040755' "$TEMP_DATA" >/dev/null
 e2fsck -fn "$TEMP_IMAGE"
 e2fsck -fn "$TEMP_DATA"
-python3 "$ROOT/scripts/openwave-label-ext4.py" --rootfs "$TREES/system" \
+"$ROOT/scripts/openwave-tool" label-ext4 --rootfs "$TREES/system" \
     --image "$TEMP_IMAGE" --output "$LABELED_IMAGE"
-python3 "$ROOT/scripts/openwave-label-ext4.py" --rootfs "$TREES/data" \
+"$ROOT/scripts/openwave-tool" label-ext4 --rootfs "$TREES/data" \
     --image "$TEMP_DATA" --output "$LABELED_DATA" --contexts-root "$TREES/system" \
     --guest-prefix /Data --alias /Applications=/Applications \
     --alias /SystemData/var=/var --alias /SystemData/opt=/opt
@@ -68,15 +68,15 @@ for existing in "$IMAGE" "$DATA_IMAGE"; do
         exit 1
     fi
 done
-python3 "$ROOT/scripts/prepare-openwave-boot.py" --rootfs "$RUNTIME" \
+"$ROOT/scripts/openwave-tool" prepare-boot --rootfs "$RUNTIME" \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}"
-python3 "$ROOT/scripts/validate-systemd-rootfs.py" "$RUNTIME"
-python3 "$ROOT/scripts/build-openwave-selinux.py" --verify-only \
+"$ROOT/scripts/openwave-tool" validate-rootfs "$RUNTIME"
+"$ROOT/scripts/openwave-tool" selinux --verify-only \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" --stage "$RUNTIME"
 make_split_images "$RUNTIME" "$IMAGE" "$DATA_IMAGE"
-python3 "$ROOT/scripts/build-openwave-selinux.py" --verify-only \
+"$ROOT/scripts/openwave-tool" selinux --verify-only \
     --sdk "${OPENWAVE_SDK:-$ROOT/toolchain}" \
     --target "${OPENWAVE_TARGET_TRIPLE:-x86_64-unknown-openwave}" --stage "$RUNTIME"
 echo "Created system image:   $IMAGE"

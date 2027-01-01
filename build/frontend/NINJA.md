@@ -2,8 +2,6 @@
 
 `build-openwave` runs Google's Ninja and draws the build from its Protobuf event stream. GN still generates the build files. Soong is not used.
 
-Where this file and `build/frontend/README.md` or the top-level `README.md` disagree about Ninja, this file is current. Those files still describe the old patched upstream Ninja.
-
 ## The pinned Ninja
 
 | | |
@@ -18,12 +16,12 @@ Where this file and `build/frontend/README.md` or the top-level `README.md` disa
 Build it once:
 
 ```sh
-python3 build/frontend/ninja_build.py --fetch
+build/frontend/build-ninja.sh --fetch
 ```
 
 `--fetch` is required before anything is downloaded. It is a shallow fetch of the pinned commit. Later runs rebuild only when the commit or a patch changes. `--force` rebuilds regardless.
 
-Host requirements: `g++` with C++17 (or another compiler in `$CXX`), the libstdc++ and libc development files, `python3` and `git`. The binary links dynamically against libstdc++ and glibc. `setpriv` (util-linux) is optional; with it, Ninja is stopped if `build-openwave` is killed.
+Host requirements: a compiler with C++17 (`/usr/bin/c++`, or another one in `$OPENWAVE_HOST_CXX`), the libstdc++ and libc development files, `git` and `python3`, which Ninja's own `configure.py` needs. The binary links dynamically against libstdc++ and glibc. Ninja is stopped if `build-openwave` is killed.
 
 There is no fallback to another Ninja. Without the pinned binary `build-openwave` stops and prints the command above. `--ninja PATH` or `$OPENWAVE_NINJA` selects a different binary, which must support `--frontend_file`.
 
@@ -48,7 +46,7 @@ Read from `src/status.cc`, `src/status.h`, `src/frontend.proto` and `src/ninja.c
 | `edge_finished` | 5 | id, end time, exit status (sint32), output, CPU time, memory and I/O counters, tags |
 | `message` | 6 | level and text of Ninja's own messages |
 
-Soong creates a FIFO and passes `--frontend_file`. `build-openwave` does the same: a FIFO named `out/.ninja_fifo.<pid>`, read by a thread in `build/frontend/ninja_reader.py` and decoded by `build/frontend/protocol.py`, which needs no protobuf library. Neither side parses Ninja's human-readable output to follow the build.
+Soong creates a FIFO and passes `--frontend_file`. `build-openwave` does the same: a FIFO named `out/.ninja_fifo.<pid>`, read and decoded by `build/frontend/progress.cpp`, which needs no protobuf library. Neither side parses Ninja's human-readable output to follow the build.
 
 The command is:
 
@@ -76,17 +74,15 @@ This Ninja writes `.ninja_log` version 5 with its own command hash. Upstream Nin
 
 ## Limitations
 
-- **AArch64 build hosts are untested.** `configure.py --bootstrap` should build natively there, but it has not been run, and there is no cross-build recipe.
+- **There is no cross-build recipe.** Ninja builds on x86_64 and on AArch64 (tried on 2027-01-01), each time for the computer itself.
 - **These labels need the patched GN.** The templates put spaces in `mnemonic`, which stock GN rejects. The change that allows them is commit `7c252037` in `build/gn`. Update the submodule pointer together with the templates, or a fresh checkout cannot generate a build directory. `build/bootstrap-gn.sh` compares only commit IDs, so delete `out/gn/gn.revision` to rebuild after changing GN without committing.
-- **Inner builds use the system `ninja`.** CMake and Meson packages (`build/tools/external_build.py`) and the GN bootstrap are unchanged.
+- **Inner builds use the system `ninja`.** CMake and Meson packages (`scripts/openwave-tool external-build`) and the GN bootstrap are unchanged.
 - **AOSP Ninja is older than upstream 1.13.** It is based on 1.9, with Google's changes. The current GN graph loads in both and lists the same commands. A full OS build has not been run with it.
 
 ## Tests
 
 ```sh
-python3 -m unittest build.frontend.tests.test_frontend build.frontend.tests.test_ninja
-python3 -m unittest build.frontend.tests.test_protocol build.frontend.tests.test_scanner build.frontend.tests.test_terminal
-python3 -m unittest discover -s build/tests
+scripts/openwave-tool check ninja "build "
 ```
 
-The first group builds small GN projects and needs `gn` and the pinned Ninja.
+They build small GN projects, and need `gn` and the pinned Ninja. See the tests in `README.md`.

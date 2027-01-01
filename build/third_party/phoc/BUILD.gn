@@ -301,7 +301,7 @@ if (openwave_sysroot_mode == "build") {
   # use phoc.
   action("phoc_runtime") {
     mnemonic = "target Install: phoc libraries, settings and services"
-    script = "//build/tools/stage_tools.py"
+    script = "//scripts/openwave-tool"
     deps = _library_deps + [
              ":phoc_desktop_schemas",
              ":phoc_program",

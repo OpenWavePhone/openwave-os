@@ -3,11 +3,10 @@ import("//build/third_party/target.gni")
 if (openwave_sysroot_mode == "build") {
   action("tzdata") {
     mnemonic = "target Install: tzdata"
-    script = "//build/tools/stage_tools.py"
+    script = "//build/tools/tzdata.sh"
     outputs = [ "$root_build_dir/stamps/tzdata.staged" ]
     depfile = "$root_build_dir/depfiles/tzdata.d"
     args = [
-      "tzdata",
       "--source=" + rebase_path("//third_party/tzdata-2026e", ""),
       "--stage=" + rebase_path("$root_build_dir/stage/tzdata", ""),
       "--version=2026e",

@@ -36,7 +36,7 @@ build_kernel() (
     done
 
     mkdir -p -- "$build"
-    cp --remove-destination -- "$ROOT/kernel.config" "$build/.config"
+    cp --remove-destination -- "$ROOT/kernel/kernel.config" "$build/.config"
     if [[ -n "$fragment" ]]; then
         cat -- "$fragment" >> "$build/.config"
     fi

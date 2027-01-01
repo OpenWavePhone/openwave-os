@@ -37,7 +37,7 @@ if (openwave_sysroot_mode == "build") {
   action("rootfs_stage") {
 
     mnemonic = "target Rootfs: stage"
-    script = "//build/tools/rootfs_tools.py"
+    script = "//scripts/openwave-tool"
     deps = [
       "//:apps",
       "//build/userspace/browser-engine:browser_engine_launcher",
@@ -58,7 +58,7 @@ if (openwave_sysroot_mode == "build") {
     outputs = [ "$root_build_dir/stamps/rootfs_stage.merged" ]
     depfile = "$root_build_dir/depfiles/rootfs_stage.d"
     args = [
-      "merge",
+      "merge-trees",
       "--output=" + rebase_path("$root_build_dir/rootfs-stage", ""),
       "--depfile=depfiles/rootfs_stage.d",
       "--stamp=stamps/rootfs_stage.merged",
@@ -80,7 +80,7 @@ if (openwave_sysroot_mode == "build") {
   action("rootfs") {
 
     mnemonic = "target Rootfs: rootfs"
-    script = "//build/tools/rootfs_tools.py"
+    script = "//build/tools/rootfs.sh"
     pool = "//build/pools:image($host_toolchain)"
     deps = [
       ":rootfs_stage",
@@ -107,7 +107,6 @@ if (openwave_sysroot_mode == "build") {
     outputs = [ "$root_build_dir/stamps/rootfs.assembled" ]
     depfile = "$root_build_dir/depfiles/rootfs.d"
     args = [
-      "assemble",
       "--root=" + rebase_path("//", ""),
       "--base=" + rebase_path("//rootfs", ""),
       "--stage=" + rebase_path("$root_build_dir/rootfs-stage", ""),

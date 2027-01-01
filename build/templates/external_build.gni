@@ -100,7 +100,7 @@ template("external_build") {
                              "testonly",
                              "visibility",
                            ])
-    script = "//build/tools/external_build.py"
+    script = "//scripts/openwave-tool"
     deps = _package_deps + _stage0_deps
     if (defined(invoker.deps)) {
       deps += invoker.deps
@@ -119,6 +119,7 @@ template("external_build") {
     }
 
     args = [
+      "external-build",
       "--kind=${invoker.kind}",
       "--name=$_name",
       "--source=" + rebase_path(invoker.source_dir, ""),

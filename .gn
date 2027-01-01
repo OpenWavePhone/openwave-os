@@ -1,2 +1,2 @@
 buildconfig = "//build/BUILDCONFIG.gn"
-script_executable = "python3"
+script_executable = "bash"

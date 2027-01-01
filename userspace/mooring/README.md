@@ -33,7 +33,7 @@ matching device files. They are real device files and not links, because a link 
 
 ```sh
 clang -std=gnu11 -O2 -DMOORING_SELINUX mooring.c -o mooring -lselinux
-python3 tests/test_mooring.py
+tests/test-mooring.sh
 ```
 
 The tests need `fakeroot`, but not root. One of them compares Mooring's list with the real `/dev` of the computer.

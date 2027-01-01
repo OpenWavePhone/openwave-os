@@ -30,7 +30,7 @@
 # Lifecycle. Enablement follows the preset the package ships. Installing into
 # an offline root (image composition) never starts anything: the scriptlets act
 # only when PID 1 is systemd on the running system, and the image builder applies
-# the presets itself (scripts/install-rpms.py).
+# the presets itself (scripts/openwave-tool install-rpms).
 %ow_service_post() \
 if [ -d /run/systemd/system ]; then \
     systemctl daemon-reload >/dev/null 2>&1 || : \

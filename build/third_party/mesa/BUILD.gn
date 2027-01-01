@@ -53,7 +53,7 @@ sysroot_package("mesa") {
 if (openwave_sysroot_mode == "build") {
   action("mesa_record") {
     mnemonic = "target Generate: mesa record"
-    script = "//build/tools/rootfs_tools.py"
+    script = "//scripts/openwave-tool"
     deps = [ ":mesa" ]
     outputs = [ "$root_build_dir/records/mesa.json" ]
     depfile = "$root_build_dir/depfiles/mesa_record.d"
