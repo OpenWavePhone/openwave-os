@@ -1,0 +1,13 @@
+--- a/src/phosh-private.c
++++ b/src/phosh-private.c
+@@ -218,6 +218,10 @@
+   if (combo->keysym >= XKB_KEY_Select && combo->keysym <= XKB_KEY_Num_Lock)
+     return true;
+ 
++  /* A computer's keyboard has these instead of a phone's side buttons */
++  if (combo->keysym >= XKB_KEY_F1 && combo->keysym <= XKB_KEY_F12)
++    return true;
++
+   return false;
+ }
+ 

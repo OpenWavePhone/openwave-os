@@ -8,6 +8,8 @@
 - X11 headers only when phoc is built for X11 programs. OpenWave has no Xwayland.
 - cairo is named as a dependency. It used to come with the GNOME desktop library.
 
+`function-keys.patch` lets the shell claim F1 to F12. Ocean takes F6 to F8 for the side buttons on a computer's keyboard, and phoc would give those only to the window in use.
+
 `scale-to-fit.patch` adds `fit=WIDTHxHEIGHT` to the settings of a screen: phoc chooses the largest scale, in steps of 1/20, at which about that much fits. phoc's own choice goes by the pixel density, and doesn't give OceanShell the room it is designed for.
 
 `touch-any-screen.patch` ties a touchscreen to the screen if there is only one. phoc does this for screens that are built in, which it tells by names such as `DSI-1`. On any other, touches wouldn't turn along with the picture.
