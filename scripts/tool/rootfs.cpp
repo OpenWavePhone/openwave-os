@@ -46,7 +46,7 @@ const Words services = {"openwave-portal", "wallpaperagentd", "timed", "connecti
 const std::map<std::string, std::string> system_apps = {
     {"com.openwave.shell", "ocean-launcher"}, {"com.openwave.ocean", "ocean"}, {"com.openwave.files", "ocean-files"},
     {"com.openwave.settings", "ocean-settings"}, {"com.openwave.photos", "ocean-photos"}, {"com.openwave.unarchiver", "ocean-unarchiver"},
-    {"com.openwave.calculator", "ocean-calculator"}, {"com.openwave.phone", "ocean-phone"}};
+    {"com.openwave.calculator", "ocean-calculator"}, {"com.openwave.notes", "ocean-notes"}, {"com.openwave.phone", "ocean-phone"}};
 
 // Android support is a package of its own
 const Words android_folders = {"usr/lib/waydroid", "usr/libexec/lxc", "usr/lib64/lxc", "usr/share/lxc", "usr/share/waydroid-extra",

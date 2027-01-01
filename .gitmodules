@@ -41,3 +41,6 @@
 [submodule "platform/testscreen"]
 	path = platform/testscreen
 	url = https://github.com/OpenWavePhone/TestScreen.git
+[submodule "OceanLauncher/OceanNotes"]
+	path = OceanLauncher/OceanNotes
+	url = https://github.com/OpenWavePhone/OceanNotes.git

@@ -39,6 +39,12 @@ ocean_app("ocean_calculator") {
   bundle = "com.openwave.calculator"
 }
 
+ocean_app("ocean_notes") {
+  directory = "OceanNotes"
+  bundle = "com.openwave.notes"
+  package_deps = [ "//build/third_party/openssl" ]
+}
+
 ocean_app("ocean_phone") {
   directory = "OceanPhone"
   bundle = "com.openwave.phone"
@@ -49,6 +55,7 @@ group("apps") {
     ":ocean_calculator",
     ":ocean_files",
     ":ocean_launcher",
+    ":ocean_notes",
     ":ocean_phone",
     ":ocean_photos",
     ":ocean_settings",

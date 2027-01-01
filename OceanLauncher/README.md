@@ -12,6 +12,7 @@ The shell and the apps of OpenWave OS. Each folder except `OceanCalculator` is i
 | `OceanPhone` | Phone | `com.openwave.phone` |
 | `OceanUnarchiver` | Opens archives | `com.openwave.unarchiver` |
 | `OceanCalculator` | Calculator | `com.openwave.calculator` |
+| `OceanNotes` | Notes | `com.openwave.notes` |
 
 Build them from the root of the OpenWave OS tree, after configuring the build as described in the top-level `README.md`:
 
