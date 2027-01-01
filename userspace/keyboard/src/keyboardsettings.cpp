@@ -20,12 +20,12 @@ KeyboardSettings::KeyboardSettings(QObject *parent)
         return;
     m_accentPath = runtime + QStringLiteral("/openwave-keyboard-accent");
     m_poll.setInterval(1000);
-    connect(&m_poll, &QTimer::timeout, this, [this] { loadAccent(); });
+    connect(&m_poll, &QTimer::timeout, this, &KeyboardSettings::refresh);
     m_poll.start();
-    loadAccent();
+    refresh();
 }
 
-void KeyboardSettings::loadAccent()
+void KeyboardSettings::refresh()
 {
     QFile file(m_accentPath);
     if (!file.open(QIODevice::ReadOnly))

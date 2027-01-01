@@ -12,7 +12,7 @@ void LayerPanelWindow::setRequestedHeight(int height)
     if (height == m_requestedHeight)
         return;
     m_requestedHeight = height;
-    Q_EMIT requestChanged();
+    request();
 }
 
 void LayerPanelWindow::setExclusiveZone(int zone)
@@ -21,7 +21,25 @@ void LayerPanelWindow::setExclusiveZone(int zone)
     if (zone == m_exclusiveZone)
         return;
     m_exclusiveZone = zone;
-    Q_EMIT requestChanged();
+    request();
+}
+
+void LayerPanelWindow::request()
+{
+    m_requestPending = m_resizing;
+    if (!m_resizing)
+        Q_EMIT requestChanged();
+}
+
+// The height and the reserved space follow the new width one after the other. Ask once, when both are right
+void LayerPanelWindow::resizeEvent(QResizeEvent *event)
+{
+    m_resizing = true;
+    Q_EMIT resizing();
+    QQuickWindow::resizeEvent(event);
+    m_resizing = false;
+    if (m_requestPending)
+        request();
 }
 
 void LayerPanelWindow::setInteractiveRegion(const QRect &region)

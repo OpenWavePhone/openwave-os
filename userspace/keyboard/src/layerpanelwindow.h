@@ -26,8 +26,17 @@ public:
 Q_SIGNALS:
     void requestChanged();
     void interactiveRegionChanged();
+    // The window has a new size, its contents still have the old one
+    void resizing();
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
+    void request();
+
+    bool m_resizing = false;
+    bool m_requestPending = false;
     int m_requestedHeight = 1;
     int m_exclusiveZone = 0;
     QRect m_interactiveRegion;

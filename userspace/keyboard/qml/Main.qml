@@ -29,6 +29,7 @@ LayerPanelWindow {
 
     onWantedChanged: {
         if (wanted && !visible) {
+            KeyboardSettings.refresh()
             waitingForFrame = true
             visible = true
         } else if (visible) {
@@ -36,6 +37,8 @@ LayerPanelWindow {
         }
     }
     onFrameSwapped: if (waitingForFrame) move()
+    // A turned phone gives the window another width. The keys need the new screen size at the same moment
+    onResizing: KeyboardSettings.refresh()
 
     Timer {
         interval: 500

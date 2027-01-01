@@ -33,14 +33,15 @@ public:
     qreal screenHeight() const;
     bool reduceMotion() const { return m_reduceMotion; }
 
+    // Reads the colour and the screen's size now instead of at the next second
+    Q_INVOKABLE void refresh();
+
 signals:
     void accentChanged();
     void screenChanged();
     void reduceMotionChanged();
 
 private:
-    void loadAccent();
-
     QTimer m_poll;
     QString m_accentPath;
     qreal m_hue = 0.58;
