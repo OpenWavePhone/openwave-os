@@ -226,6 +226,7 @@ if (openwave_sysroot_mode == "build") {
       "//patches/phoc/openwave-phoc-0.59.0.patch",
       "//patches/phoc/function-keys.patch",
       "//patches/phoc/held-button.patch",
+      "//patches/phoc/mouse-turns-along.patch",
       "//patches/phoc/room-left.patch",
       "//patches/phoc/scale-to-fit.patch",
       "//patches/phoc/touch-any-screen.patch",

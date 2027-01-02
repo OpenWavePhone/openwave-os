@@ -12,6 +12,8 @@
 
 `held-button.patch` lets the window where a mouse button went down keep the pointer until the button is let go, the way a finger already works. Without it, a swipe from the edge of the screen went to the app as soon as the pointer left Ocean's narrow strip.
 
+`mouse-turns-along.patch` does for a mouse that says where it points, such as the one of a VNC program, what `touch-any-screen.patch` does for fingers. Its clicks landed somewhere else while the phone was sideways. A resting mouse also stays at its place on the picture when the screen turns, and a click first looks at what is under it now.
+
 `room-left.patch` keeps phoc running when bars and the keyboard ask for more room than the screen has. The room left for windows became negative, and wlroots stops the program when a window gets such a size.
 
 `scale-to-fit.patch` adds `fit=WIDTHxHEIGHT` to the settings of a screen: phoc chooses the largest scale, in steps of 1/20, at which about that much fits. phoc's own choice goes by the pixel density, and doesn't give OceanShell the room it is designed for.

@@ -1,0 +1,186 @@
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -30,6 +30,7 @@
+ #include <wlr/util/edges.h>
+ #include <wlr/util/log.h>
+ #include <wlr/util/region.h>
++#include <wlr/util/transform.h>
+ #include <linux/input-event-codes.h>
+ 
+ 
+@@ -59,6 +60,12 @@
+     double scale;
+   } passed;
+ 
++  /* The place and turn of the only output, empty with none or several */
++  struct {
++    struct wlr_box box;
++    enum wl_output_transform transform;
++  } screen;
++
+   /* State of the animated view when cursor touches a screen edge */
+   struct {
+     PhocColorRect         *rect;
+@@ -1227,6 +1234,43 @@
+   phoc_cursor_do_passthrough (self, timespec_to_msec (&now));
+ }
+ 
++/**
++ * phoc_cursor_follow_output:
++ * @self: The phoc cursor
++ * @output:(nullable): The only output, `NULL` if there are several
++ *
++ * Keeps the pointer where it is on the picture when the output was turned or got another size.
++ * A mouse that says where it points has nothing new to say then.
++ */
++void
++phoc_cursor_follow_output (PhocCursor *self, struct wlr_output *output)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocCursorPrivate *priv = phoc_cursor_get_instance_private (self);
++  struct wlr_box old = priv->screen.box, now = { 0 };
++  enum wl_output_transform old_transform = priv->screen.transform;
++  struct wlr_fbox place = { 0 };
++
++  if (output)
++    wlr_output_layout_get_box (desktop->layout, output, &now);
++
++  priv->screen.box = now;
++  priv->screen.transform = output ? output->transform : WL_OUTPUT_TRANSFORM_NORMAL;
++
++  if (wlr_box_empty (&old) || wlr_box_empty (&now) ||
++      (wlr_box_equal (&old, &now) && old_transform == output->transform))
++    return;
++
++  place.x = (self->cursor->x - old.x) / old.width;
++  place.y = (self->cursor->y - old.y) / old.height;
++  wlr_fbox_transform (&place, &place, wlr_output_transform_invert (old_transform), 1.0, 1.0);
++  wlr_fbox_transform (&place, &place, output->transform, 1.0, 1.0);
++
++  wlr_cursor_warp_closest (self->cursor, NULL,
++                           now.x + place.x * now.width, now.y + place.y * now.height);
++  phoc_cursor_update_focus (self);
++}
++
+ static void
+ phoc_cursor_do_move (PhocCursor *self, uint32_t time)
+ {
+@@ -1516,6 +1560,11 @@
+   phoc_seat_notify_activity (self->seat);
+   g_debug ("%s %d is_touch: %d", __func__, __LINE__, is_touch);
+   if (!is_touch) {
++    /* The windows under a resting mouse may have changed, as they do when the output is turned */
++    if (event->state == WL_POINTER_BUTTON_STATE_PRESSED &&
++        self->seat->seat->pointer_state.button_count == 0)
++      phoc_cursor_update_focus (self);
++
+     type = event->state ? PHOC_EVENT_BUTTON_PRESS : PHOC_EVENT_BUTTON_RELEASE;
+     handle_gestures_for_event_at (self, self->cursor->x, self->cursor->y, type, event, sizeof (*event));
+   }
+--- a/src/cursor.h
++++ b/src/cursor.h
+@@ -115,6 +115,8 @@
+ void        phoc_cursor_update_position (PhocCursor                                      *self,
+                                          uint32_t                                         time);
+ void        phoc_cursor_update_focus (PhocCursor                                         *self);
++void        phoc_cursor_follow_output (PhocCursor                                        *self,
++                                       struct wlr_output                                 *output);
+ void        phoc_cursor_constrain (PhocCursor                                            *self,
+                                    struct wlr_pointer_constraint_v1                      *constraint,
+                                    double                                                 sx,
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -446,6 +446,7 @@
+   struct wlr_box center_output_box;
+   double center_x, center_y;
+   PhocOutput *output;
++  PhocInput *input;
+ 
+   self = wl_container_of (listener, self, layout_change);
+   center_output = wlr_output_layout_get_center_output (self->layout);
+@@ -467,6 +468,15 @@
+   /* Damage all outputs since the move above damaged old layout space */
+   wl_list_for_each (output, &self->outputs, link)
+     phoc_output_damage_whole (output);
++
++  /* There is no input any more when phoc ends */
++  input = phoc_server_get_input (phoc_server_get_default ());
++  for (GSList *elem = input ? phoc_input_get_seats (input) : NULL; elem; elem = elem->next) {
++    PhocSeat *seat = PHOC_SEAT (elem->data);
++
++    phoc_cursor_follow_output (seat->cursor,
++                               wl_list_length (&self->layout->outputs) == 1 ? center_output : NULL);
++  }
+ }
+ 
+ 
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -531,6 +531,22 @@
+ }
+ 
+ 
++/* A mouse that says where it points, such as the one of a virtual machine's screen, means a place on
++ * the picture and has to turn along with it. With a single output it's clear which one that is. */
++static void
++seat_map_pointer (PhocSeat *self, struct wlr_input_device *device)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  struct wlr_pointer *pointer = wlr_pointer_from_input_device (device);
++  PhocOutput *output = phoc_desktop_find_output_by_name (desktop, pointer->output_name);
++
++  if (!output && wl_list_length (&desktop->outputs) == 1)
++    output = wl_container_of (desktop->outputs.next, output, link);
++
++  wlr_cursor_map_input_to_output (self->cursor->cursor, device, output ? output->wlr_output : NULL);
++}
++
++
+ static void
+ reset_device_mappings (gpointer data, gpointer user_data)
+ {
+@@ -562,6 +578,8 @@
+     PhocInputDevice *input_device = PHOC_INPUT_DEVICE (elem->data);
+     seat_set_device_output_mappings (seat, input_device);
+   }
++  for (GSList *elem = seat->pointers; elem; elem = elem->next)
++    seat_map_pointer (seat, phoc_input_device_get_device (PHOC_INPUT_DEVICE (elem->data)));
+ }
+ 
+ static void
+@@ -866,9 +884,7 @@
+ static void
+ seat_add_pointer (PhocSeat *seat, struct wlr_input_device *device)
+ {
+-  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+   PhocPointer *pointer = phoc_pointer_new (device, seat);
+-  PhocOutput *output;
+   struct wlr_pointer *wlr_pointer;
+ 
+   seat->pointers = g_slist_prepend (seat->pointers, pointer);
+@@ -880,9 +896,7 @@
+   g_debug ("Adding pointer: %s (%s)", device->name, wlr_pointer->output_name);
+ 
+   wlr_cursor_attach_input_device (seat->cursor->cursor, device);
+-  output = phoc_desktop_find_output_by_name (desktop, wlr_pointer->output_name);
+-  if (output)
+-    wlr_cursor_map_input_to_output (seat->cursor->cursor, device, output->wlr_output);
++  seat_map_pointer (seat, device);
+ }
+ 
+ static void
+--- a/src/virtual.c
++++ b/src/virtual.c
+@@ -42,8 +42,9 @@
+   g_debug ("New virtual input device: %s %s seat:%s", device->name,
+            phoc_input_get_device_type (device->type), seat_name);
+ 
+-  phoc_seat_add_device (seat, device);
++  /* The seat ties the pointer to the output of that name */
++  if (event->suggested_output && !pointer->pointer.output_name)
++    pointer->pointer.output_name = strdup (event->suggested_output->name);
+ 
+-  if (event->suggested_output)
+-    wlr_cursor_map_input_to_output (seat->cursor->cursor, device, event->suggested_output);
++  phoc_seat_add_device (seat, device);
+ }
