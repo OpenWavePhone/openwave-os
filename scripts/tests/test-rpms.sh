@@ -124,5 +124,13 @@ check "no file belongs to two packages${twice:+: $twice}" [ -z "$twice" ]
 unowned=$(find "$tree/System" -type f -printf '/System/%P\n' | while read -r file; do try_rpm -qf "$file" > /dev/null || echo "$file"; done)
 check "every file in /System belongs to a package${unowned:+: $unowned}" [ -z "$unowned" ]
 
+echo "== a new image from an older system"
+older=$work/older setting=etc/openwave/appd.conf
+mkdir -p "$older/etc/openwave"
+echo "[Services]" > "$older/$setting"
+"$root/scripts/openwave-tool" install-rpms --root "$older" --rpms "$1" "${names[@]/#/openwave-}" > "$work/said" 2>&1 || cat "$work/said"
+check "appd's own settings are used" cmp -s "$older/$setting" "$root/config/appd/appd.conf"
+check "and none are left beside them" [ ! -e "$older/$setting.rpmnew" ]
+
 echo "$failures failed"
 [ "$failures" = 0 ]

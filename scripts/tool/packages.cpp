@@ -32,6 +32,22 @@ void remove_former_files(const Path &tree, const Json &packages, const Words &na
     }
 }
 
+// A package leaves a setting alone that someone changed, and puts its own beside it. Here nobody has used the system yet:
+// the other one only comes from an older version, in the system that the tree was made from.
+void use_new_settings(const Path &tree, const Words &names, const std::map<std::string, std::string> &settings)
+{
+    for (const std::string &name : names) {
+        const std::string files = answer({.words = {"unshare", "-Ur", "rpm", "--root", tree, "--dbpath", database, "-qc", name}, .with = settings});
+        for (const std::string &file : lines(files)) {
+            const Path path = tree / file.substr(std::min<size_t>(1, file.size())), fresh = path.string() + ".rpmnew";
+            if (!starts(file, "/") || !is_file(fresh))
+                continue;
+            std::filesystem::rename(fresh, path);
+            say("replaced an older " + file);
+        }
+    }
+}
+
 // Enables what the packages' presets enable. Nothing is started: the system in the tree isn't running.
 void apply_presets(const Path &tree, const Words &names, const std::map<std::string, std::string> &settings)
 {
@@ -108,6 +124,7 @@ void install_packages(const Path &given, const Path &folder, const Words &chosen
     remove_former_files(tree, packages, names);
     say("+ " + join(words, " "));
     run({.words = words, .with = settings});
+    use_new_settings(tree, names, settings);
     apply_presets(tree, names, settings);
 }
 
