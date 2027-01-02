@@ -58,7 +58,8 @@ ApplicationDescriptor ApplicationDescriptor::parse(const std::string &text, cons
     static const std::set<std::string> top = {"schema", "id", "name", "version", "kind", "executable", "icon",
                                               "runtime", "single_instance", "accepts_paths", "arguments",
                                               "sandbox", "permissions", "opens", "mime_types", "developer",
-                                              "categories", "uri_schemes", "comment", "draw_under_status_bar", "ui_scale", "service"};
+                                              "categories", "uri_schemes", "comment", "draw_under_status_bar", "ui_scale", "service",
+                                              "background_refresh"};
     std::vector<std::string> problems;
     for (const auto &[key, value] : root.as_table()) {
         (void)value;
@@ -86,6 +87,7 @@ ApplicationDescriptor ApplicationDescriptor::parse(const std::string &text, cons
     typed(root, "comment", d.comment);
     typed(root, "draw_under_status_bar", d.draw_under_status_bar);
     typed(root, "ui_scale", d.ui_scale);
+    typed(root, "background_refresh", d.background_refresh);
     if (root.contains("sandbox")) {
         const auto &sandbox = root.at("sandbox");
         if (!sandbox.is_table()) problems.push_back("sandbox must be a table");
@@ -235,6 +237,7 @@ std::string ApplicationDescriptor::manifest_json() const
     out += std::string("  \"singleInstance\": ") + (single_instance ? "true" : "false") + ",\n";
     out += std::string("  \"acceptsPaths\": ") + (accepts_paths ? "true" : "false");
     if (draw_under_status_bar) out += ",\n  \"drawUnderStatusBar\": true";
+    if (background_refresh) out += ",\n  \"backgroundRefresh\": true";
     if (ui_scale > 1) out += ",\n  \"uiScale\": " + std::to_string(ui_scale);
     if (!arguments.empty()) out += ",\n  \"arguments\": " + list(arguments);
     if (!developer.empty()) out += ",\n  \"developer\": " + quoted(developer);

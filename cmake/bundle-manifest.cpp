@@ -546,7 +546,7 @@ public:
         static const std::set<std::string> known = {
             "schema", "id", "name", "version", "kind", "executable", "icon", "runtime", "single_instance", "accepts_paths", "arguments",
             "sandbox", "permissions", "opens", "mime_types", "developer", "categories", "uri_schemes", "comment", "draw_under_status_bar",
-            "ui_scale"};
+            "ui_scale", "background_refresh"};
         for (const auto &member : document.members)
             if (!known.count(member.name) && !(system && (member.name == "role" || member.name == "windowless")))
                 problem("unknown key \"" + member.name + "\"");
@@ -587,6 +587,7 @@ public:
         developer = line("developer"), comment = line("comment");
         draw_under_status_bar = yes("draw_under_status_bar");
         windowless = yes("windowless");
+        background_refresh = yes("background_refresh");
         if (const Value *scale = document.find("ui_scale")) {
             if (scale->kind != Value::integer || scale->whole < 1 || scale->whole > 3)
                 problem("ui_scale must be 1, 2 or 3");
@@ -627,6 +628,8 @@ public:
             add("drawUnderStatusBar", "true");
         if (windowless)
             add("windowless", "true");
+        if (background_refresh)
+            add("backgroundRefresh", "true");
         if (ui_scale > 1)
             add("uiScale", std::to_string(ui_scale));
         for (const auto &[key, items] : {std::pair("arguments", &arguments), std::pair("opens", &opens), std::pair("categories", &categories),
@@ -766,7 +769,7 @@ private:
     std::string problems;
     std::string id, name, version, executable, icon, developer, comment, role;
     Words arguments, opens, mime_types, categories, uri_schemes, permissions, requires_;
-    bool single_instance = true, accepts_paths = false, draw_under_status_bar = false, windowless = false;
+    bool single_instance = true, accepts_paths = false, draw_under_status_bar = false, windowless = false, background_refresh = false;
     long long ui_scale = 1;
 };
 

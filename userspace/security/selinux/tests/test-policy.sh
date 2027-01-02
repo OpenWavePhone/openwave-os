@@ -693,6 +693,18 @@ may dbus,appd files fd use
 may appd self memfd_file create
 may appdeploy appd memfd_file read
 
+# appd pushes the memory of sleeping applications out. The applications themselves can't
+may appd self capability sys_nice
+may_not app,settings,files self capability sys_nice
+
+# Copy and paste goes through Ocean. The applications don't write into each other's pipes
+may shell app,settings,files fd use
+only shell app,settings,files fifo_file write getattr
+may app,settings,files shell fd use
+may app,settings,files shell fifo_file write getattr
+none settings,files app fifo_file
+none shell,app,settings,files unarchiver fifo_file
+
 judge
 
 # inspect-qa-policy looks at the finished policy once more, and has to find what is wrong in these two

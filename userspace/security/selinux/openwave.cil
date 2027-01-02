@@ -942,12 +942,23 @@
 (allow openwave_shell_t openwave_app_t (memfd_file (read write getattr map)))
 (allow openwave_shell_t openwave_app_data_t (file (read open getattr map)))
 
+; Copy and paste: Ocean takes a copy when the application leaves the screen, and writes it into the pipe of the one that
+; pastes. phoc passes the pipes on. The applications never write to each other.
+(typeattribute openwave_clipboard_user)
+(typeattributeset openwave_clipboard_user (openwave_app_t openwave_settings_t openwave_files_t))
+(allow openwave_shell_t openwave_clipboard_user (fd (use)))
+(allow openwave_shell_t openwave_clipboard_user (fifo_file (write getattr)))
+(allow openwave_clipboard_user openwave_shell_t (fd (use)))
+(allow openwave_clipboard_user openwave_shell_t (fifo_file (write getattr)))
+
 (neverallow openwave_native_service openwave_all_types (process (ptrace dyntransition)))
 (neverallow openwave_native_service openwave_system_t (process (transition)))
 
 (allow openwave_appd_t self (capability (chown fowner dac_override setgid setuid setpcap kill sys_admin sys_chroot)))
 (allow openwave_appd_t self (process (setcap)))
 (allow openwave_appd_t self (process (sigkill sigstop)))
+; appd pushes the memory of sleeping applications out (process_madvise).
+(allow openwave_appd_t self (capability (sys_nice)))
 (allow openwave_appd_t openwave_gpu_t (dir (search read open getattr)))
 (allow openwave_appd_t openwave_gpu_t (chr_file (getattr)))
 (allow openwave_appd_t openwave_run_t (sock_file (getattr setattr link rename unlink)))

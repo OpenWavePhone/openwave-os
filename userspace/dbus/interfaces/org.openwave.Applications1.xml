@@ -7,6 +7,7 @@
     <method name="UninstallWebApp"><arg name="appId" type="s" direction="in"/></method>
     <method name="UninstallApplication"><arg name="appId" type="s" direction="in"/></method>
     <method name="SendAndroidInput"><arg name="action" type="s" direction="in"/><arg name="value" type="s" direction="in"/></method>
+    <method name="SetApplicationsOnScreen"><arg name="appIds" type="as" direction="in"/></method>
     <method name="ShowApplicationDetails"><arg name="appId" type="s" direction="in"/></method>
     <method name="TakeApplicationDetailsRequest"><arg name="appId" type="s" direction="out"/></method>
     <method name="GetSessionIdentity"><arg name="userId" type="u" direction="out"/><arg name="session" type="s" direction="out"/></method>

@@ -161,7 +161,7 @@ struct ApplicationDescriptor {
     std::vector<std::string> arguments, permissions, opens;
     std::vector<std::string> mime_types, categories, uri_schemes;
     std::string developer, comment;
-    bool single_instance = true, accepts_paths = false, draw_under_status_bar = false;
+    bool single_instance = true, accepts_paths = false, draw_under_status_bar = false, background_refresh = false;
     std::int64_t ui_scale = 1;
     std::string runtime = "openwave-qt", profile = "standard";
     std::vector<std::string> requires_;

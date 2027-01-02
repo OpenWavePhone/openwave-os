@@ -52,6 +52,9 @@ TEST(bundle_windows_and_scale)
     CHECK(manifest_of("windowless = true\n", true).find("windowless") != nullptr);
     CHECK(manifest_of("windowless = false\n", true).find("windowless") == nullptr);
     FAILS(make_bundle(viewer + "windowless = true\n", false), "unknown key \"windowless\"");
+    CHECK(manifest_of("background_refresh = true\n").find("backgroundRefresh") != nullptr);
+    CHECK(manifest_of("").find("backgroundRefresh") == nullptr);
+    FAILS(make_bundle(viewer + "background_refresh = \"often\"\n", false), "background_refresh");
     SAME(manifest_of("ui_scale = 2\n").find("uiScale")->number(), 2);
     CHECK(manifest_of("").find("uiScale") == nullptr);
     for (const char *scale : {"0", "4", "1.5", "true", "\"2\""})
