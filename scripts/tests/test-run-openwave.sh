@@ -180,8 +180,16 @@ phone --diagnostics --diagnostics-port 4000 run
 check "another diagnostic port" got start --diagnostics=4000
 phone --memory 1500 --cpus 2 --resolution 720x1280 --append 'a b --c'
 check "size and kernel options" got start --memory=1500 --cpus=2 --resolution=720x1280 '--append=a b --c'
-phone --keep-data --openwave-kernel --silent --no-window
-check "its own options" got start --keep-data --openwave-kernel --silent --no-window
+phone --keep-data --openwave-kernel --silent --no-window --engine qemu
+check "its own options" got start --keep-data --openwave-kernel --silent --no-window --engine=qemu
+phone --vnc --vnc-host 127.0.0.1
+check "VNC" got start --vnc=127.0.0.1:5900
+phone --vnc-port 5907 --vnc-host 127.0.0.1 --keep-data
+check "VNC at another port" got start --keep-data --vnc=127.0.0.1:5907
+with="OPENWAVE_QEMU_VNC_HOST=127.0.0.1 OPENWAVE_QEMU_VNC_PORT=5901" phone
+check "VNC from variables" got start --vnc=127.0.0.1:5901
+with=OPENWAVE_QEMU_VNC_HOST=none phone
+check "no VNC" got start
 with="OPENWAVE_QEMU_CPUS=3 OPENWAVE_QEMU_MEMORY=1200" phone --cpus 2
 check "an option wins over a variable" got start --memory=1200 --cpus=3 --cpus=2
 phone off
@@ -222,11 +230,11 @@ done
 phone check
 check "check with all parts" ends 0
 
-for options in "--vnc-host 127.0.0.1" "--runner qemu --vnc-host 127.0.0.1" "--runner qemu" --window; do
+for options in "--runner qemu --vnc-host 127.0.0.1" "--runner qemu" --window "--display egl-headless"; do
     phone $options
     check "$options asks for plain QEMU" plain
 done
-for setting in OPENWAVE_RUNNER=qemu OPENWAVE_QEMU_VNC_HOST=none; do
+for setting in OPENWAVE_RUNNER=qemu OPENWAVE_QEMU_DISPLAY=egl-headless; do
     with=$setting phone
     check "$setting asks for plain QEMU" plain
 done
@@ -235,7 +243,8 @@ check "plain QEMU without TestScreen's source" plain
 have "$work/out/linux/arch/x86/boot/bzImage"
 machine=x86_64 phone --image "$work/disk.img"
 check "plain QEMU on other computers" plain
-for options in "--keep-data --vnc" "--runner testscreen --vnc" "--runner qemu --silent" "--runner other" --runner; do
+for options in "--keep-data --window" "--runner testscreen --window" "--vnc --window" "--runner qemu --silent" "--runner qemu --engine qemu" \
+    "--runner other" --runner --engine; do
     phone $options
     check "$options is refused" refused
 done

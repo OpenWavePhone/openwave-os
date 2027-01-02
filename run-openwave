@@ -31,13 +31,15 @@ MODE="${1:-run}"
 FOR_TESTSCREEN=()   # what TestScreen gets to see of the options
 ONLY_TESTSCREEN=""  # an option that only TestScreen has
 ONLY_QEMU=""        # an option or variable that only plain QEMU has
+VNC_WANTED="${OPENWAVE_QEMU_VNC_HOST:-${OPENWAVE_QEMU_VNC_PORT:-}}"
 
 usage() {
     cat <<'EOF'
 Starts OpenWave on this computer.
 
 On an ARM64 computer this is TestScreen: OpenWave on a virtual phone, in a window with a menu for calls, texts, mobile
-data, rotation and more. See platform/testscreen/README.md. Otherwise, and when you use one of the options for it, it is plain QEMU.
+data, rotation and more. See platform/testscreen/README.md. Otherwise, and when you use one of the options for it, it is plain QEMU,
+which has no modem and no internet.
 
 Usage:
   ./run-openwave [options]          start OpenWave
@@ -56,10 +58,15 @@ Options:
   --append TEXT     Extra Linux kernel command-line arguments
   --diagnostics      Enable the sandboxed diagnostic shell: telnet 127.0.0.1 PORT
   --diagnostics-port PORT  Host-only telnet port for --diagnostics (default: 2323)
+  --vnc             Show the phone through VNC as well, without a password. TestScreen uses QEMU for this instead of crosvm
+  --vnc-host IPv4    VNC bind address (default: host's primary IPv4 address)
+                    Use auto to detect it, or none to disable VNC
+  --vnc-port PORT    VNC TCP port (default: 5900; range: 5900..65535)
   --root PATH       OpenWave repository root
   -h, --help        Show this help
 
 Only for TestScreen:
+  --engine NAME     The program that is the virtual machine: crosvm (default) or qemu
   --keep-data       Go on with the phone's data of the last start (default: a clean phone)
   --openwave-kernel OpenWave's own kernel instead of Android's
   --silent          No sound on this computer
@@ -80,16 +87,12 @@ Only for plain QEMU:
   --qemu PATH       QEMU binary (default: qemu-system-ARCH)
   --window          Open a local QEMU window; disable VNC
   --qemu-window     Alias for --window
-  --vnc             Serve the display through VNC (default)
   --display SPEC    Override the selected mode's QEMU display backend
   --usb-wifi VID:PID  Pass a host USB Wi-Fi adapter to OpenWave
                       Default: detect the Samsung 04e8:2018 adapter; use none to disable
   --usb-bluetooth VID:PID  Pass a host USB Bluetooth adapter to OpenWave
                            Default: detect the CSR 0a12:0001 dongle; use none to disable
   --audio-backend NAME  Host sound backend: auto, pipewire, pa, alsa, none
-  --vnc-host IPv4    VNC bind address (default: host's primary IPv4 address)
-                    Use auto to detect it, or none to disable VNC
-  --vnc-port PORT    VNC TCP port (default: 5900; range: 5900..65535)
   --qmp-socket PATH  Enable a private QMP socket for bounded QA shutdown control
 
 Environment:
@@ -133,6 +136,24 @@ prepare_testscreen() {
     fi
 }
 
+detect_vnc_host() {
+    if [[ "$VNC_HOST" != auto ]]; then
+        echo "$VNC_HOST"
+        return
+    fi
+    local route_fields=() index
+    if command -v ip >/dev/null 2>&1; then
+        read -r -a route_fields < <(ip -4 route get 1.1.1.1 2>/dev/null || true) || true
+        for ((index=0; index+1<${#route_fields[@]}; index++)); do
+            if [[ "${route_fields[$index]}" == src ]]; then
+                echo "${route_fields[$((index+1))]}"
+                return
+            fi
+        done
+    fi
+    echo "127.0.0.1"
+}
+
 case "$MODE" in
     off|call|text)
         prepare_testscreen || exit 1
@@ -160,7 +181,7 @@ fi
 i=0
 while [[ $i -lt ${#args[@]} ]]; do
     case "${args[$i]}" in
-        --root|--runner|--arch|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
+        --root|--runner|--engine|--arch|--kernel|--image|--data-image|--image-format|--memory|--cpus|--resolution|--qemu|--display|--append|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket|--diagnostics-port)
             if ((i + 1 >= ${#args[@]})); then
                 echo "Missing value for ${args[$i]}" >&2
                 exit 2
@@ -168,11 +189,18 @@ while [[ $i -lt ${#args[@]} ]]; do
             ;;
     esac
     case "${args[$i]}" in
-        --kernel|--image|--data-image|--image-format|--qemu|--window|--qemu-window|--vnc|--display|--usb-wifi|--usb-bluetooth|--audio-backend|--vnc-host|--vnc-port|--qmp-socket)
+        --kernel|--image|--data-image|--image-format|--qemu|--window|--qemu-window|--display|--usb-wifi|--usb-bluetooth|--audio-backend|--qmp-socket)
             ONLY_QEMU="${ONLY_QEMU:-${args[$i]}}"
             ;;
         --memory|--cpus|--resolution|--append)
             FOR_TESTSCREEN+=("${args[$i]}=${args[$((i + 1))]}")
+            ;;
+        --engine)
+            FOR_TESTSCREEN+=("${args[$i]}=${args[$((i + 1))]}")
+            ONLY_TESTSCREEN="${ONLY_TESTSCREEN:-${args[$i]}}"
+            ;;
+        --vnc|--vnc-host|--vnc-port)
+            VNC_WANTED=1
             ;;
         --keep-data|--openwave-kernel|--silent|--no-window)
             FOR_TESTSCREEN+=("${args[$i]}")
@@ -181,6 +209,9 @@ while [[ $i -lt ${#args[@]} ]]; do
     esac
     case "${args[$i]}" in
         --keep-data|--openwave-kernel|--silent|--no-window) ;;
+        --engine)
+            ((i+=1))
+            ;;
         --runner)
             ((i+=1))
             RUNNER="${args[$i]}"
@@ -360,7 +391,7 @@ case "$RUNNER" in
     auto|testscreen|qemu) ;;
     *) echo "Invalid runner: $RUNNER (expected testscreen or qemu)" >&2; exit 2 ;;
 esac
-for name in IMAGE_FORMAT DISPLAY USB_WIFI USB_BLUETOOTH AUDIO_BACKEND VNC_HOST VNC_PORT; do
+for name in IMAGE_FORMAT DISPLAY USB_WIFI USB_BLUETOOTH AUDIO_BACKEND; do
     name="OPENWAVE_QEMU_$name"
     [[ -z "${!name:-}" ]] || ONLY_QEMU="${ONLY_QEMU:-$name}"
 done
@@ -394,6 +425,7 @@ if [[ "$RUNNER" != qemu && "$MODE" != install ]]; then
         [[ -z "${OPENWAVE_QEMU_CPUS:-}" ]] || FOR_TESTSCREEN=("--cpus=$OPENWAVE_QEMU_CPUS" "${FOR_TESTSCREEN[@]}")
         [[ -z "${OPENWAVE_QEMU_MEMORY:-}" ]] || FOR_TESTSCREEN=("--memory=$OPENWAVE_QEMU_MEMORY" "${FOR_TESTSCREEN[@]}")
         [[ "$DIAGNOSTICS" != on ]] || FOR_TESTSCREEN+=("--diagnostics=$DIAGNOSTICS_PORT")
+        [[ -z "$VNC_WANTED" || "$VNC_HOST" == none ]] || FOR_TESTSCREEN+=("--vnc=$(detect_vnc_host):$VNC_PORT")
         exec "$TESTSCREEN" start "${FOR_TESTSCREEN[@]}"
     fi
     echo "$missing" >&2
@@ -584,24 +616,6 @@ detect_audio_backend() {
     else
         echo none
     fi
-}
-
-detect_vnc_host() {
-    if [[ "$VNC_HOST" != auto ]]; then
-        echo "$VNC_HOST"
-        return
-    fi
-    local route_fields=() index
-    if command -v ip >/dev/null 2>&1; then
-        read -r -a route_fields < <(ip -4 route get 1.1.1.1 2>/dev/null || true) || true
-        for ((index=0; index+1<${#route_fields[@]}; index++)); do
-            if [[ "${route_fields[$index]}" == src ]]; then
-                echo "${route_fields[$((index+1))]}"
-                return
-            fi
-        done
-    fi
-    echo "127.0.0.1"
 }
 
 preflight() {
