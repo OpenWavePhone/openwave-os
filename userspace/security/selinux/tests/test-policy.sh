@@ -680,6 +680,9 @@ only contacts user_data dir search getattr
 none contacts user_data,app_data file
 only contacts app memfd_file read write getattr
 may app contacts memfd_file read getattr
+# The shell gets the photo of who is calling.
+may shell contacts fd use
+only shell contacts memfd_file read write getattr
 may_not contacts system,appd,shell process transition dyntransition
 
 # Files hands a package to appdeploy as an open file, and nothing more

@@ -18,7 +18,7 @@
     {"name": "android-headers", "directory": "third_party/android-headers", "git": "https://github.com/Halium/android-headers.git", "commit": "217a38e92cc64a96b4d1ac7469f30827d84485d3"},
     {"name": "qt6-qpa-hwcomposer-plugin", "directory": "third_party/qt6-qpa-hwcomposer-plugin", "git": "https://github.com/droidian/qt6-qpa-hwcomposer-plugin.git", "commit": "ac704755e8b079ededc92646f86f7d2bbc6073cb"},
     {"name": "qtpim", "directory": "third_party/qtpim", "git": "https://github.com/qt/qtpim.git", "commit": "d03b5f636cd109848eacd8742f972b141805f365"},
-    {"name": "qtcontacts-sqlite-ow", "directory": "third_party/qtcontacts-sqlite-ow", "git": "https://github.com/OpenWavePhone/qtcontacts-sqlite-ow.git", "commit": "a209ac727363b5a775771cec735ecfbcb571615d"},
+    {"name": "qtcontacts-sqlite-ow", "directory": "third_party/qtcontacts-sqlite-ow", "git": "https://github.com/OpenWavePhone/qtcontacts-sqlite-ow.git", "commit": "6cec35ab119b383f4ed25a5dbb42d7c91157eeba"},
     {"name": "libjpeg-turbo", "directory": "third_party/libjpeg-turbo", "git": "https://github.com/libjpeg-turbo/libjpeg-turbo.git", "commit": "c85e6b905bf237038faa936dab160ebfc5da0344", "tag": "3.2.0"},
     {"name": "libpng", "directory": "third_party/libpng", "git": "https://github.com/pnggroup/libpng.git", "commit": "3061454d980de7d53608f594194cfac722721d2a", "tag": "v1.6.58"},
     {"name": "libvpx", "directory": "third_party/libvpx", "git": "https://github.com/webmproject/libvpx.git", "commit": "d168454ecd099805c675d4a98c66f4891373302a", "tag": "v1.15.2"},

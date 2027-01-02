@@ -2937,6 +2937,9 @@
 (allow openwave_contacts_t self (memfd_file (create read write getattr setattr)))
 (allow openwave_contacts_t openwave_app_t (fd (use)))
 (allow openwave_contacts_t openwave_app_t (memfd_file (read write getattr)))
+; The shell gets the photo of who is calling.
+(allow openwave_shell_t openwave_contacts_t (fd (use)))
+(allow openwave_shell_t openwave_contacts_t (memfd_file (read write getattr)))
 (allow openwave_dbus_t openwave_contacts_t (fd (use)))
 (allow openwave_dbus_t openwave_contacts_t (memfd_file (read write)))
 (allow openwave_dbus_t openwave_app_t (fd (use)))

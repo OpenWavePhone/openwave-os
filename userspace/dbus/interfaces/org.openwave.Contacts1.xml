@@ -1,6 +1,7 @@
 <node>
   <interface name="org.openwave.Contacts1">
-    <!-- What the calling application may do: "none", "read" or "write" -->
+    <!-- What the calling application may do: "none", "read" or "write". The phone's shell has no permission, but it may use Match
+         and GetPhoto to show who is calling. -->
     <method name="GetAccess"><arg name="access" type="s" direction="out"/></method>
     <!-- Every contact with what a list needs: id, name, first, last, nickname, company, book, photo (s), favorite (b), and numbers
          and addresses for the search (as). Only id, name and favorite are always there. photo changes with every new photo. -->
