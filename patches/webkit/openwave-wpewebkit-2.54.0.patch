@@ -830,6 +830,27 @@
              return true;
          }
          if (newLocalFocusedFrame) {
+--- a/Source/WebCore/page/PointerCaptureController.cpp
++++ b/Source/WebCore/page/PointerCaptureController.cpp
+@@ -343,6 +343,18 @@
+ 
+     dispatchEvent(pointerEvent, &target);
+ 
++#if PLATFORM(WPE)
++    // Nothing else ends a cancelled touch here. While it counts as going on, a mouse gets neither pointer events nor a context menu.
++    if (pointerEvent->type() == eventNames().pointercancelEvent) {
++        capturingData->pendingTargetOverride = nullptr;
++        processPendingPointerCapture(pointerEvent->pointerId());
++        capturingData->state = CapturingData::State::Finished;
++        capturingData->pointerIsPressed = false;
++        capturingData->previousTarget = nullptr;
++        return;
++    }
++#endif
++
+     if (pointerEvent->type() != eventNames().pointerupEvent)
+         return;
+ 
 --- /dev/null
 +++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEInputMethodContextQtQuick.h
 @@ -0,0 +1,49 @@
