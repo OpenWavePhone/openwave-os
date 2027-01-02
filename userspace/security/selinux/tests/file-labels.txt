@@ -76,3 +76,5 @@ file    openwave_permission_state_t      /Data/System/Services/com.openwave.perm
 folder  openwave_desktop_entry_t         /Data/Users/ocean/.local/share/applications
 file    openwave_desktop_entry_t         /Data/Users/ocean/.local/share/applications/waydroid.org.example.desktop
 folder  openwave_user_data_t             /Data/Users/ocean/.local/share
+folder  openwave_contacts_data_t         /Data/System/Services/com.openwave.contactsd
+file    openwave_contacts_data_t         /Data/System/Services/com.openwave.contactsd/contacts.db

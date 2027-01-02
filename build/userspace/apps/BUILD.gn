@@ -44,6 +44,11 @@ ocean_app("ocean_camera") {
   bundle = "com.openwave.camera"
 }
 
+ocean_app("ocean_contacts") {
+  directory = "OceanContacts"
+  bundle = "com.openwave.contacts"
+}
+
 ocean_app("ocean_notes") {
   directory = "OceanNotes"
   bundle = "com.openwave.notes"
@@ -59,6 +64,7 @@ group("apps") {
   deps = [
     ":ocean_calculator",
     ":ocean_camera",
+    ":ocean_contacts",
     ":ocean_files",
     ":ocean_launcher",
     ":ocean_notes",

@@ -1,0 +1,29 @@
+import("//build/paths.gni")
+import("//build/third_party/target.gni")
+
+# Only contactsd opens the database, so it needs no locks between processes. Android's kernels are built without System V IPC.
+sysroot_package("qtcontacts-sqlite") {
+  kind = "cmake"
+  source_dir = "//third_party/qtcontacts-sqlite-ow"
+  toolchain_file = "$root_build_dir/cross/qt-target-toolchain.cmake"
+  if (openwave_sysroot_mode == "build") {
+    deps = [ "//build/host/qt:qt_host($host_toolchain)" ]
+  }
+  package_deps = [
+    "//build/third_party/qt",
+    "//build/third_party/qtpim",
+  ]
+  env = [
+    "PKG_CONFIG_SYSROOT_DIR=$openwave_sysroot_dir",
+    "PKG_CONFIG_LIBDIR=$openwave_sysroot_dir/usr/lib64/pkgconfig:$openwave_sysroot_dir/usr/lib/pkgconfig:$openwave_sysroot_dir/usr/share/pkgconfig",
+  ]
+  configure_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCMAKE_INSTALL_LIBDIR=lib64",
+    "-DENABLE_QT6=ON",
+    "-DBUILD_TESTING=OFF",
+    "-DSINGLE_PROCESS=ON",
+    "-DQT_PLUGINS_DIR=plugins",
+  ]
+  provides = [ "usr/plugins/contacts/libqtcontacts_sqlite.so" ]
+}

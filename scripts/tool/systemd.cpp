@@ -41,7 +41,7 @@ const Words openrc_files = {
 const Words required_units = {
     "dbus.socket", "systemd-journald.service", "systemd-logind.service", "systemd-udevd.service", "openwave-selinux-enforcing.service",
     "openwave-identityd.socket", "com.openwave.appd.service", "com.openwave.permissiond.service", "powerd.service", "connectivityd.service",
-    "timed.service", "loggerd.service", "audiod.service", "camerad.service", "openwave-ocean.service",
+    "timed.service", "loggerd.service", "audiod.service", "camerad.service", "contactsd.service", "openwave-ocean.service",
     "NetworkManager.service"};
 const Words required_user_units = {"com.openwave.promptd.service", "wallpaperagentd.service", "openwave-portal.service"};
 

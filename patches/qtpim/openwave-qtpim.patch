@@ -1,0 +1,111 @@
+--- a/.cmake.conf
++++ b/.cmake.conf
+@@ -1,4 +1,4 @@
+-set(QT_REPO_MODULE_VERSION "6.12.0")
++set(QT_REPO_MODULE_VERSION "6.10.3")
+ 
+ set(QT_EXTRA_INTERNAL_TARGET_DEFINES
+     "QT_LEAN_HEADERS=2"
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -2,8 +2,4 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ 
+ add_subdirectory(contacts)
+-add_subdirectory(organizer)
+ add_subdirectory(versit)
+-add_subdirectory(versitorganizer)
+-add_subdirectory(imports)
+-add_subdirectory(plugins)
+--- a/src/contacts/qcontactcollection.cpp
++++ b/src/contacts/qcontactcollection.cpp
+@@ -173,6 +173,14 @@
+ }
+ 
+ /*!
++    Returns all of the extended metadata of the collection.
++ */
++QVariantMap QContactCollection::extendedMetaData() const
++{
++    return d->m_metaData.value(QContactCollection::KeyExtended).toMap();
++}
++
++/*!
+     Returns the meta data of the collection for the given \a key.
+  */
+ QVariant QContactCollection::metaData(MetaDataKey key) const
+--- a/src/contacts/qcontactcollection.h
++++ b/src/contacts/qcontactcollection.h
+@@ -51,6 +51,7 @@
+ 
+     void setExtendedMetaData(const QString &key, const QVariant &value);
+     QVariant extendedMetaData(const QString &key) const;
++    QVariantMap extendedMetaData() const;
+ 
+ private:
+     friend Q_CONTACTS_EXPORT uint qHash(const QContactCollection &key);
+--- a/src/contacts/qcontact.cpp
++++ b/src/contacts/qcontact.cpp
+@@ -384,9 +384,12 @@
+  *
+  * Returns true if the detail was saved successfully, otherwise returns false.
+  *
++ * With \a handling set to \c IgnoreAccessConstraints, a detail that overwrites another one keeps its
++ * own access constraints. Otherwise it gets those of the detail that was there before.
++ *
+  * Note that the caller retains ownership of the detail.
+  */
+-bool QContact::saveDetail(QContactDetail* detail)
++bool QContact::saveDetail(QContactDetail* detail, AccessConstraintsHandling handling)
+ {
+     if (!detail)
+         return false;
+@@ -405,7 +408,8 @@
+         if (detail->d->m_type == curr.d->m_type &&
+                 detail->d->m_detailId == curr.d->m_detailId) {
+             // update the detail constraints of the supplied detail
+-            detail->d->m_access = curr.accessConstraints();
++            if (handling == ReplaceAccessConstraints)
++                detail->d->m_access = curr.accessConstraints();
+             // Found the old version.  Replace it with this one.
+             d->m_details[i] = *detail;
+             return true;
+@@ -432,13 +436,13 @@
+  * the contact, in order to ensure that the remove operation is successful.
+  *
+  * If the detail's access constraint includes \c QContactDetail::Irremovable,
+- * this function will return false.
++ * this function will return false, unless \a handling is \c IgnoreAccessConstraints.
+  *
+  * Returns true if the detail was removed successfully, false if an error occurred.
+  *
+  * Note that the caller retains ownership of the detail.
+  */
+-bool QContact::removeDetail(QContactDetail* detail)
++bool QContact::removeDetail(QContactDetail* detail, AccessConstraintsHandling handling)
+ {
+     if (!detail)
+         return false;
+@@ -456,7 +460,7 @@
+     if (removeIndex < 0)
+         return false;
+ 
+-    if (detail->accessConstraints() & QContactDetail::Irremovable)
++    if (handling != IgnoreAccessConstraints && (detail->accessConstraints() & QContactDetail::Irremovable))
+         return false;
+ 
+     if (!d.constData()->m_details.contains(*detail))
+--- a/src/contacts/qcontact.h
++++ b/src/contacts/qcontact.h
+@@ -72,8 +72,9 @@
+     }
+ 
+     /* generic detail addition/removal functions */
+-    bool saveDetail(QContactDetail* detail);
+-    bool removeDetail(QContactDetail* detail);
++    enum AccessConstraintsHandling { ReplaceAccessConstraints, IgnoreAccessConstraints };
++    bool saveDetail(QContactDetail* detail, AccessConstraintsHandling handling = ReplaceAccessConstraints);
++    bool removeDetail(QContactDetail* detail, AccessConstraintsHandling handling = ReplaceAccessConstraints);
+ 
+     /* Relationships that this contact was involved in when it was retrieved from the manager */
+     QList<QContactRelationship> relationships(const QString& relationshipType = QString()) const;

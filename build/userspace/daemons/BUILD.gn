@@ -6,6 +6,7 @@ _daemons = [
   "audiod",
   "camerad",
   "connectivityd",
+  "contactsd",
   "openwave-portal",
   "powerd",
   "timed",
@@ -35,6 +36,8 @@ stage_package("daemons") {
     "//build/third_party/libpng",
     "//build/third_party/pipewire",
     "//build/third_party/qt",
+    "//build/third_party/qtcontacts-sqlite",
+    "//build/third_party/qtpim",
     "//build/third_party/wireplumber",
     "//build/third_party/zlib",
   ]

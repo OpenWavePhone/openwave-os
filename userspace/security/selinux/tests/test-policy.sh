@@ -669,6 +669,19 @@ only camera camera_device chr_file read write open getattr ioctl map
 may_not camera user_data file execute execute_no_trans entrypoint
 may_not camera system,appd,shell process transition dyntransition
 
+# Only the contacts service opens the contacts. Applications ask it, and get photos and vCards in memory.
+sealed app contacts_data dir search read open getattr
+sealed app contacts_data file read open getattr write map
+may_not not:contacts,system contacts_data dir search read open getattr write add_name remove_name
+may_not not:contacts contacts_data file read open getattr write append create unlink rename link map
+only system contacts_data dir search read open getattr create setattr
+only contacts contacts_data file read open getattr create write append setattr unlink rename link lock map
+only contacts user_data dir search getattr
+none contacts user_data,app_data file
+only contacts app memfd_file read write getattr
+may app contacts memfd_file read getattr
+may_not contacts system,appd,shell process transition dyntransition
+
 # Files hands a package to appdeploy as an open file, and nothing more
 may_not appdeploy user_data file read getattr write append create unlink rename setattr execute
 may_not files appdeploy process transition dyntransition

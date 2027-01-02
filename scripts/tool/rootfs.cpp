@@ -23,8 +23,8 @@ const std::set<std::string, std::less<>> shared_data = {
     "fontconfig", "fonts", "glib-2.0", "libdrm", "licenses", "locale", "ocean-browser", "openwave-android", "pipewire", "pixmaps",
     "spa-0.2", "wireplumber", "xkeyboard-config-2", "xml", "zoneinfo", "xdg-desktop-portal"};
 const std::set<std::string, std::less<>> qml_modules = {
-    "OpenWave/Application", "OpenWave/Cover", "OpenWave/Overlay", "OpenWave/Fonts", "OpenWave/Theme", "OpenWave/Controls", "QML", "QtQml",
-    "QtQml/Models", "QtQml/WorkerScript", "QtQuick", "QtQuick/Window", "QtQuick/Controls", "QtQuick/Controls/impl",
+    "OpenWave/Application", "OpenWave/Cover", "OpenWave/Overlay", "OpenWave/Fonts", "OpenWave/Theme", "OpenWave/Contacts", "OpenWave/Controls",
+    "QML", "QtQml", "QtQml/Models", "QtQml/WorkerScript", "QtQuick", "QtQuick/Window", "QtQuick/Controls", "QtQuick/Controls/impl",
     "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl", "QtQuick/Controls/Fusion", "QtQuick/Controls/Fusion/impl",
     "QtQuick/Templates", "QtQuick/Effects", "QtQuick/Layouts", "QtQuick/Shapes", "QtQuick/Dialogs", "QtQuick/Dialogs/quickimpl",
     "Qt/labs/folderlistmodel", "QtWayland/Compositor", "QtWayland/Compositor/XdgShell"};
@@ -34,8 +34,8 @@ const std::set<std::string, std::less<>> qt_plugins = {
     "wayland-graphics-integration-client/libqt-plugin-wayland-egl.so",
     "wayland-graphics-integration-server/libqt-wayland-compositor-wayland-egl.so",
     "wayland-graphics-integration-server/libqt-wayland-compositor-linux-dmabuf-unstable-v1.so",
-    "platforminputcontexts/libcomposeplatforminputcontextplugin.so", "sqldrivers/libqsqlite.so", "iconengines/libqsvgicon.so",
-    "tls/libqopensslbackend.so"};
+    "platforminputcontexts/libcomposeplatforminputcontextplugin.so", "sqldrivers/libqsqlite.so", "contacts/libqtcontacts_sqlite.so",
+    "iconengines/libqsvgicon.so", "tls/libqopensslbackend.so"};
 // Folders in usr/lib and usr/lib64 that are only for developing, or that belong to the browser engine
 const Words library_folders_left_out = {"include", "cmake", "pkgconfig", "objects-Release", "metatypes", "mkspecs", "modules", "sbom",
                                         "glib-2.0", "icu", "libpng", "audit", "gobject-introspection", "gstreamer-1.0", "wpe-webkit-2.0", "gio"};
@@ -43,12 +43,13 @@ const Words development_files = {".a", ".o", ".la", ".prl", ".pc", ".cmake", ".h
 const char *const engine_app = "com.openwave.ocean";
 
 const Words former_programs = {"ocean-launcher", "ocean-browser", "ocean-files", "ocean-settings", "openwave-shell"};
-const Words services = {"openwave-portal", "wallpaperagentd", "timed", "connectivityd", "audiod", "camerad", "xdg-desktop-portal-openwave"};
+const Words services = {"openwave-portal", "wallpaperagentd", "timed", "connectivityd", "audiod", "camerad", "contactsd",
+                        "xdg-desktop-portal-openwave"};
 const std::map<std::string, std::string> system_apps = {
     {"com.openwave.shell", "ocean-launcher"}, {"com.openwave.ocean", "ocean"}, {"com.openwave.files", "ocean-files"},
     {"com.openwave.settings", "ocean-settings"}, {"com.openwave.photos", "ocean-photos"}, {"com.openwave.unarchiver", "ocean-unarchiver"},
     {"com.openwave.calculator", "ocean-calculator"}, {"com.openwave.notes", "ocean-notes"}, {"com.openwave.phone", "ocean-phone"},
-    {"com.openwave.camera", "ocean-camera"}};
+    {"com.openwave.camera", "ocean-camera"}, {"com.openwave.contacts", "ocean-contacts"}};
 
 // Android support is a package of its own
 const Words android_folders = {"usr/lib/waydroid", "usr/libexec/lxc", "usr/lib64/lxc", "usr/share/lxc", "usr/share/waydroid-extra",

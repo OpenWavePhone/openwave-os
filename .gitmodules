@@ -47,3 +47,6 @@
 [submodule "OceanLauncher/OceanCamera"]
 	path = OceanLauncher/OceanCamera
 	url = https://github.com/OpenWavePhone/OceanCamera.git
+[submodule "OceanLauncher/OceanContacts"]
+	path = OceanLauncher/OceanContacts
+	url = https://github.com/OpenWavePhone/OceanContacts.git

@@ -2917,5 +2917,30 @@
 (allow openwave_trash_t openwave_camera_t (fifo_file (read write getattr)))
 (allow openwave_trash_t openwave_camera_t (process (sigchld)))
 
+; The contacts service. It is the only one that opens the contacts, and applications get them from it.
+(typeattributeset openwave_native_service (openwave_contacts_t))
+(typeattributeset openwave_system_domain (openwave_contacts_t))
+(typeattributeset openwave_broker_identity_consumer (openwave_contacts_t))
+(allow openwave_system_t openwave_contacts_t (process2 (nnp_transition)))
+(type openwave_contacts_data_t)
+(typetransition openwave_system_t openwave_system_data_t dir "com.openwave.contactsd" openwave_contacts_data_t)
+(allow openwave_system_t openwave_contacts_data_t (dir (search read open getattr create setattr)))
+(allow openwave_contacts_t openwave_user_data_t (dir (search getattr)))
+(allow openwave_contacts_t openwave_system_data_t (dir (search getattr)))
+(allow openwave_contacts_t openwave_contacts_data_t (dir (read open search getattr create write add_name remove_name setattr rmdir)))
+(allow openwave_contacts_t openwave_contacts_data_t (file (read open getattr create write append setattr unlink rename link lock map)))
+(neverallow openwave_app_t openwave_contacts_data_t (dir (all)))
+(neverallow openwave_app_t openwave_contacts_data_t (file (all)))
+
+; Photos and vCards are in memory that one side writes and the other reads. The bus hands the files over, and for that it
+; needs the rights that they were opened with.
+(allow openwave_contacts_t self (memfd_file (create read write getattr setattr)))
+(allow openwave_contacts_t openwave_app_t (fd (use)))
+(allow openwave_contacts_t openwave_app_t (memfd_file (read write getattr)))
+(allow openwave_dbus_t openwave_contacts_t (fd (use)))
+(allow openwave_dbus_t openwave_contacts_t (memfd_file (read write)))
+(allow openwave_dbus_t openwave_app_t (fd (use)))
+(allow openwave_dbus_t openwave_app_t (memfd_file (read write)))
+
 ; permissiond reaches /Data/System/Services/com.openwave.permissiond through /Data itself.
 (allow openwave_permissiond_t openwave_user_data_t (dir (search getattr)))

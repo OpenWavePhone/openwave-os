@@ -36,6 +36,7 @@ const std::vector<Service> own_services = {
     {"connectivity", "/System/Services/connectivityd", by_either},
     {"audio", "/System/Services/audiod", by_either},
     {"camera", "/System/Services/camerad", by_system},
+    {"contacts", "/System/Services/contactsd", by_system},
     {"logger", "/System/Services/loggerd", by_system},
     {"diagnostics", "/System/Services/diagbridge", by_system},
     {"diagshell", "/usr/share/openwave/diagshell/bin/diagshell", by_system},

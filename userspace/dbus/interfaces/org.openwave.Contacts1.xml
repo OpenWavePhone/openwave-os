@@ -1,0 +1,31 @@
+<node>
+  <interface name="org.openwave.Contacts1">
+    <!-- What the calling application may do: "none", "read" or "write" -->
+    <method name="GetAccess"><arg name="access" type="s" direction="out"/></method>
+    <!-- Every contact with what a list needs: id, name, first, last, nickname, company, book, photo (s), favorite (b), and numbers
+         and addresses for the search (as). Only id, name and favorite are always there. photo changes with every new photo. -->
+    <method name="List"><arg name="contacts" type="aa{sv}" direction="out"/></method>
+    <!-- All of one contact: id, name, book and photo, and the fields that Save takes -->
+    <method name="Get"><arg name="id" type="s" direction="in"/><arg name="contact" type="a{sv}" direction="out"/></method>
+    <!-- Without an id, this is a new contact. Fields that aren't named stay as they are, and empty ones are removed.
+         prefix, first, middle, last, suffix, nickname, company, department, position, note (s), birthday (s, 1999-12-31),
+         favorite (b), phones a(sss): place, kind, number; emails and websites a(ss): place, address;
+         addresses a(ssssss): place, street, postcode, city, region, country.
+         A place is home, work, other or empty. The kind of a phone is mobile, fax, pager or empty. -->
+    <method name="Save"><arg name="contact" type="a{sv}" direction="in"/><arg name="id" type="s" direction="out"/></method>
+    <method name="Remove"><arg name="ids" type="as" direction="in"/></method>
+    <!-- Photos are JPEG or PNG. The service doesn't look into them. -->
+    <method name="GetPhoto"><arg name="id" type="s" direction="in"/><arg name="photo" type="h" direction="out"/></method>
+    <method name="SetPhoto"><arg name="id" type="s" direction="in"/><arg name="photo" type="h" direction="in"/></method>
+    <method name="RemovePhoto"><arg name="id" type="s" direction="in"/></method>
+    <!-- Whose phone numbers these are: id, name and photo for each, all empty when nobody has it -->
+    <method name="Match"><arg name="numbers" type="as" direction="in"/><arg name="contacts" type="a(sss)" direction="out"/></method>
+    <!-- id and name of the address books. The one on the phone has an empty name. -->
+    <method name="ListBooks"><arg name="books" type="a(ss)" direction="out"/></method>
+    <!-- vCards. Contacts that are there already, with the same name, numbers and addresses, aren't added again. -->
+    <method name="Import"><arg name="cards" type="h" direction="in"/><arg name="added" type="u" direction="out"/><arg name="known" type="u" direction="out"/></method>
+    <!-- No ids mean all contacts. -->
+    <method name="Export"><arg name="ids" type="as" direction="in"/><arg name="cards" type="h" direction="out"/></method>
+    <signal name="Changed"/>
+  </interface>
+</node>

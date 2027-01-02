@@ -2,5 +2,6 @@
 file  openwave_appd_exec_t              /System/Services/com.openwave.appd/bin/appd
 file  openwave_permissiond_exec_t       /System/Services/com.openwave.permissiond/bin/permissiond
 file  openwave_camera_exec_t            /System/Services/camerad
+file  openwave_contacts_exec_t          /System/Services/contactsd
 file  openwave_shell_exec_t             /System/Applications/com.openwave.shell/bin/ocean-launcher
 file  openwave_waydroid_manager_exec_t  /Applications/org.openwave.androidsupport/libexec/waydroidd
