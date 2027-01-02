@@ -58,8 +58,10 @@ KeyboardStyle {
     keyboardBackground: Rectangle {
         id: background
         color: currentStyle.baseColor
+        // The ticks stand between the letters. A number pad has its keys elsewhere.
         Repeater {
-            model: [[0, 8, 9], [38.4, 140, 8], [115.2, 268, 6]]
+            model: InputContext.inputMethodHints & (Qt.ImhDigitsOnly | Qt.ImhFormattedNumbersOnly | Qt.ImhDialableCharactersOnly)
+                ? [] : [[0, 8, 9], [38.4, 140, 8], [115.2, 268, 6]]
             Repeater {
                 id: tickRow
                 required property var modelData
