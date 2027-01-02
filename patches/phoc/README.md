@@ -10,6 +10,8 @@
 
 `function-keys.patch` lets the shell claim F1 to F12. Ocean takes F6 to F8 for the side buttons on a computer's keyboard, and phoc would give those only to the window in use.
 
+`held-button.patch` lets the window where a mouse button went down keep the pointer until the button is let go, the way a finger already works. Without it, a swipe from the edge of the screen went to the app as soon as the pointer left Ocean's narrow strip.
+
 `room-left.patch` keeps phoc running when bars and the keyboard ask for more room than the screen has. The room left for windows became negative, and wlroots stops the program when a window gets such a size.
 
 `scale-to-fit.patch` adds `fit=WIDTHxHEIGHT` to the settings of a screen: phoc chooses the largest scale, in steps of 1/20, at which about that much fits. phoc's own choice goes by the pixel density, and doesn't give OceanShell the room it is designed for.

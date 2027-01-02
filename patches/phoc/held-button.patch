@@ -1,0 +1,64 @@
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -52,6 +52,13 @@
+ 
+   gboolean                   has_pointer_motion;
+ 
++  /* Where the pointer was last handed to a surface: in the layout and on that surface */
++  struct {
++    double lx, ly;
++    double sx, sy;
++    double scale;
++  } passed;
++
+   /* State of the animated view when cursor touches a screen edge */
+   struct {
+     PhocColorRect         *rect;
+@@ -866,8 +873,18 @@
+   PhocSeat *seat = self->seat;
+   struct wl_client *client = NULL;
+   struct wlr_surface *surface;
++  struct wlr_surface *held = seat->seat->pointer_state.focused_surface;
+   PhocCursorPrivate *priv = phoc_cursor_get_instance_private (self);
+ 
++  /* While a button is held the surface it was pressed on keeps the pointer, as it does with touch */
++  if (held && held->mapped && seat->seat->pointer_state.button_count > 0 &&
++      !wlr_seat_pointer_has_grab (seat->seat) && phoc_seat_is_input_allowed (seat, held->resource)) {
++    sx = priv->passed.sx + (self->cursor->x - priv->passed.lx) / priv->passed.scale;
++    sy = priv->passed.sy + (self->cursor->y - priv->passed.ly) / priv->passed.scale;
++    wlr_seat_pointer_notify_motion (seat->seat, time, sx, sy);
++    return;
++  }
++
+   surface = phoc_desktop_wlr_surface_at (desktop, self->cursor->x, self->cursor->y, &sx, &sy, &view);
+   if (surface)
+     client = wl_resource_get_client (surface->resource);
+@@ -898,6 +915,11 @@
+   self->wlr_surface = surface;
+ 
+   if (surface) {
++    priv->passed.lx = self->cursor->x;
++    priv->passed.ly = self->cursor->y;
++    priv->passed.sx = sx;
++    priv->passed.sy = sy;
++    priv->passed.scale = view ? phoc_view_get_scale (view) : 1.0;
+     send_pointer_enter (seat, surface, sx, sy);
+     send_pointer_motion (seat, surface, time, sx,sy);
+   } else {
+@@ -1382,9 +1404,15 @@
+     }
+   }
+ 
+-  if (!phoc_handle_shell_reveal (surface, lx, ly, PHOC_SHELL_REVEAL_POINTER_THRESHOLD) && !is_touch)
++  bool reveal = phoc_handle_shell_reveal (surface, lx, ly, PHOC_SHELL_REVEAL_POINTER_THRESHOLD);
++  bool held = state == WLR_BUTTON_RELEASED && seat->seat->pointer_state.button_count > 0;
++  /* Whoever got the press gets the release too */
++  if ((!reveal || held) && !is_touch)
+     send_pointer_button (seat, surface, time, button, state);
+ 
++  if (held && !is_touch && seat->seat->pointer_state.button_count == 0)
++    phoc_cursor_update_focus (self);
++
+   if (surface)
+     phoc_input_method_relay_im_submit (&seat->im_relay, surface);
+ }
