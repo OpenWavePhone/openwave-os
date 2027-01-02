@@ -5,7 +5,7 @@
 
 ; Every kind of file that /dev can have. HALF's kinds are only there in images with HALF.
 (typeattribute openwave_mooring_device)
-(typeattributeset openwave_mooring_device (openwave_device_t openwave_gpu_t openwave_input_t openwave_null_t openwave_console_t openwave_sound_device_t openwave_rfkill_t openwave_fuse_device_t openwave_dma_heap_t openwave_loop_control_t openwave_loop_block_t openwave_kmsg_device_t openwave_diagnostics_device_t))
+(typeattributeset openwave_mooring_device (openwave_device_t openwave_gpu_t openwave_input_t openwave_null_t openwave_console_t openwave_sound_device_t openwave_camera_device_t openwave_rfkill_t openwave_fuse_device_t openwave_dma_heap_t openwave_loop_control_t openwave_loop_block_t openwave_kmsg_device_t openwave_diagnostics_device_t))
 (optional openwave_mooring_half
     (typeattributeset openwave_mooring_device (openwave_half_gnss_t openwave_half_sensor_t openwave_half_vhci_t)))
 

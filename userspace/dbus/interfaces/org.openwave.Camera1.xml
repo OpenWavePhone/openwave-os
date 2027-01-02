@@ -1,0 +1,21 @@
+<node>
+  <interface name="org.openwave.Camera1">
+    <!-- id, name, facing (back, front or external), flash -->
+    <method name="ListCameras"><arg name="cameras" type="aa{sv}" direction="out"/></method>
+    <!-- The stream has width, height, stride and slots. memory holds the slots, one picture each, as 32-bit XRGB.
+         events is a SOCK_SEQPACKET socket: the service says which slot is new, the application which one it is done with. -->
+    <method name="Open"><arg name="camera" type="s" direction="in"/><arg name="stream" type="a{sv}" direction="out"/><arg name="memory" type="h" direction="out"/><arg name="events" type="h" direction="out"/></method>
+    <method name="Close"/>
+    <!-- From -1, dark, to 1, bright -->
+    <method name="SetLight"><arg name="light" type="d" direction="in"/></method>
+    <!-- The light that makes this place look right. Both go from 0 to 1. -->
+    <method name="Measure"><arg name="x" type="d" direction="in"/><arg name="y" type="d" direction="in"/><arg name="light" type="d" direction="out"/></method>
+    <!-- aspect (width / height), zoom -->
+    <method name="TakePicture"><arg name="options" type="a{sv}" direction="in"/><arg name="name" type="s" direction="out"/><arg name="picture" type="h" direction="out"/></method>
+    <!-- Only for the Camera application: the pictures in its folder, the newest first, with their time in milliseconds -->
+    <method name="ListPictures"><arg name="pictures" type="a(sx)" direction="out"/></method>
+    <method name="OpenPicture"><arg name="name" type="s" direction="in"/><arg name="picture" type="h" direction="out"/></method>
+    <method name="TrashPicture"><arg name="name" type="s" direction="in"/></method>
+    <signal name="CamerasChanged"/>
+  </interface>
+</node>

@@ -26,6 +26,8 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanCalculator"
                  "OceanCalculator")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanNotes"
                  "OceanNotes")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanCamera"
+                 "OceanCamera")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../OceanLauncher/OceanPhone"
                  "OceanPhone")
 

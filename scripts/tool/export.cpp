@@ -374,7 +374,7 @@ int export_command(const Words &words)
         overlay(source / name, sysroot / name);
     // The phone's own programs don't belong into an SDK.
     remove_tree(sysroot / "usr/sbin");
-    for (const char *name : {"audiod", "connectivityd", "timed", "wallpaperagentd", "promptd", "openwave-portal"})
+    for (const char *name : {"audiod", "camerad", "connectivityd", "timed", "wallpaperagentd", "promptd", "openwave-portal"})
         remove_file(sysroot / "usr/libexec" / name);
     for (const char *pattern : {"ocean-*", "openwave-*"})
         for (const Path &file : files_like(sysroot / "usr/bin", pattern))

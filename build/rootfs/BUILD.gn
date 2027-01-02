@@ -19,6 +19,7 @@ if (openwave_sysroot_mode == "build") {
     "com.openwave.photos",
     "com.openwave.unarchiver",
     "com.openwave.calculator",
+    "com.openwave.camera",
     "com.openwave.notes",
     "com.openwave.phone",
     "openwave-phone-telephony",

@@ -662,6 +662,13 @@ may_not android,app appd_state dir write add_name remove_name create
 may appd appd_state file create write unlink rename
 may appd appd_state dir create add_name remove_name write
 
+# Only the camera service uses a camera. Applications get its pictures, and the service that saves them runs no other programs.
+sealed app camera_device chr_file open read write ioctl map getattr
+may_not not:camera,udev camera_device chr_file open read write ioctl map append
+only camera camera_device chr_file read write open getattr ioctl map
+may_not camera user_data file execute execute_no_trans entrypoint
+may_not camera system,appd,shell process transition dyntransition
+
 # Files hands a package to appdeploy as an open file, and nothing more
 may_not appdeploy user_data file read getattr write append create unlink rename setattr execute
 may_not files appdeploy process transition dyntransition

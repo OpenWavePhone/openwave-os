@@ -29,6 +29,7 @@
 /dev/console system_u:object_r:openwave_console_t:s0
 /dev/snd(/.*)? system_u:object_r:openwave_sound_device_t:s0
 /dev/dri(/.*)? system_u:object_r:openwave_gpu_t:s0
+/dev/video[0-9]+ -c system_u:object_r:openwave_camera_device_t:s0
 /dev/shm(/.*)? system_u:object_r:openwave_app_data_t:s0
 
 

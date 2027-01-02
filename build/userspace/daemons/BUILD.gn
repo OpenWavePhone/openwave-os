@@ -4,6 +4,7 @@ _daemons = [
   "logger",
   "androidd",
   "audiod",
+  "camerad",
   "connectivityd",
   "openwave-portal",
   "powerd",

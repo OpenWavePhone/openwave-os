@@ -42,11 +42,12 @@ const Words development_files = {".a", ".o", ".la", ".prl", ".pc", ".cmake", ".h
 const char *const engine_app = "com.openwave.ocean";
 
 const Words former_programs = {"ocean-launcher", "ocean-browser", "ocean-files", "ocean-settings", "openwave-shell"};
-const Words services = {"openwave-portal", "wallpaperagentd", "timed", "connectivityd", "audiod", "xdg-desktop-portal-openwave"};
+const Words services = {"openwave-portal", "wallpaperagentd", "timed", "connectivityd", "audiod", "camerad", "xdg-desktop-portal-openwave"};
 const std::map<std::string, std::string> system_apps = {
     {"com.openwave.shell", "ocean-launcher"}, {"com.openwave.ocean", "ocean"}, {"com.openwave.files", "ocean-files"},
     {"com.openwave.settings", "ocean-settings"}, {"com.openwave.photos", "ocean-photos"}, {"com.openwave.unarchiver", "ocean-unarchiver"},
-    {"com.openwave.calculator", "ocean-calculator"}, {"com.openwave.notes", "ocean-notes"}, {"com.openwave.phone", "ocean-phone"}};
+    {"com.openwave.calculator", "ocean-calculator"}, {"com.openwave.notes", "ocean-notes"}, {"com.openwave.phone", "ocean-phone"},
+    {"com.openwave.camera", "ocean-camera"}};
 
 // Android support is a package of its own
 const Words android_folders = {"usr/lib/waydroid", "usr/libexec/lxc", "usr/lib64/lxc", "usr/share/lxc", "usr/share/waydroid-extra",

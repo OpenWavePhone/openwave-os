@@ -61,6 +61,7 @@ file    openwave_public_preferences_t    /run/openwave/public-preferences.ini
 file    openwave_shell_exec_t            /System/Applications/com.openwave.shell/bin/phoc
 device  openwave_rfkill_t                /dev/rfkill
 device  openwave_fuse_device_t           /dev/fuse
+device  openwave_camera_device_t         /dev/video0
 file    openwave_firmware_t              /lib/firmware/rt2870.bin
 file    openwave_firmware_t              /lib/firmware/regulatory.db
 file    openwave_dns_config_t            /run/NetworkManager/resolv.conf

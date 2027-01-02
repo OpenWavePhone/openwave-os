@@ -2888,5 +2888,34 @@
 (neverallow openwave_app_t openwave_sound_data_t (dir (all)))
 (neverallow openwave_app_t openwave_sound_data_t (file (all)))
 
+; The camera service. It is the only one that may use a camera, and applications get their pictures from it.
+(typeattributeset openwave_native_service (openwave_camera_t))
+(typeattributeset openwave_system_domain (openwave_camera_t))
+(typeattributeset openwave_broker_identity_consumer (openwave_camera_t))
+(allow openwave_system_t openwave_camera_t (process2 (nnp_transition)))
+(type openwave_camera_device_t)
+(allow openwave_camera_t openwave_camera_device_t (chr_file (read write open getattr ioctl map)))
+(allow openwave_camera_t openwave_device_t (dir (read open watch)))
+(allow openwave_udev_t openwave_camera_device_t (chr_file (read write open getattr setattr ioctl relabelto)))
+(allow openwave_system_t openwave_camera_device_t (chr_file (getattr setattr relabelto)))
+(neverallow openwave_app_t openwave_camera_device_t (chr_file (all)))
+
+; The camera's view is in memory that the application only reads. The bus hands the files over.
+(allow openwave_camera_t self (memfd_file (create read write open getattr setattr map)))
+(allow openwave_dbus_t openwave_camera_t (fd (use)))
+(allow openwave_dbus_t openwave_camera_t (memfd_file (read)))
+(allow openwave_dbus_t openwave_camera_t (unix_stream_socket (read write)))
+
+; The camera service keeps pictures in the user's Pictures/Camera, and starts the helper that moves them to the Trash.
+(allow openwave_camera_t openwave_user_data_t (dir (search read open getattr write add_name remove_name create)))
+(allow openwave_camera_t openwave_user_data_t (file (create read write open getattr setattr rename unlink)))
+(typetransition openwave_camera_t openwave_trash_exec_t process openwave_trash_t)
+(allow openwave_camera_t openwave_trash_exec_t (file (read open getattr map execute)))
+(allow openwave_camera_t openwave_trash_t (process (transition rlimitinh siginh)))
+(allow openwave_camera_t openwave_trash_t (process2 (nnp_transition)))
+(allow openwave_trash_t openwave_camera_t (fd (use)))
+(allow openwave_trash_t openwave_camera_t (fifo_file (read write getattr)))
+(allow openwave_trash_t openwave_camera_t (process (sigchld)))
+
 ; permissiond reaches /Data/System/Services/com.openwave.permissiond through /Data itself.
 (allow openwave_permissiond_t openwave_user_data_t (dir (search getattr)))
