@@ -667,6 +667,8 @@ public:
         if (!icon.empty())
             entry += (system ? "Icon=/System/Applications/" : "Icon=/Applications/") + id + '/' + icon + '\n';
         entry += "Terminal=false\n";
+        if (role == "compositor")
+            entry += "NoDisplay=true\n";
         if (!categories.empty())
             entry += "Categories=" + list(categories) + '\n';
         if (!types.empty())

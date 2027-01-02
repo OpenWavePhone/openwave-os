@@ -107,3 +107,16 @@ TEST(bundle_of_the_gallery_names_the_pictures_it_can_show)
     CHECK(manifest.is("acceptsPaths") && one_of("image/jpeg", manifest.words("mimeTypes")));
     SAME(sorted(manifest.words("opens")), (Words{"gif", "jpeg", "jpg", "png", "svg", "webp"}));
 }
+
+// Other launchers must not offer OpenWave's own shell as an app.
+TEST(desktop_bundle_only_the_shell_is_left_out_of_other_launchers)
+{
+    for (const std::string app : {"OceanLauncher", "OceanFiles", "OceanSettings", "OceanBrowser", "OceanPhone"}) {
+        const Path file = root() / "OceanLauncher" / app / "Application.toml";
+        if (!is_file(file))
+            throw Skipped{"the source of " + app + " is missing"};
+        const std::string entry = make_bundle(read(file), true).desktop_entry;
+        CHECK(has(entry, "\nNoDisplay=true\n") == (app == "OceanLauncher"));
+        CHECK(has(entry, "\nCategories=") == (app != "OceanLauncher"));
+    }
+}

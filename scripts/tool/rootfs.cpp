@@ -2,6 +2,7 @@
 #include "rootfs.h"
 
 #include "engine.h"
+#include "entries.h"
 #include "selinux.h"
 
 #include <algorithm>
@@ -235,7 +236,7 @@ bool runtime_path(const std::string &path, const Path &sysroot)
 {
     const Words parts = split(path, '/');
     const std::string &top = parts[0], &name = parts.back(), extension = Path(name).extension();
-    if (android_path(path, parts))
+    if (android_path(path, parts) || former_entry(path))
         return false;
     if (parts.size() >= 3 && starts(path, "usr/bin/") && one_of(parts[2], former_programs))
         return false;
@@ -462,6 +463,9 @@ public:
         for (const char *folder : {"System/Applications", "Applications"})
             for (const std::string &name : names_in(tree / folder))
                 check_bundle(tree, tree / folder / name, folder[0] == 'S');
+        const Path entries = tree / "usr/share/applications";
+        write(entries / "mimeinfo.cache", mime_cache(entries));
+        set_mode(entries / "mimeinfo.cache", 0644);
         check();
     }
 
