@@ -1,0 +1,817 @@
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -83,6 +83,8 @@
+   'output-cutouts.h',
+   'output-shield.c',
+   'output-shield.h',
++  'output-turn.c',
++  'output-turn.h',
+   'output.c',
+   'output.h',
+   'outputs-states.c',
+--- a/src/output.c
++++ b/src/output.c
+@@ -12,6 +12,7 @@
+ #include "layout-transaction.h"
+ #include "output-cutouts.h"
+ #include "output-shield.h"
++#include "output-turn.h"
+ #include "output.h"
+ #include "render-private.h"
+ #include "render.h"
+@@ -74,6 +75,7 @@
+ 
+   PhocLayoutTransaction *transaction;
+   gboolean modeset_shield;
++  PhocOutputTurn *turn;
+ 
+   GSList  *blings;          /* (element-type: PhocBling) */
+   GSList  *debug_damage;    /* (element-type: PhocDebugDamageRegion) */
+@@ -560,6 +562,7 @@
+   PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
+   struct wlr_output *wlr_output = self->wlr_output;
+   bool needs_frame, scanned_out = false;
++  gboolean turning;
+   pixman_region32_t buffer_damage;
+   PhocRenderContext render_context;
+   struct wlr_buffer *buffer;
+@@ -570,6 +573,10 @@
+   if (!wlr_output->enabled)
+     return;
+ 
++  turning = phoc_output_turn_is_playing (priv->turn);
++  if (turning)
++    phoc_output_damage_whole (self);
++
+   needs_frame = wlr_output->needs_frame;
+   needs_frame |= pixman_region32_not_empty (&priv->damage_ring.current);
+   needs_frame |= priv->gamma_lut_changed;
+@@ -583,7 +590,7 @@
+   wlr_output_state_set_damage (&pending, &priv->damage_ring.current);
+ 
+   /* Check if we can delegate the fullscreen surface to the output */
+-  if (self->fullscreen_view)
++  if (self->fullscreen_view && !turning)
+     scanned_out = scan_out_fullscreen_view (self, self->fullscreen_view, &pending);
+ 
+   if (scanned_out)
+@@ -596,6 +603,13 @@
+   if (!buffer)
+     goto out;
+ 
++  if (turning && phoc_output_turn_render (priv->turn, buffer)) {
++    pixman_region32_init (&buffer_damage);
++    wlr_damage_ring_rotate_buffer (&priv->damage_ring, buffer, &buffer_damage);
++    pixman_region32_fini (&buffer_damage);
++    goto commit;
++  }
++
+   render_pass = wlr_renderer_begin_buffer_pass (wlr_output->renderer, buffer, NULL);
+   if (!render_pass) {
+     wlr_buffer_unlock (buffer);
+@@ -623,6 +637,7 @@
+     goto out;
+   }
+ 
++ commit:
+   wlr_output_state_set_buffer (&pending, buffer);
+   wlr_buffer_unlock (buffer);
+ 
+@@ -638,12 +653,31 @@
+ }
+ 
+ 
++/**
++ * phoc_output_send_frame_done:
++ * @self: The output
++ *
++ * Tell all visible surfaces that it's a good time to draw the next frame
++ */
++void
++phoc_output_send_frame_done (PhocOutput *self)
++{
++  struct timespec now;
++
++  clock_gettime (CLOCK_MONOTONIC, &now);
++  phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
++}
++
++
+ static void
+ phoc_output_handle_frame (struct wl_listener *listener, void *data)
+ {
+   PhocOutputPrivate *priv = wl_container_of (listener, priv, frame);
+   PhocOutput *self = PHOC_OUTPUT_SELF (priv);
+-  struct timespec now;
++
++  /* The old picture stays until the new layout is complete */
++  if (phoc_output_turn_is_waiting (priv->turn))
++    return;
+ 
+   /* Process all registered frame callbacks */
+   GSList *l = priv->frame_callbacks;
+@@ -672,12 +706,10 @@
+   /* Repaint the output */
+   phoc_output_draw (self);
+ 
+-  /* Send frame done events to all visible surfaces */
+-  clock_gettime (CLOCK_MONOTONIC, &now);
+-  phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
++  phoc_output_send_frame_done (self);
+ 
+   /* Want frame clock ticking as long as we have frame callbacks */
+-  if (priv->frame_callbacks)
++  if (priv->frame_callbacks || phoc_output_turn_is_playing (priv->turn))
+     wlr_output_schedule_frame (self->wlr_output);
+ 
+   /* Need to redraw until all debug damage faded out */
+@@ -716,6 +748,10 @@
+   PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
+   PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+   struct wlr_output_event_commit *event = data;
++  gboolean turning;
++
++  turning = phoc_output_turn_committed (priv->turn, event,
++                                        phoc_output_shield_is_shown (priv->shield));
+ 
+   if (event->state->committed & (WLR_OUTPUT_STATE_MODE |
+                                  WLR_OUTPUT_STATE_SCALE |
+@@ -726,6 +762,7 @@
+     /* The arranging of the layer surfaces will kick of a transaction,
+      * dim screen until this finished to avoid flickering */
+     if (configure_sent &&
++        !turning &&
+         !priv->modeset_shield &&
+         !phoc_output_shield_is_raised (priv->shield)) {
+       phoc_output_raise_shield (self, FALSE);
+@@ -1046,6 +1083,8 @@
+   self->output_destroy.notify = phoc_output_handle_destroy;
+   wl_signal_add (&self->wlr_output->events.destroy, &self->output_destroy);
+ 
++  priv->turn = phoc_output_turn_new (self);
++
+   self->commit.notify = phoc_output_handle_commit;
+   wl_signal_add (&self->wlr_output->events.commit, &self->commit);
+ 
+@@ -1124,6 +1163,8 @@
+   PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
+   PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+ 
++  g_clear_pointer (&priv->turn, phoc_output_turn_free);
++
+   self->wlr_output->data = NULL;
+   self->wlr_output = NULL;
+ 
+--- a/src/output.h
++++ b/src/output.h
+@@ -145,6 +145,7 @@
+ struct wlr_output *
+             phoc_output_get_wlr_output (PhocOutput *output);
+ void        phoc_output_damage_whole (PhocOutput *output);
++void        phoc_output_send_frame_done (PhocOutput *self);
+ void        phoc_output_damage_from_view (PhocOutput *self, PhocView *view, bool whole);
+ void        phoc_output_damage_from_layer_surface (PhocOutput       *self,
+                                                    PhocLayerSurface *layer_surface,
+--- a/src/output-shield.c
++++ b/src/output-shield.c
+@@ -366,3 +366,18 @@
+ 
+   return G_APPROX_VALUE (phoc_color_rect_get_alpha (self->color_rect), 1.0, FLT_EPSILON);
+ }
++
++/**
++ * phoc_output_shield_is_shown:
++ * @self: The shield
++ *
++ * A new shield counts as raised although nothing draws it yet. This tells whether it
++ * really hides everything below.
++ *
++ * Returns: `TRUE` if the shield covers its output completely
++ */
++gboolean
++phoc_output_shield_is_shown (PhocOutputShield *self)
++{
++  return self->render_end_id && phoc_output_shield_is_raised (self);
++}
+--- a/src/output-shield.h
++++ b/src/output-shield.h
+@@ -27,4 +27,5 @@
+ void                phoc_output_shield_set_duration              (PhocOutputShield *self,
+                                                                   guint             duration);
+ gboolean            phoc_output_shield_is_raised                 (PhocOutputShield *self);
++gboolean            phoc_output_shield_is_shown                  (PhocOutputShield *self);
+ G_END_DECLS
+--- /dev/null
++++ b/src/output-turn.c
+@@ -0,0 +1,584 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#define G_LOG_DOMAIN "phoc-output-turn"
++
++#include "phoc-config.h"
++
++#include "anim/easing.h"
++#include "desktop.h"
++#include "layer-surface.h"
++#include "output-turn.h"
++#include "render-private.h"
++#include "server.h"
++#include "view.h"
++#include "workspace.h"
++
++#include <GLES2/gl2.h>
++#include <GLES2/gl2ext.h>
++#include <math.h>
++#include <wlr/render/allocator.h>
++#include <wlr/render/egl.h>
++#include <wlr/render/gles2.h>
++#include <wlr/render/swapchain.h>
++#include <wlr/render/wlr_texture.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_xdg_shell.h>
++#include <wlr/util/transform.h>
++
++/* How often everything visible is asked for a new picture while the old one stays */
++#define TICK_MS          16
++/* Programs often need another frame after the one with the new size */
++#define SETTLE_MS        50
++/* The window in front may take this long, all others don't matter as much */
++#define FRONT_TIMEOUT_MS 1000
++#define OTHER_TIMEOUT_MS 300
++/* Some programs choose another size than the one they were told */
++#define OWN_SIZE_MS      300
++#define DURATION_MS      300
++#define HALF_TURN_MS     400
++
++typedef enum {
++  TURN_IDLE,
++  TURN_WAITING,
++  TURN_PLAYING,
++} TurnState;
++
++typedef struct {
++  GLuint id;
++  GLint  matrix, size, alpha;
++  GLint  position;
++} TurnProgram;
++
++/**
++ * PhocOutputTurn:
++ *
++ * Turns what an output shows when its transform changes. The last picture of the old
++ * layout stays until everything visible has its new size. Then the old picture turns
++ * and fades out while the new one turns in.
++ */
++struct _PhocOutputTurn {
++  PhocOutput                *output;
++  TurnState                  state;
++  enum wl_output_transform   transform;
++
++  /* What was shown last */
++  struct wlr_buffer         *shown;
++
++  /* What was shown before the turn, and how far it has to turn. Clockwise, in degrees */
++  struct wlr_buffer         *before;
++  struct wlr_texture        *before_texture;
++  double                     angle;
++
++  /* The new layout, before it's turned */
++  struct wlr_buffer         *scene;
++
++  gint64                     started, settled;
++  guint                      tick_id;
++
++  struct wlr_renderer       *renderer;
++  TurnProgram                programs[2];
++};
++
++
++static const char vertex_source[] =
++  "attribute vec2 position;\n"
++  "uniform mat3 matrix;\n"
++  "varying vec2 place;\n"
++  "void main() {\n"
++  "  gl_Position = vec4((matrix * vec3(position - 0.5, 1.0)).xy, 0.0, 1.0);\n"
++  "  place = position;\n"
++  "}\n";
++
++/* The edges of a turned picture would be jagged without the last factor */
++#define FRAGMENT_SOURCE(extension, sampler)                                \
++  extension                                                                \
++  "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"                                    \
++  "precision highp float;\n"                                               \
++  "#else\n"                                                                \
++  "precision mediump float;\n"                                             \
++  "#endif\n"                                                               \
++  "varying vec2 place;\n"                                                  \
++  "uniform " sampler " picture;\n"                                         \
++  "uniform vec2 size;\n"                                                   \
++  "uniform float alpha;\n"                                                 \
++  "void main() {\n"                                                        \
++  "  vec2 inside = min(place, 1.0 - place) * size;\n"                      \
++  "  float edge = clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0);\n"       \
++  "  gl_FragColor = vec4(texture2D(picture, place).rgb, 1.0) * alpha * edge;\n" \
++  "}\n"
++
++static const char *const fragment_sources[2] = {
++  FRAGMENT_SOURCE ("", "sampler2D"),
++  FRAGMENT_SOURCE ("#extension GL_OES_EGL_image_external : require\n", "samplerExternalOES"),
++};
++
++
++static double
++ms_since (gint64 when)
++{
++  return (g_get_monotonic_time () - when) / 1000.0;
++}
++
++/* Which way the top edge of the layout runs on the panel. Clockwise, in degrees */
++static int
++transform_angle (PhocOutput *output, enum wl_output_transform transform)
++{
++  int width = output->wlr_output->width, height = output->wlr_output->height;
++  struct wlr_box start = { 0, 0, 1, 1 }, end = { 1, 0, 1, 1 };
++
++  if (transform & WL_OUTPUT_TRANSFORM_90) {
++    width = output->wlr_output->height;
++    height = output->wlr_output->width;
++  }
++  transform = wlr_output_transform_invert (transform);
++  wlr_box_transform (&start, &start, transform, width, height);
++  wlr_box_transform (&end, &end, transform, width, height);
++
++  if (end.x != start.x)
++    return end.x > start.x ? 0 : 180;
++  return end.y > start.y ? 90 : 270;
++}
++
++
++static void
++keep (struct wlr_buffer **place, struct wlr_buffer *buffer)
++{
++  if (buffer)
++    wlr_buffer_lock (buffer);
++  if (*place)
++    wlr_buffer_unlock (*place);
++  *place = buffer;
++}
++
++
++static gboolean
++use_context (struct wlr_renderer *renderer, EGLDisplay *display)
++{
++  struct wlr_egl *egl = wlr_gles2_renderer_get_egl (renderer);
++
++  *display = wlr_egl_get_display (egl);
++  return eglMakeCurrent (*display, EGL_NO_SURFACE, EGL_NO_SURFACE, wlr_egl_get_context (egl));
++}
++
++
++static void
++stop (PhocOutputTurn *self)
++{
++  EGLDisplay display;
++
++  /* A new renderer after the graphics chip was reset. The old one took everything along */
++  if (self->renderer && self->renderer != self->output->wlr_output->renderer) {
++    self->before_texture = NULL;
++    self->renderer = NULL;
++  }
++
++  g_clear_handle_id (&self->tick_id, g_source_remove);
++  g_clear_pointer (&self->before_texture, wlr_texture_destroy);
++  keep (&self->before, NULL);
++  g_clear_pointer (&self->scene, wlr_buffer_drop);
++
++  if (self->renderer && use_context (self->renderer, &display)) {
++    for (guint i = 0; i < G_N_ELEMENTS (self->programs); i++)
++      glDeleteProgram (self->programs[i].id);
++    eglMakeCurrent (display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++  }
++  memset (self->programs, 0, sizeof (self->programs));
++  self->renderer = NULL;
++  self->state = TURN_IDLE;
++}
++
++
++static gboolean
++view_is_settled (PhocView *view, double waited)
++{
++  struct wlr_xdg_toplevel *toplevel;
++
++  toplevel = wlr_xdg_toplevel_try_from_wlr_surface (view->wlr_surface);
++  if (!toplevel || !toplevel->scheduled.width || !toplevel->scheduled.height)
++    return TRUE;
++
++  if (toplevel->current.width != toplevel->scheduled.width ||
++      toplevel->current.height != toplevel->scheduled.height)
++    return FALSE;
++
++  return waited > OWN_SIZE_MS ||
++         (toplevel->base->geometry.width == toplevel->current.width &&
++          toplevel->base->geometry.height == toplevel->current.height);
++}
++
++
++/* What doesn't have its new size yet, or `NULL` */
++static const char *
++find_unsettled (PhocOutputTurn *self, double waited)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocWorkspace *workspace = phoc_desktop_get_active_workspace (desktop);
++  PhocLayerSurface *layer_surface;
++  gboolean front = TRUE;
++
++  wl_list_for_each (layer_surface, &self->output->layer_surfaces, link) {
++    if (phoc_layer_surface_get_mapped (layer_surface) &&
++        phoc_layer_surface_get_pending_serial (layer_surface))
++      return phoc_layer_surface_get_namespace (layer_surface);
++  }
++
++  for (GList *l = phoc_workspace_get_views (workspace)->head; l; l = l->next) {
++    PhocView *view = PHOC_VIEW (l->data);
++
++    if (!phoc_view_is_mapped (view) || phoc_view_get_output (view) != self->output ||
++        !phoc_desktop_view_check_visibility (desktop, view))
++      continue;
++
++    if ((front || waited < OTHER_TIMEOUT_MS) && !view_is_settled (view, waited))
++      return phoc_view_get_app_id (view) ?: "a window";
++    front = FALSE;
++  }
++
++  return NULL;
++}
++
++
++static gboolean
++on_tick (gpointer data)
++{
++  PhocOutputTurn *self = data;
++  double waited = ms_since (self->started);
++  const char *unsettled = find_unsettled (self, waited);
++  gboolean late = waited > FRONT_TIMEOUT_MS;
++
++  if (!late && unsettled) {
++    self->settled = 0;
++  } else if (!self->settled) {
++    self->settled = g_get_monotonic_time ();
++  }
++
++  if (late || (self->settled && ms_since (self->settled) >= SETTLE_MS)) {
++    g_debug ("New layout of '%s' after %.0f ms, %s is missing",
++             self->output->wlr_output->name, waited, unsettled ?: "nothing");
++    self->tick_id = 0;
++    self->started = 0;
++    self->state = TURN_PLAYING;
++    phoc_output_damage_whole (self->output);
++    return G_SOURCE_REMOVE;
++  }
++
++  phoc_output_send_frame_done (self->output);
++  return G_SOURCE_CONTINUE;
++}
++
++
++static void
++start (PhocOutputTurn *self, enum wl_output_transform old)
++{
++  int angle = transform_angle (self->output, self->transform) - transform_angle (self->output, old);
++
++  /* If it's still waiting, the old picture stays and the way changes */
++  if (self->state == TURN_WAITING) {
++    angle += self->angle;
++  } else {
++    stop (self);
++    keep (&self->before, self->shown);
++  }
++
++  angle = (angle % 360 + 360) % 360;
++  self->angle = angle > 180 ? angle - 360 : angle;
++  self->started = g_get_monotonic_time ();
++  self->settled = 0;
++  self->state = TURN_WAITING;
++  if (!self->tick_id) {
++    self->tick_id = g_timeout_add (TICK_MS, on_tick, self);
++    g_source_set_name_by_id (self->tick_id, "[phoc] output turn");
++  }
++  g_debug ("'%s' turns by %.0f degrees", self->output->wlr_output->name, self->angle);
++}
++
++
++PhocOutputTurn *
++phoc_output_turn_new (PhocOutput *output)
++{
++  PhocOutputTurn *self = g_new0 (PhocOutputTurn, 1);
++
++  self->output = output;
++  self->transform = output->wlr_output->transform;
++  return self;
++}
++
++
++void
++phoc_output_turn_free (PhocOutputTurn *self)
++{
++  stop (self);
++  keep (&self->shown, NULL);
++  g_free (self);
++}
++
++/**
++ * phoc_output_turn_committed:
++ * @self: The turn
++ * @event: What was committed
++ * @covered: Whether a shield covers the output
++ *
++ * Keeps track of what the output shows.
++ *
++ * Returns: `TRUE` if this started a turn, and the old picture has to stay for now
++ */
++gboolean
++phoc_output_turn_committed (PhocOutputTurn                       *self,
++                            const struct wlr_output_event_commit *event,
++                            gboolean                              covered)
++{
++  struct wlr_output *wlr_output = self->output->wlr_output;
++  enum wl_output_transform old = self->transform;
++  uint32_t committed = event->state->committed;
++  gboolean same_size;
++
++  self->transform = wlr_output->transform;
++
++  if (!wlr_output->enabled || (committed & WLR_OUTPUT_STATE_MODE)) {
++    stop (self);
++    keep (&self->shown, NULL);
++  }
++  if (!wlr_output->enabled)
++    return FALSE;
++
++  if (committed & WLR_OUTPUT_STATE_BUFFER)
++    keep (&self->shown, event->state->buffer);
++
++  if (self->transform == old)
++    return FALSE;
++
++  same_size = self->shown &&
++              self->shown->width == wlr_output->width &&
++              self->shown->height == wlr_output->height;
++  if (covered || !same_size ||
++      old >= WL_OUTPUT_TRANSFORM_FLIPPED || self->transform >= WL_OUTPUT_TRANSFORM_FLIPPED) {
++    stop (self);
++    return FALSE;
++  }
++
++  start (self, old);
++  return TRUE;
++}
++
++
++gboolean
++phoc_output_turn_is_waiting (PhocOutputTurn *self)
++{
++  return self->state == TURN_WAITING;
++}
++
++
++gboolean
++phoc_output_turn_is_playing (PhocOutputTurn *self)
++{
++  return self->state == TURN_PLAYING;
++}
++
++
++static GLuint
++compile (GLenum type, const char *source)
++{
++  GLuint shader = glCreateShader (type);
++  GLint ok = GL_FALSE;
++
++  glShaderSource (shader, 1, &source, NULL);
++  glCompileShader (shader);
++  glGetShaderiv (shader, GL_COMPILE_STATUS, &ok);
++  if (!ok) {
++    glDeleteShader (shader);
++    return 0;
++  }
++  return shader;
++}
++
++
++static TurnProgram *
++get_program (PhocOutputTurn *self, GLenum target)
++{
++  guint kind = target == GL_TEXTURE_EXTERNAL_OES;
++  TurnProgram *program = &self->programs[kind];
++  GLuint vertex, fragment;
++  GLint ok = GL_FALSE;
++
++  if (program->id)
++    return program;
++
++  vertex = compile (GL_VERTEX_SHADER, vertex_source);
++  fragment = compile (GL_FRAGMENT_SHADER, fragment_sources[kind]);
++  if (vertex && fragment) {
++    program->id = glCreateProgram ();
++    glAttachShader (program->id, vertex);
++    glAttachShader (program->id, fragment);
++    glLinkProgram (program->id);
++    glGetProgramiv (program->id, GL_LINK_STATUS, &ok);
++  }
++  if (vertex)
++    glDeleteShader (vertex);
++  if (fragment)
++    glDeleteShader (fragment);
++  if (!ok) {
++    g_warning ("Can't build the program that turns the screen");
++    if (program->id)
++      glDeleteProgram (program->id);
++    program->id = 0;
++    return NULL;
++  }
++
++  program->matrix = glGetUniformLocation (program->id, "matrix");
++  program->size = glGetUniformLocation (program->id, "size");
++  program->alpha = glGetUniformLocation (program->id, "alpha");
++  program->position = glGetAttribLocation (program->id, "position");
++  return program;
++}
++
++
++static gboolean
++draw_turned (PhocOutputTurn *self, struct wlr_texture *texture, double degrees, double alpha)
++{
++  static const GLfloat corners[] = { 0, 0, 1, 0, 0, 1, 1, 1 };
++  const double c = cos (degrees * G_PI / 180), s = sin (degrees * G_PI / 180);
++  const double w = texture->width, h = texture->height;
++  /* From the middle of the picture to the panel, whose corners are at -1 and 1.
++   * The first row is at the top, and GLES wants the matrix column by column. */
++  const GLfloat matrix[] = {
++    2 * c, 2 * s * w / h, 0,
++    -2 * s * h / w, 2 * c, 0,
++    0, 0, 1,
++  };
++  struct wlr_gles2_texture_attribs attribs;
++  TurnProgram *program;
++
++  if (alpha <= 0)
++    return TRUE;
++
++  wlr_gles2_texture_get_attribs (texture, &attribs);
++  program = get_program (self, attribs.target);
++  if (!program)
++    return FALSE;
++
++  glActiveTexture (GL_TEXTURE0);
++  glBindTexture (attribs.target, attribs.tex);
++  glTexParameteri (attribs.target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexParameteri (attribs.target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++  glTexParameteri (attribs.target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++  glTexParameteri (attribs.target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++
++  glUseProgram (program->id);
++  glUniformMatrix3fv (program->matrix, 1, GL_FALSE, matrix);
++  glUniform2f (program->size, w, h);
++  glUniform1f (program->alpha, alpha);
++  glVertexAttribPointer (program->position, 2, GL_FLOAT, GL_FALSE, 0, corners);
++  glEnableVertexAttribArray (program->position);
++  glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
++  glDisableVertexAttribArray (program->position);
++  glBindTexture (attribs.target, 0);
++  return TRUE;
++}
++
++
++static gboolean
++render_scene (PhocOutputTurn *self)
++{
++  struct wlr_output *wlr_output = self->output->wlr_output;
++  PhocRenderContext context = { .output = self->output, .alpha = 1.0 };
++  pixman_region32_t damage;
++
++  if (!self->scene) {
++    self->scene = wlr_allocator_create_buffer (wlr_output->allocator,
++                                               wlr_output->width, wlr_output->height,
++                                               &wlr_output->swapchain->format);
++  }
++  if (!self->scene)
++    return FALSE;
++
++  context.render_pass = wlr_renderer_begin_buffer_pass (wlr_output->renderer, self->scene, NULL);
++  if (!context.render_pass)
++    return FALSE;
++
++  pixman_region32_init_rect (&damage, 0, 0, wlr_output->width, wlr_output->height);
++  context.damage = &damage;
++  phoc_renderer_render_output (phoc_server_get_renderer (phoc_server_get_default ()),
++                               self->output, &context);
++  pixman_region32_fini (&damage);
++
++  return wlr_render_pass_submit (context.render_pass);
++}
++
++
++static double
++part (double value, double from, double to)
++{
++  double x = CLAMP ((value - from) / (to - from), 0, 1);
++
++  return x * x * (3 - 2 * x);
++}
++
++/**
++ * phoc_output_turn_render:
++ * @self: The turn
++ * @buffer: The buffer to draw to
++ *
++ * Draws the next picture of a turn.
++ *
++ * Returns: `FALSE` if the turn is over and the output has to be drawn as usual
++ */
++gboolean
++phoc_output_turn_render (PhocOutputTurn *self, struct wlr_buffer *buffer)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  struct wlr_output *wlr_output = self->output->wlr_output;
++  struct wlr_renderer *renderer = wlr_output->renderer;
++  struct wlr_texture *scene = NULL;
++  double time, eased;
++  EGLDisplay display;
++  GLuint fbo;
++  gboolean ok = FALSE;
++
++  g_assert (self->state == TURN_PLAYING);
++
++  if (!self->started)
++    self->started = g_get_monotonic_time ();
++  time = ms_since (self->started) / (ABS (self->angle) > 90 ? HALF_TURN_MS : DURATION_MS);
++
++  if (time >= 1 || self->angle == 0 || !wlr_renderer_is_gles2 (renderer) ||
++      !phoc_desktop_get_enable_animations (desktop))
++    goto out;
++
++  if (self->renderer && self->renderer != renderer)
++    goto out;
++  self->renderer = renderer;
++
++  if (!self->before_texture)
++    self->before_texture = wlr_texture_from_buffer (renderer, self->before);
++  if (!self->before_texture || !render_scene (self))
++    goto out;
++  scene = wlr_texture_from_buffer (renderer, self->scene);
++  fbo = wlr_gles2_renderer_get_buffer_fbo (renderer, buffer);
++  if (!scene || !fbo || !use_context (renderer, &display))
++    goto out;
++
++  glBindFramebuffer (GL_FRAMEBUFFER, fbo);
++  glViewport (0, 0, buffer->width, buffer->height);
++  glDisable (GL_SCISSOR_TEST);
++  glClearColor (0, 0, 0, 1);
++  glClear (GL_COLOR_BUFFER_BIT);
++  glEnable (GL_BLEND);
++  glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++
++  eased = phoc_easing_ease (PHOC_EASING_EASE_OUT_CUBIC, time);
++  ok = draw_turned (self, self->before_texture, self->angle * eased, 1 - part (eased, 0.4, 0.9)) &&
++       draw_turned (self, scene, self->angle * (eased - 1), part (eased, 0.1, 0.7));
++
++  glFlush ();
++  glBindFramebuffer (GL_FRAMEBUFFER, 0);
++  eglMakeCurrent (display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++
++ out:
++  if (scene)
++    wlr_texture_destroy (scene);
++  if (!ok)
++    stop (self);
++  return ok;
++}
+--- /dev/null
++++ b/src/output-turn.h
+@@ -0,0 +1,24 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include "output.h"
++
++#include <wlr/types/wlr_output.h>
++
++G_BEGIN_DECLS
++
++typedef struct _PhocOutputTurn PhocOutputTurn;
++
++PhocOutputTurn *phoc_output_turn_new        (PhocOutput *output);
++void            phoc_output_turn_free       (PhocOutputTurn *self);
++gboolean        phoc_output_turn_committed  (PhocOutputTurn                       *self,
++                                             const struct wlr_output_event_commit *event,
++                                             gboolean                              covered);
++gboolean        phoc_output_turn_is_waiting (PhocOutputTurn *self);
++gboolean        phoc_output_turn_is_playing (PhocOutputTurn *self);
++gboolean        phoc_output_turn_render     (PhocOutputTurn *self, struct wlr_buffer *buffer);
++
++G_END_DECLS

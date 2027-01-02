@@ -17,3 +17,5 @@
 `scale-to-fit.patch` adds `fit=WIDTHxHEIGHT` to the settings of a screen: phoc chooses the largest scale, in steps of 1/20, at which about that much fits. phoc's own choice goes by the pixel density, and doesn't give OceanShell the room it is designed for.
 
 `touch-any-screen.patch` ties a touchscreen to the screen if there is only one. phoc does this for screens that are built in, which it tells by names such as `DSI-1`. On any other, touches wouldn't turn along with the picture.
+
+`turn.patch` turns the picture when the screen is turned. phoc used to show the old layout lying in a corner, then each window as it got its new size. Now the last picture stays until the windows and bars have their new size, for a second at most, and then the old picture turns and fades into the new one. It needs GLES. With another renderer the new layout just replaces the old one. It comes last, because `scale-to-fit.patch` changes the same file.
